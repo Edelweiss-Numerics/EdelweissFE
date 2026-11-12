@@ -1810,8 +1810,8 @@ jump is the genuine facet-normal discontinuity of any facet-based scheme, it is 
 throttling remains the right trade. For a *regression reference*, it is fatal, so the explicit
 regression case pins its connectivity and the reassignment path is covered by unit tests instead.
 Note also that the node-based constraint's decks are not a control for any of this unless they set
-``sliding=small`` explicitly: the node-based default is ``sliding=finite``, which has no frozen
-projection to re-freeze. Under ``sliding=small`` it injects re-projection jumps too (up to
+``sliding=small``, the node-based default (the explicit regression decks of the node-based contact set
+``sliding=finite``, which has no frozen projection to re-freeze). Under ``sliding=small`` it injects re-projection jumps too (up to
 :math:`4.8 \times 10^{-6}` on the equivalent model) and still reproduces to
 :math:`6.9 \times 10^{-16}`, because its slave *nodes* happen never to cross a master element
 boundary where 54 quadrature points do -- a property of that model's sampling, not of the

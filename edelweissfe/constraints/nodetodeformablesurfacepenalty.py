@@ -190,13 +190,15 @@ class NodeToDeformableSurfacePenaltySchema:
         default=None,
     )
     sliding: str = schemaField(
-        description="The kinematic treatment of the contact geometry: 'finite' (gap, gradient and "
-        "exact Hessian recomputed from the current Newton iterate every iteration) or 'small' "
-        "(Abaqus-style small sliding: the closest-point projection -- facet, clamped local "
+        description="The kinematic treatment of the contact geometry: 'small' (the default; "
+        "Abaqus-style small sliding: the closest-point projection -- facet, clamped local "
         "coordinates, and normal -- is frozen once per increment from the last converged "
-        "configuration, making the gap linear in the displacement DOFs).",
+        "configuration, making the gap linear in the displacement DOFs) or 'finite' (gap, gradient "
+        "and exact Hessian recomputed from the current Newton iterate every iteration; a slave node "
+        "lying on a seam between two master facets, as every node of a matching interface does, can "
+        "lose its contact there).",
         dtype=str,
-        default="finite",
+        default="small",
     )
     mu: float = frictionCoefficientField(
         " Requires sliding=small. Strongly recommended in combination with type=quadratic: the "
@@ -332,8 +334,8 @@ class Constraint(
     and its exact Hessian (see :mod:`~edelweissfe.utils.facetcontactgeometry`, including the
     second-derivative term from the facet normal's own pose-dependence -- not curvature, since the
     facet is flat) are recomputed fresh from the *current Newton iterate* every iteration -- no
-    geometry is frozen across iterations within an increment. This is ``sliding=finite``;
-    ``sliding=small`` freezes the projection once per increment (see below).
+    geometry is frozen across iterations within an increment. This is ``sliding=finite``; the default,
+    ``sliding=small``, freezes the projection once per increment (see below).
 
     Each slave is assigned at most *one* active facet at a time (reassigned each increment). If
     the slave's assigned facet ever fails its exact in-facet containment test mid-Newton
