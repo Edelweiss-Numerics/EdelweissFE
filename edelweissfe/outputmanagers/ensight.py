@@ -121,6 +121,13 @@ class EnsightPerNodeSchema:
         default=None,
         required=True,
     )
+    name: str | None = schemaField(
+        description="Name of the Ensight variable; the name of the field output if not given. Field outputs "
+        "on different element sets written under the same name form one variable, defined on each of their "
+        "parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).",
+        dtype=str,
+        default=None,
+    )
 
 
 @dataclass(frozen=True)
@@ -132,6 +139,13 @@ class EnsightPerElementSchema:
         dtype=str,
         default=None,
         required=True,
+    )
+    name: str | None = schemaField(
+        description="Name of the Ensight variable; the name of the field output if not given. Field outputs "
+        "on different element sets written under the same name form one variable, defined on each of their "
+        "parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).",
+        dtype=str,
+        default=None,
     )
 
 
@@ -1049,12 +1063,12 @@ class OutputManager(OutputManagerBase):
         current geometry parts. Called at setup and again whenever the mesh changes (AMR)."""
         for definition in self._perNodeDefs:
             fieldOutput = self._fieldOutputController.fieldOutputs[definition.fieldOutput]
-            name = fieldOutput.name.replace(" ", "_")
+            name = (definition.name or fieldOutput.name).replace(" ", "_")
             self.createPerNodeOutput(fieldOutput, self._configPart, name, transient=self._transientCfg)
 
         for definition in self._perElementDefs:
             fieldOutput = self._fieldOutputController.fieldOutputs[definition.fieldOutput]
-            name = fieldOutput.name.replace(" ", "_")
+            name = (definition.name or fieldOutput.name).replace(" ", "_")
             self.createPerElementOutput(fieldOutput, self._configPart, name, transient=self._transientCfg)
 
         for definition in self._perQuadraturePointDefs:
