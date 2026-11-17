@@ -117,7 +117,9 @@ Two criteria are available, selected by the solver option ``convergenceCriterion
     A field with :math:`r_{\\max} \\leq R_l \\, \\tilde{q}` is converged irrespective of the correction (linear case),
     whether it carries flux or not. Otherwise, a field whose current spatial average flux is below
     :math:`\\varepsilon \\, \\tilde{q}` carries no flux; it is converged if
-    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}`.
+    :math:`r_{\\max} \\leq \\varepsilon \\, \\tilde{q}` or, failing that, if
+    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}` (Abaqus' "criterion for residual force when there is
+    zero flux" and "criterion for displacement correction when there is zero flux").
 
     The criterion is formulated for fields; the scalar variables are checked by the ``legacy`` criterion.
 
@@ -555,8 +557,13 @@ class AbaqusConvergenceCriterion(ConvergenceCriterionBase):
         if fluxResidual <= self.linearResidualTolerance * timeAveragedFlux:
             return FieldConvergence(fluxResidual, True, correction, True, indexOfMax)
 
+        # A field without flux is accepted if its residual is below epsilon q~ as well; only then is its correction
+        # checked, against C_epsilon du_max. Without the residual check, a field that has not moved (du_max = 0, e.g.,
+        # in the zero increment) and whose residual is round-off above the linear case would never converge.
         if not self._carriesFlux(field, spatialAveragedFlux):
-            correctionConverged = ddU is not None and correction <= self.zeroFluxCorrectionTolerance * largestIncrement
+            correctionConverged = fluxResidual <= self.zeroFluxThreshold * timeAveragedFlux or (
+                ddU is not None and correction <= self.zeroFluxCorrectionTolerance * largestIncrement
+            )
             return FieldConvergence(fluxResidual, True, correction, correctionConverged, indexOfMax)
 
         residualTolerance = (

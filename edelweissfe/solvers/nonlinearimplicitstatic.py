@@ -335,7 +335,8 @@ class NISTSchema:
         description="abaqus criterion: I_p, the iteration from which on R_p is used.", dtype=int, default=9
     )
     abaqusZeroFluxThreshold: float | None = schemaField(
-        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.",
+        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, "
+        "and below which the residual of a field without flux is converged.",
         dtype=float,
         default=1e-5,
     )
