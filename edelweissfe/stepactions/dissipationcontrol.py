@@ -78,6 +78,14 @@ The dissipation equation is singular where nothing dissipates. Two ways cover th
   controlled phase (the first one from a zero prediction) is moved by the secant of the last increment, or, without
   one, by the load parameter rule.
 
+Without ``displacement``, the dissipation equation fixes the size of an increment, not its direction. Where the
+structure can also dissipate while it is unloaded, e.g. at a plateau of the load, the equation has a second root with
+the load parameter decreasing, and Newton's method converges to the one it happens to be closer to. With
+``allowLoadReversal=False`` an increment that converged with :math:`\\Delta\\lambda < 0` is cut back, so the path keeps
+the direction of the loading, as a test driven by the prescribed displacements does; where no increasing root remains,
+the increments are cut back until the step fails. The default (``True``) follows snap-backs, where the load parameter
+decreases.
+
 Without ``displacement``, the controller gives its equation as one linear row as well, for the bordered system of the
 solver option ``borderedSystem`` (:meth:`StepAction.linearizedConstraint`): the load parameter rule, or the
 dissipation linearized at the iterate, :math:`\\nabla D \\cdot \\Delta\\Delta\\boldsymbol{U} = \\Delta\\tau - (D -
@@ -112,6 +120,7 @@ from edelweissfe.stepactions.base.arclengthcontrollerbase import (
 )
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.caseinsensitivedict import CaseInsensitiveDict
+from edelweissfe.utils.exceptions import CutbackRequest
 from edelweissfe.utils.misc import withoutParserBookkeepingKeys
 from edelweissfe.utils.schema import buildSchemaFromOptions, schemaField
 
@@ -158,6 +167,14 @@ class DissipationControlSchema:
         dtype=float,
         default=0.0,
     )
+    allowLoadReversal: bool = schemaField(
+        description=(
+            "Whether an increment may decrease the load parameter (without displacement); if not, such an increment "
+            "is cut back."
+        ),
+        dtype=bool,
+        default=True,
+    )
 
 
 class StepAction(ArcLengthControllerBase, MeshDependent):
@@ -186,6 +203,8 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         The load parameter increment over the step in the load parameter controlled phase (without displacement).
     threshold
         The dissipated energy beyond which the dissipation controlled phase starts (without displacement).
+    allowLoadReversal
+        Whether an increment may decrease the load parameter (without displacement).
     """
 
     identification = "DissipationControl"
@@ -195,6 +214,9 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
 
     #: Relative tolerance of the increments of dissipation and displacement.
     constraintTolerance = 1e-3
+
+    #: The factor an increment that converged with the load reversed is cut back by (``allowLoadReversal=False``).
+    loadReversalCutback = 0.5
 
     #: Maximum ratio of predicted and last increments, against a nearly vanishing last increment.
     maxPredictorRatio = 10.0
@@ -239,6 +261,7 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         displacement: float = None,
         loadParameter: float = None,
         threshold: float = 0.0,
+        allowLoadReversal: bool = True,
     ):
         self.name = name
         self.journal = journal
@@ -269,7 +292,7 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         # (numbering, keys) of the displacement dofs, see _displacementKeys
         self._displacementKeysOfNumbering = (None, None)
 
-        self.updateStepAction(elSet, dissipation, displacement, loadParameter, threshold)
+        self.updateStepAction(elSet, dissipation, displacement, loadParameter, threshold, allowLoadReversal)
 
         # told of every change of the mesh, see refresh
         model.topology.registerMeshDependent(self)
@@ -292,6 +315,7 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
             displacement=configuration.displacement,
             loadParameter=configuration.loadParameter,
             threshold=configuration.threshold,
+            allowLoadReversal=configuration.allowLoadReversal,
         )
 
     def updateStepActionFromDefinition(self, definition, jobInfo, model, fieldOutputController, journal):
@@ -308,10 +332,17 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
             configuration.displacement,
             configuration.loadParameter,
             configuration.threshold,
+            configuration.allowLoadReversal,
         )
 
     def updateStepAction(
-        self, elSet: ElementSet, dissipation: float, displacement: float, loadParameter: float, threshold: float
+        self,
+        elSet: ElementSet,
+        dissipation: float,
+        displacement: float,
+        loadParameter: float,
+        threshold: float,
+        allowLoadReversal: bool = True,
     ):
         """Control a new element set and new targets.
 
@@ -327,6 +358,8 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
             The load parameter increment over the step in the load parameter controlled phase (without displacement).
         threshold
             The dissipated energy beyond which the dissipation controlled phase starts (without displacement).
+        allowLoadReversal
+            Whether an increment may decrease the load parameter (without displacement).
 
         Raises
         ------
@@ -354,6 +387,7 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         self.displacement = displacement
         self.loadParameter = loadParameter
         self.threshold = threshold
+        self.allowLoadReversal = allowLoadReversal
 
         if self._controlling:
             self._buildElementViews()
@@ -736,6 +770,12 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         -------
         bool
             True if the increment ends at the first of the dissipation and displacement targets.
+
+        Raises
+        ------
+        CutbackRequest
+            If the increment ends on its dissipation target with the load parameter decreasing and
+            ``allowLoadReversal`` is False.
         """
 
         # nothing is controlled in a zero increment, see computeDDLambda
@@ -749,7 +789,15 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
         dTau = timeStep.stepProgressIncrement * self.dissipation
         dD = self.computeDissipation() - self.D_n
         if self.displacement is None:
-            return abs(dD - dTau) <= tol * dTau
+            if abs(dD - dTau) > tol * dTau:
+                return False
+            if not self.allowLoadReversal and self.dLambda < 0.0:
+                raise CutbackRequest(
+                    f"{self.name}: the increment converged with the load reversed (dLambda {self.dLambda:.3e} after "
+                    f"{self.dLambdaLast:.3e}), allowLoadReversal=False",
+                    self.loadReversalCutback,
+                )
+            return True
 
         dUMax = timeStep.stepProgressIncrement * self.displacement
         dUNorm = np.abs(dU[self._displacementIdcs(system.numbering)]).max()

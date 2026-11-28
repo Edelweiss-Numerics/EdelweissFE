@@ -22,6 +22,7 @@ from scipy.optimize import brentq
 from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
 from edelweissfe.stepactions.dissipationcontrol import StepAction as DissipationControl
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.exceptions import CutbackRequest
 from edelweissfe.utils.inputfileparser import parseInputFile
 
 TESTFILES = Path(__file__).parents[1] / "testfiles" / "marmot"
@@ -442,6 +443,29 @@ def test_an_elastic_iterate_without_a_secant_follows_the_load_parameter():
     ddLambda = controller.computeDDLambda(np.zeros(2), np.zeros(2), np.ones(2), _timeStep(0.1), _System())
 
     assert ddLambda == pytest.approx(0.1 * 2.0)
+
+
+@pytest.mark.parametrize(
+    "allowLoadReversal, dLambda, cutBack",
+    [(True, -0.01, False), (False, -0.01, True), (False, 0.01, False)],
+)
+def test_an_increment_that_reverses_the_load_is_cut_back_only_if_not_allowed(allowLoadReversal, dLambda, cutBack):
+    """Dissipation controlled (without displacement), an increment on its dissipation target with the load parameter
+    decreasing is the second root of the dissipation equation; ``allowLoadReversal=False`` cuts it back."""
+
+    element = _Element(1, dissipation=1.1)
+    controller = _controller([element], loadParameter=2.0, threshold=0.5, allowLoadReversal=allowLoadReversal)
+    controller.beginControl(_Model())
+    controller.D_n = 1.0
+    controller.dLambda = dLambda
+    assert controller.isDissipationControlled()
+
+    if cutBack:
+        with pytest.raises(CutbackRequest, match="load reversed") as request:
+            controller.isConstraintSatisfied(_timeStep(0.1), np.zeros(2), _System())
+        assert request.value.cutbackSize == DissipationControl.loadReversalCutback
+    else:
+        assert controller.isConstraintSatisfied(_timeStep(0.1), np.zeros(2), _System())
 
 
 @pytest.mark.parametrize("extrapolatesAfterCutback", [True, False])
