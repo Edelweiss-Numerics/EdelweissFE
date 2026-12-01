@@ -183,7 +183,8 @@ rateFluxFields = {
     "temperature",
 }
 
-# domain                 dimensions
+# domain                 dimensions; an axisymmetric model is the section r-z of a body of revolution, see
+#                        FEModel.axisymmetric
 domainMapping = {
     "1d": 1,
     "2d": 2,
