@@ -416,11 +416,12 @@ def marmotAxisymmetricElements():
             pytest.skip(f"Marmot has no {elType} element")
 
 
-#: E = 1000, nu = 0, density 1: the material of the solved tests, Neo-Hooke (K = E / 3, G = E / 2) for the finite
+#: E = 1000, nu = 0, density 1: the material of the solved tests, Neo-Hooke (K = E / 3, G = E / 2; Marmot's
+#: CompressibleHyperelasticity with the properties 0, 6, G, K, 1, 3, density) for the finite
 #: strain element CX8RUL, linear elastic for the small strain element CAX8R; both with the id ``material``.
 E = 1000.0
 _MATERIAL = {
-    "CX8RUL": f"*material, name=CompressibleNeoHooke, id=material\n{E / 3!r}, {E / 2!r}, 1.0\n",
+    "CX8RUL": f"*material, name=CompressibleHyperelasticity, id=material\n0, 6, {E / 2!r}, {E / 3!r}, 1, 3, 1.0\n",
     "CAX8R": f"*material, name=LinearElastic, id=material\n{E!r}, 0.0, 1.0\n",
 }
 
