@@ -25,12 +25,16 @@ time increment of the step; a material with zero heat capacity gives steady stat
 
 - ``distributedload`` of ``type=heat flux`` (``magnitude=q``, into the body), ``type=heat film``
   (``magnitude='h, T_inf'``, convection) and ``type=heat radiation`` (``magnitude='c, T_inf, T_0'``,
-  :math:`c = \varepsilon\sigma`, :math:`T_0` the absolute zero of the temperature scale). The amplitude scales all
-  values: use ``f(t)='1'`` to apply them at once.
+  :math:`c = \varepsilon\sigma`, :math:`T_0` the absolute zero of the temperature scale; :math:`c \geq 0`,
+  :math:`T_\infty \geq T_0` and :math:`T \geq T_0` are required). The amplitude scales all values: use ``f(t)='1'``
+  to apply them at once.
 - ``bodyforce`` with ``forceVector`` the volumetric heat source.
 - The initial temperature is set with ``setfield`` on a ``perNode`` field output of the result ``U`` in the first step.
 
-A zero time increment (such as the one a step begins with) lets no heat flow. The heat flow at prescribed temperatures
+A zero time increment (such as the one a step begins with) lets no heat flow. Each element decides this by itself,
+so in one model either all heat conduction sections have a heat capacity (transient) or none (steady state), and no
+nodal heat fluxes are applied: an element without storage next to one with storage, or a nodal flux, would still let
+heat flow in the zero increment. The heat flow at prescribed temperatures
 is the result ``P`` of the field ``temperature``, in W (through the thickness of plane elements, over the full ring of
 axisymmetric ones).
 
