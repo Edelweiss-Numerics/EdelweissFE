@@ -263,7 +263,7 @@ extensions are optional and skipped. <code class="docutils literal notranslate">
 <section id="installation-with-marmot">
 <h2>Installation with Marmot<a class="headerlink" href="#installation-with-marmot" title="Link to this heading"></a></h2>
 <p><a class="reference external" href="https://github.com/MAteRialMOdelingToolbox/Marmot/">Marmot</a> provides the Marmot-backed elements and constitutive
-models. All of its dependencies (Eigen, autodiff, Fastor) are already in the environment, so only Marmot itself is
+models. All of its dependencies (Eigen, Fastor) are already in the environment, so only Marmot itself is
 built from source, into the environment:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">git clone --recurse-submodules https://github.com/MAteRialMOdelingToolbox/Marmot/ ../Marmot</span>
 <span class="go">cmake -S ../Marmot -B ../Marmot/build -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX -DCMAKE_PREFIX_PATH=$CONDA_PREFIX \</span>

@@ -816,7 +816,7 @@ model, e.g., mm² for N, mm, MPa). Element and material go in pairs:</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">T2D2CR</span></code>, <code class="docutils literal notranslate"><span class="pre">T2D3CR</span></code>, <code class="docutils literal notranslate"><span class="pre">T3D2CR</span></code>, <code class="docutils literal notranslate"><span class="pre">T3D3CR</span></code></p></td>
 <td><p>finite strain (rigid rotations stress free), e.g.,
-<code class="docutils literal notranslate"><span class="pre">CompressibleNeoHooke</span></code>, <code class="docutils literal notranslate"><span class="pre">FiniteStrainJ2Plasticity</span></code>,
+<code class="docutils literal notranslate"><span class="pre">CompressibleHyperelasticity</span></code>, <code class="docutils literal notranslate"><span class="pre">FiniteStrainJ2Plasticity</span></code>,
 <code class="docutils literal notranslate"><span class="pre">VonMises/Hughes-Winget</span></code></p></td>
 </tr>
 </tbody>
@@ -923,9 +923,9 @@ example with the hand check <span class="math notranslate nohighlight">\(N = E A
 <span class="c c-Singleline">** Units: N, mm, MPa (any consistent set). Supports (0, 0) and (20, 0), free horizontally; a quadratic truss (T2D3CR)</span>
 <span class="c c-Singleline">** ties them, so that the bars push against it instead of spreading the supports.</span>
 <span class="c c-Singleline">** tests/test_trusses.py checks the equilibrium of the apex, F = 2 N sin(theta), along this path.</span>
-<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">compressibleneohooke</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">rubber</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
-<span class="c c-Singleline">** K [MPa], G [MPa], density</span>
-3000.0, 1000.0, 1e-9
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">compressiblehyperelasticity</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">rubber</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+<span class="c c-Singleline">** isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G [MPa], K [MPa], alpha, beta, density</span>
+0, 6, 1000.0, 3000.0, 1, 3, 1e-9
 
 <span class="k">*node</span>
 1, 0.0, 0.0
