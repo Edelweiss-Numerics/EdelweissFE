@@ -28,6 +28,7 @@
 
 import dataclasses
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 
 import numpy as np
 from numpy import ndarray
@@ -416,6 +417,25 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
 
         return P, K
 
+    def forEachChunk(self, entities: list, work: Callable[[list], None]):
+        """Call ``work(chunk)`` for chunks that together hold all ``entities``: the solver's loop over independent
+        entities, other than the elements, that the model's discrete system evaluates, e.g. the material points of a
+        material point model (see :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.updateMaterialPoints`), or
+        the particles of an RKPM model, which ``NED`` advances and evaluates (see
+        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.advanceEntitiesWithOwnInertia`). Here, one chunk of all
+        entities, in the calling thread, as the elements are computed; a parallel solver hands the chunks out to its
+        threads.
+
+        Parameters
+        ----------
+        entities
+            The entities, a list.
+        work
+            Called for each chunk; it must write only to what belongs to the entities of its chunk.
+        """
+
+        work(entities)
+
     @performancetiming.timeit("assemble constraints")
     def assembleConstraintForces(
         self,
@@ -466,23 +486,10 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
             The augmented residual contribution vector.
         """
 
-        # Per-constraint buffers and index plans, made once per discrete system.
-        if self._constraintForcePlans is None:
-            self._constraintForcePlans = {}
         PPlain = P.asPlainArray()
 
         for constraint in constraints:
-            # A plan holds for the DOF indices it was made for: a constraint that is located anew has new ones.
-            indices = self.system.locations[constraint]
-            plan = self._constraintForcePlans.get(constraint)
-            if plan is None or plan[1] is not indices:
-                # np.add.at only if a DOF appears more than once (e.g. a slave node in its own master
-                # facet), since fancy-indexed += would drop repeated contributions.
-                plan = (np.zeros(constraint.nDof), indices, len(np.unique(indices)) != len(indices))
-                self._constraintForcePlans[constraint] = plan
-                constraint.prepareExplicitEvaluation()
-
-            Pc, _, namesDofMoreThanOnce = plan
+            Pc, indices, namesDofMoreThanOnce = self._explicitEvaluationPlanOf(constraint)
 
             # Reused, so it must be cleared: computeKernelsExplicit augments what it is handed.
             Pc[:] = 0.0
@@ -495,6 +502,37 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
                 PPlain[indices] += Pc
 
         return P
+
+    def _explicitEvaluationPlanOf(self, constraint) -> tuple[np.ndarray, np.ndarray, bool]:
+        """The plan of a constraint for its evaluation without a tangent (:meth:`assembleConstraintForces`): a buffer
+        of its size, its DOF indices, and whether a DOF appears more than once among them. Made once per location of the
+        constraint: whenever the locations locate it anew, the plan is made anew and the constraint is told so
+        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.prepareExplicitEvaluation`).
+
+        Parameters
+        ----------
+        constraint
+            A constraint of the discrete system.
+
+        Returns
+        -------
+        tuple[numpy.ndarray, numpy.ndarray, bool]
+            The buffer, the DOF indices, and whether a DOF appears more than once.
+        """
+
+        if self._constraintForcePlans is None:
+            self._constraintForcePlans = {}
+
+        # A plan holds for the DOF indices it was made for: a constraint that is located anew has new ones.
+        indices = self.system.locations[constraint]
+        plan = self._constraintForcePlans.get(constraint)
+        if plan is None or plan[1] is not indices:
+            # np.add.at only if a DOF appears more than once (e.g. a slave node in its own master
+            # facet), since fancy-indexed += would drop repeated contributions.
+            plan = (np.zeros(constraint.nDof), indices, len(np.unique(indices)) != len(indices))
+            self._constraintForcePlans[constraint] = plan
+            constraint.prepareExplicitEvaluation()
+        return plan
 
     def getRestartData(self) -> dict[str, np.ndarray]:
         """The state this solver carries from one increment to the next, as it is; see
@@ -588,8 +626,8 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
     def prepareIncrement(self, step, model: FEModel, isRetry: bool):
         """Bring the model up to date before an increment is proposed: the topology update, when due,
         and whatever the solver derives from the mesh. Runs before the time stepper proposes the
-        increment, because it may change what is proposed (an explicit solver lowers its stable time
-        increment after a refinement).
+        increment, because it may change what is proposed (an explicit solver lowers its time
+        increment after a refinement, which lowers the critical time step).
 
         Parameters
         ----------
@@ -905,9 +943,8 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
         A rigid body's surface (visualization) nodes are not degrees of freedom of their own; they
         are fully determined by the rigid body's reference point. This propagates the just-converged
         reference-point pose onto those surface nodes so that output managers write the transient
-        geometry of the moving body and any consumer relying on the surface nodes' ``coordinates``
-        (e.g. the fast-path AABB of :meth:`~edelweissfe.rigidbodies.discreterigidbody.DiscreteRigidBody.getAABB`)
-        sees the current configuration.
+        geometry of the moving body and any consumer relying on the surface nodes' ``coordinates`` sees the current
+        configuration.
 
         Every nonlinear solver must call this once per converged increment, in :meth:`acceptIncrement`.
 
