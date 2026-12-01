@@ -502,7 +502,8 @@ cdef class MarmotElementWrapper:
         K
             The stiffness, ``nDof * nDof`` entries, augmented.
         load
-            The force per unit volume, ``nSpatialDimensions`` entries.
+            The force per unit volume, ``nSpatialDimensions`` entries, or, for an element without displacements
+            (e.g., heat conduction), the volumetric source, one entry per field of a node.
         U
             The current solution, ``nDof`` entries.
         time
@@ -516,22 +517,18 @@ cdef class MarmotElementWrapper:
             If a buffer does not have the required length.
         """
 
-        requireLength("computeBodyForce", "P", P.shape[0], self._nDof)
-        requireLength("computeBodyForce", "K", K.shape[0], self._nDof * self._nDof)
-        requireLength("computeBodyForce", "load", load.shape[0], self._nSpatialDimensions)
-        requireLength("computeBodyForce", "U", U.shape[0], self._nDof)
-
-        cdef double[::1] externalLoad = np.zeros(self._nDof)
-        cdef Py_ssize_t i
-
         # Marmot reads a force (one value per spatial dimension) or, for elements without displacements, a volumetric
         # source (one value per field of a node) from an unchecked pointer
         cdef int requiredSize = (self._nSpatialDimensions if "displacement" in self._fields[0]
                                  else len(self._fields[0]))
-        if load.shape[0] < requiredSize:
-            raise ValueError(
-                "Element {:}: the body load takes {:} values, but {:} were given.".format(
-                    self._elNumber, requiredSize, load.shape[0]))
+
+        requireLength("computeBodyForce", "P", P.shape[0], self._nDof)
+        requireLength("computeBodyForce", "K", K.shape[0], self._nDof * self._nDof)
+        requireLength("computeBodyForce", "load", load.shape[0], requiredSize)
+        requireLength("computeBodyForce", "U", U.shape[0], self._nDof)
+
+        cdef double[::1] externalLoad = np.zeros(self._nDof)
+        cdef Py_ssize_t i
 
         self.marmotElement.computeBodyForce(
                                     &externalLoad[0],
