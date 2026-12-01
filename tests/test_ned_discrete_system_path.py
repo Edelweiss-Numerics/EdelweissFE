@@ -497,18 +497,32 @@ def test_a_checkpoint_without_the_numbering_of_its_net_force_is_refused(tmp_path
 
 
 @pytest.mark.parametrize(
-    "masses, dampings, refusal",
+    "masses, dampings, tied, refusal, causedByTheFold",
     [
-        ((0.1, 1.0, 1.0), (0.0, 0.0, 0.0), "Negative coefficient found"),
-        ((0.25, 1.0, 1.0), (0.0, 0.0, 0.0), "Zero found in the vector the increment divides by"),
-        ((1.0, 1.0, 1.0), (0.1, 1.0, 1.0), "lumped damping is not a valid dissipation"),
+        ((0.1, 1.0, 1.0), (0.0, 0.0, 0.0), True, "Negative coefficient found", True),
+        ((0.25, 1.0, 1.0), (0.0, 0.0, 0.0), True, "Zero found in the vector the increment divides by", True),
+        ((1.0, 1.0, 1.0), (0.1, 1.0, 1.0), True, "lumped damping is not a valid dissipation", True),
+        ((1.0, 1.0, 1.0), (1.0, -2.0, 1.0), True, "lumped damping is not a valid dissipation", False),
+        ((1.0, 1.0, 1.0), (-0.1, 1.0, 1.0), False, "lumped damping is not a valid dissipation", False),
+        ((-0.1, 1.0, 1.0), (0.0, 0.0, 0.0), False, "Negative coefficient found", False),
     ],
-    ids=["negative-folded-mass", "zero-folded-mass", "negative-folded-damping"],
+    ids=[
+        "negative-folded-mass",
+        "zero-folded-mass",
+        "negative-folded-damping",
+        "negative-damping-not-caused-by-the-fold",
+        "negative-damping-without-a-constraint",
+        "negative-mass-without-a-constraint",
+    ],
 )
-def test_non_positive_folded_mass_or_negative_folded_damping_is_refused(masses, dampings, refusal):
-    """When signed multi-point-constraint weights (as on HEX20/QUAD8 hanging nodes) subtract more slave mass or
-    damping from a master than its elements supply, NED refuses the non-positive folded master mass or negative
-    folded damping rather than integrating backwards in time or amplifying."""
+def test_non_positive_mass_or_negative_damping_is_refused_and_the_fold_blamed_only_where_it_is_the_cause(
+    masses, dampings, tied, refusal, causedByTheFold
+):
+    """NED refuses a non-positive divisor or a negative damping, the same with and without multi-point constraints,
+    rather than integrating backwards in time or amplifying. Signed multi-point-constraint weights (as on HEX20/QUAD8
+    hanging nodes) can subtract more slave mass or damping from a master than its elements supply; the refusal names
+    the fold as the cause there, and only there: not for a master whose own damping is negative as assembled, and never
+    without a constraint."""
 
     class _DampedPointMass(PointMass):
         def __init__(self, number, node, model, mass, damping):
@@ -542,15 +556,17 @@ def test_non_positive_folded_mass_or_negative_folded_damping_is_refused(masses, 
         model.elements[i] = _DampedPointMass(i, node, model, m, c)
     model.nodeSets["all"] = NodeSet("all", nodes)
     model.elementSets["all"] = ElementSet("all", list(model.elements.values()))
-    # Slave node 3 tied with signed weights (-0.25 on master 1, +1.25 on master 2): master 1 gets m1 - 0.25 * m3.
-    model.multiPointConstraints["signed"] = _SignedMPC(nodes[2], [(nodes[0], -0.25), (nodes[1], 1.25)])
+    if tied:
+        # Slave node 3 tied with signed weights (-0.25 on master 1, +1.25 on master 2): master 1 gets m1 - 0.25 * m3.
+        model.multiPointConstraints["signed"] = _SignedMPC(nodes[2], [(nodes[0], -0.25), (nodes[1], 1.25)])
     journal = Journal(verbose=False)
     model.prepareYourself(journal)
 
     jobInfo = {"name": "signedFoldCheck", "domain": "2d"}
     solver = NED(jobInfo, journal)
     fieldOutputController = FieldOutputController(model, journal)
-    with pytest.raises(ValueError, match=refusal):
+    with pytest.raises(ValueError, match=refusal) as refused:
         AdaptiveStepForExplicitSimulations(
             0, model, fieldOutputController, journal, jobInfo, solver, [], StepActionCollection(), stepLength=0.1
         ).solve()
+    assert ("caused by folding the multi-point constraints" in str(refused.value)) == causedByTheFold
