@@ -27,6 +27,7 @@
 import concurrent.futures
 import itertools
 import os
+import queue
 import sys
 import threading
 
@@ -180,16 +181,22 @@ def chunked_iterable(iterable, size):
         yield chunk
 
 
-def _mapOnPoolAndWaitForRunningCalls(work, tasks, numThreads: int) -> list:
+def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     """Call ``work(task)`` for every task on the persistent thread pool, and return what the calls returned, in the
     order of the tasks.
 
-    If a call raises, the exception is that of the first failing call in the order of the tasks -- the one a serial
-    loop meets first -- raised once the calls before it are done. The calls that have not started are not made, as with
-    ``Executor.map``. The calls that are running cannot be stopped: ``Executor.map`` leaves them running, this function
-    waits for them. So when it returns or raises, no call is running. Whoever retries after the exception -- the solver
-    repeats an increment with a smaller time step when an element raises a ``CutbackRequest`` -- must not have workers
-    of the failed attempt still evaluating the same elements and writing into the same arrays as the retry.
+    The pool is handed one call per thread, not one per task: each of these calls takes the next task that is left, in
+    the order of the tasks, until none is left. Handing a call to the pool is serial work in the calling thread; this
+    way, the serial work per task is one cheap ``put`` into the queue of the tasks instead of one call handed to the
+    pool. Handed to the pool one by one, the many small chunks of an element loop (several per thread, for the balance
+    of the load) would keep many threads waiting for their next chunk.
+
+    If a call raises, no further task is taken, and the exception is that of the first failing call in the order of the
+    tasks -- the one a serial loop meets first. As the tasks are taken in order, every task before it has been called,
+    and none of them failed. The calls that are running cannot be stopped, so they are waited for: when this function
+    returns or raises, no call is running. Whoever retries after the exception -- the solver repeats an increment with
+    a smaller time step when an element raises a ``CutbackRequest`` -- must not have workers of the failed attempt
+    still evaluating the same elements and writing into the same arrays as the retry.
 
     Parameters
     ----------
@@ -198,7 +205,7 @@ def _mapOnPoolAndWaitForRunningCalls(work, tasks, numThreads: int) -> list:
     tasks
         The tasks, an iterable; it is consumed in the calling thread.
     numThreads
-        The number of worker threads of the pool.
+        The number of worker threads of the pool. Clamped to at least 1.
 
     Returns
     -------
@@ -206,19 +213,43 @@ def _mapOnPoolAndWaitForRunningCalls(work, tasks, numThreads: int) -> list:
         What ``work`` returned for each task, in the order of the tasks.
     """
 
+    numThreads = max(1, numThreads)
+    tasks = list(tasks)
+    results = [None] * len(tasks)
+    numbersOfTheTasksLeft = queue.SimpleQueue()
+    for taskNumber in range(len(tasks)):
+        numbersOfTheTasksLeft.put(taskNumber)
+    aCallFailed = threading.Event()
+
+    def takeTasksUntilNoneIsLeft():
+        """Call ``work`` for the next task that is left, until none is left or a call failed; return the number and
+        the exception of the task that failed here, or None."""
+        while not aCallFailed.is_set():
+            try:
+                taskNumber = numbersOfTheTasksLeft.get_nowait()
+            except queue.Empty:
+                return None
+            try:
+                results[taskNumber] = work(tasks[taskNumber])
+            except BaseException as exception:  # returned and raised in the calling thread, as a serial loop would
+                aCallFailed.set()
+                return taskNumber, exception
+        return None
+
     pool = getThreadPool(numThreads)
-    futures = [pool.submit(work, task) for task in tasks]
+    calls = [pool.submit(takeTasksUntilNoneIsLeft) for _ in range(min(numThreads, len(tasks)))]
 
     try:
-        # In task order, like a serial loop: the first failing call raises, once the calls before it are done.
-        return [future.result() for future in futures]
-    except BaseException:  # also a KeyboardInterrupt must not leave workers running behind it
-        # The calls that have not started are not made, as with Executor.map. The running ones cannot be stopped, so
-        # wait for them: cancel() leaves them alone, and a cancelled call counts as done for wait().
-        for future in futures:
-            future.cancel()
-        concurrent.futures.wait(futures)
+        failures = [failure for failure in (call.result() for call in calls) if failure is not None]
+    except BaseException:  # also a KeyboardInterrupt while waiting must not leave workers running behind it
+        aCallFailed.set()
+        concurrent.futures.wait(calls)
         raise
+
+    if failures:
+        raise min(failures, key=lambda failure: failure[0])[1]
+
+    return results
 
 
 def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
@@ -226,9 +257,10 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     returned, in the order of the chunks.
 
     Meant for a loop over entities (the elements) whose iterations are independent: each call handles a whole chunk, so
-    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread, so
-    that the pool balances chunks of unequal cost. The results come in the order of ``items``: what is assembled from
-    them is what the serial loop assembles.
+    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread,
+    which the threads take one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance chunks
+    of unequal cost among them. The results come in the order of ``items``: what is assembled from them is what the
+    serial loop assembles.
 
     Runs serially in the calling thread, as one chunk holding all ``items``, if free threading is not available or one
     thread is asked for.
@@ -259,7 +291,7 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
 
     chunkSize = max(1, len(items) // (numThreads * chunksPerThread))
 
-    return _mapOnPoolAndWaitForRunningCalls(work, chunked_iterable(items, chunkSize), numThreads)
+    return mapTasksInParallel(work, chunked_iterable(items, chunkSize), numThreads)
 
 
 def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int = 4) -> list:
@@ -314,9 +346,7 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
         return None
 
     failures = [
-        failure
-        for failure in _mapOnPoolAndWaitForRunningCalls(workOfWorker, range(numberOfWorkers), numberOfWorkers)
-        if failure
+        failure for failure in mapTasksInParallel(workOfWorker, range(numberOfWorkers), numberOfWorkers) if failure
     ]
     if failures:
         raise min(failures, key=lambda failure: failure[0])[1]
@@ -326,7 +356,8 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
 
 def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> list:
     """Call ``work(s)`` for consecutive slices ``s`` that together cover ``range(length)``, on the
-    persistent thread pool, and return what the calls returned, in the order of the slices.
+    persistent thread pool, and return what the calls returned, in the order of the slices. The threads take the
+    slices one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance the load among them.
 
     Meant for the simple array operations on arrays as long as the system matrix -- zeroing it,
     adding a scaled mass matrix to it (:meth:`~edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.addMatrix`)
@@ -364,4 +395,4 @@ def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> lis
     if numThreads == 1 or len(slices) <= 1:
         return [work(s) for s in slices]
 
-    return _mapOnPoolAndWaitForRunningCalls(work, slices, numThreads)
+    return mapTasksInParallel(work, slices, numThreads)
