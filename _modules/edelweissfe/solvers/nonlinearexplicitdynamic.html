@@ -2877,10 +2877,40 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">linearMomentumFields</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">secondOrderFields</span> <span class="k">if</span> <span class="n">carriesLinearMomentum</span><span class="p">(</span><span class="n">f</span><span class="p">)]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nonMechanicalSecondOrderFields</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">secondOrderFields</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">carriesKineticEnergy</span><span class="p">(</span><span class="n">f</span><span class="p">)]</span>
 
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_sentenceOnTheFold</span><span class="p">(</span><span class="n">refused</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">refusedAsAssembled</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">whatTheFoldDid</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The sentence a refusal of the lumped operators ends with when the multi-point-constraint fold made some of</span>
+<span class="sd">        the refused degrees of freedom refusable: masters whose coefficient was valid as assembled. Empty if the fold</span>
+<span class="sd">        made none, as always without a multi-point constraint, so a refusal blames the fold only where it is the cause.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        refused</span>
+<span class="sd">            The degrees of freedom the check refuses in the folded operator, as a mask.</span>
+<span class="sd">        refusedAsAssembled</span>
+<span class="sd">            The degrees of freedom the same check refuses in the operator as assembled, before the fold, as a mask.</span>
+<span class="sd">        whatTheFoldDid</span>
+<span class="sd">            What the fold did to the coefficient of these masters.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        str</span>
+<span class="sd">            The sentence, with a leading space, or an empty string.</span>
+<span class="sd">        """</span>
+
+        <span class="n">madeByTheFold</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">refused</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">refusedAsAssembled</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">madeByTheFold</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="s2">" At </span><span class="si">{:}</span><span class="s2"> of them it is caused by folding the multi-point constraints onto their masters, whose signed "</span>
+            <span class="s2">"weights (as on the hanging nodes of quadratic elements) </span><span class="si">{:}</span><span class="s2">."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">madeByTheFold</span><span class="p">,</span> <span class="n">whatTheFoldDid</span><span class="p">)</span>
+        <span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_deriveLumpedOperators</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Derive everything the explicit update divides by from the lumped inertia and damping of the elements and of</span>
-<span class="sd">        the entities that carry their own inertia, once both are checked (a damping is finite and not negative, an</span>
-<span class="sd">        inertia finite; a negative divisor is refused below): the classification of the fields by time derivative</span>
+<span class="sd">        the entities that carry their own inertia, once both are checked (both finite before the classification; after</span>
+<span class="sd">        the optional multi-point-constraint fold, on what the increment uses, a divisor neither zero nor negative and a</span>
+<span class="sd">        damping not negative): the classification of the fields by time derivative</span>
 <span class="sd">        (:meth:`_classifyFieldsOfTheMesh`), a property of the mesh derived for the first numbering of a step and for a</span>
 <span class="sd">        new mesh (see :meth:`onNewNumbering`), with the</span>
 <span class="sd">        entities' operators once they are known; the index sets of the fields; and, as arrays of the length of the</span>
@@ -2898,23 +2928,17 @@
             <span class="n">M</span><span class="p">[</span><span class="n">ids</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inertiaOfEntities</span><span class="p">[</span><span class="n">ids</span><span class="p">]</span>
             <span class="n">damping</span><span class="p">[</span><span class="n">ids</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingOfEntities</span><span class="p">[</span><span class="n">ids</span><span class="p">]</span>
 
-        <span class="c1"># The damping of the elements and of the entities, checked on its own: at second-order DOFs it enters only as</span>
-        <span class="c1"># the rate C/M, which the check of the divisor below never sees, and a negative rate amplifies instead of</span>
-        <span class="c1"># damping.</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">damping</span><span class="p">))</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">damping</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">):</span>
+        <span class="c1"># Finiteness before field classification: NaN passes every != 0 and &lt; 0 comparison below.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">damping</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="s2">"The assembled lumped damping is not a valid dissipation: </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> entries are "</span>
-                <span class="s2">"negative and </span><span class="si">{:}</span><span class="s2"> are not finite (smallest: </span><span class="si">{:e}</span><span class="s2">). A damping coefficient enters the "</span>
-                <span class="s2">"second-order update as the rate C/M, where a negative value amplifies instead of "</span>
-                <span class="s2">"damping, and a first-order field divides by it directly."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">damping</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">)),</span>
-                    <span class="n">damping</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                <span class="s2">"not finite. A damping coefficient enters the second-order update as the rate C/M, "</span>
+                <span class="s2">"and a first-order field divides by it directly."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
                     <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">damping</span><span class="p">))),</span>
-                    <span class="n">np</span><span class="o">.</span><span class="n">nanmin</span><span class="p">(</span><span class="n">damping</span><span class="p">),</span>
+                    <span class="n">damping</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
                 <span class="p">)</span>
             <span class="p">)</span>
 
-        <span class="c1"># A lumped inertia that is not a number passes every comparison below, and would reach every increment.</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">M</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="s2">"The assembled lumped inertia is not finite at </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> degrees of freedom."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
@@ -2938,30 +2962,7 @@
         <span class="c1"># Kept before folding, so the kinetic energy diagnostic accounts for the true velocities of</span>
         <span class="c1"># all nodes (including tied slaves) rather than master-placed folded mass.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_rawLumpedMass</span> <span class="o">=</span> <span class="n">M</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-
-        <span class="c1"># compute inverses; the entities that carry their own inertia give theirs in every increment</span>
-        <span class="n">withoutCoefficient</span> <span class="o">=</span> <span class="n">M</span> <span class="o">==</span> <span class="mf">0.0</span>
-        <span class="n">withoutCoefficient</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_inertiaOfEntities</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
-        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">withoutCoefficient</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s2">"Zero found in the vector the increment divides by, at </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> degrees of freedom. "</span>
-                <span class="s2">"Every FIELD is covered by the classification above, which refuses a field carrying "</span>
-                <span class="s2">"neither coefficient, so what is left here are degrees of freedom belonging to no field "</span>
-                <span class="s2">"-- scalar variables, which this solver has no equation of motion for."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">withoutCoefficient</span><span class="p">)),</span> <span class="n">M</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
-
-        <span class="c1"># A negative lumped mass (e.g. row-summed quadratic elements) would integrate backwards in time.</span>
-        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">M</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s2">"Negative coefficient found in </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> entries of the vector the increment "</span>
-                <span class="s2">"divides by (smallest: </span><span class="si">{:e}</span><span class="s2">). It is a lumped inertia at a second-order degree of "</span>
-                <span class="s2">"freedom and a damping at a first-order one; either way a negative value makes the "</span>
-                <span class="s2">"explicit update integrate backwards in time there."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">M</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">)),</span> <span class="n">M</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">M</span><span class="o">.</span><span class="n">min</span><span class="p">()</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
+        <span class="n">assembledDamping</span> <span class="o">=</span> <span class="n">damping</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">damping</span>
 
         <span class="c1"># Slave DOFs of multi-point constraints carry no own inertia: their mass is folded onto</span>
         <span class="c1"># their masters (row-sum lumping of T^T M T, mass-conserving), their Minv stays zero, and</span>
@@ -2970,6 +2971,65 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span><span class="o">.</span><span class="n">foldLumpedMass</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
             <span class="c1"># Folded like the inertia, so the ratio below is the damping rate of the folded system.</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span><span class="o">.</span><span class="n">foldLumpedMass</span><span class="p">(</span><span class="n">damping</span><span class="p">)</span>
+
+        <span class="c1"># One set of checks, on what the increment uses: the operators after the optional fold, the same with and</span>
+        <span class="c1"># without multi-point constraints. The fold leaves a slave zero, and the entities that carry their own inertia</span>
+        <span class="c1"># give theirs in every increment; neither has a zero divisor to refuse.</span>
+        <span class="n">withoutCoefficient</span> <span class="o">=</span> <span class="n">M</span> <span class="o">==</span> <span class="mf">0.0</span>
+        <span class="n">withoutCoefficient</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_inertiaOfEntities</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">withoutCoefficient</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span><span class="o">.</span><span class="n">slaveDofIndices</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">withoutCoefficient</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"Zero found in the vector the increment divides by, at </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> degrees of freedom. It is a lumped "</span>
+                <span class="s2">"inertia at a second-order degree of freedom and a damping at a first-order one. Every FIELD is "</span>
+                <span class="s2">"covered by the classification above, which refuses a field carrying neither coefficient, so a degree "</span>
+                <span class="s2">"of freedom zero as assembled belongs to no field -- a scalar variable, which this solver has no "</span>
+                <span class="s2">"equation of motion for.</span><span class="si">{:}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">withoutCoefficient</span><span class="p">)),</span>
+                    <span class="n">M</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_sentenceOnTheFold</span><span class="p">(</span>
+                        <span class="n">withoutCoefficient</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rawLumpedMass</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s2">"cancelled the coefficient they had"</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+
+        <span class="c1"># A negative divisor (e.g. of row-summed quadratic elements, or of a master the signed weights of the fold took</span>
+        <span class="c1"># more from than it had) would integrate backwards in time.</span>
+        <span class="n">negativeDivisor</span> <span class="o">=</span> <span class="n">M</span> <span class="o">&lt;</span> <span class="mf">0.0</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">negativeDivisor</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"Negative coefficient found in </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> entries of the vector the increment "</span>
+                <span class="s2">"divides by (smallest: </span><span class="si">{:e}</span><span class="s2">). It is a lumped inertia at a second-order degree of "</span>
+                <span class="s2">"freedom and a damping at a first-order one; either way a negative value makes the "</span>
+                <span class="s2">"explicit update integrate backwards in time there.</span><span class="si">{:}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">negativeDivisor</span><span class="p">)),</span>
+                    <span class="n">M</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                    <span class="n">M</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_sentenceOnTheFold</span><span class="p">(</span>
+                        <span class="n">negativeDivisor</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rawLumpedMass</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s2">"took more from them than they had"</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+
+        <span class="c1"># The damping at the other degrees of freedom, which the check of the divisor never sees: at a second-order</span>
+        <span class="c1"># one it enters only as the rate C/M, and a negative rate amplifies instead of damping.</span>
+        <span class="n">negativeDamping</span> <span class="o">=</span> <span class="n">damping</span> <span class="o">&lt;</span> <span class="mf">0.0</span>
+        <span class="n">negativeDamping</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">negativeDamping</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"The lumped damping is not a valid dissipation: </span><span class="si">{:}</span><span class="s2"> of </span><span class="si">{:}</span><span class="s2"> entries are "</span>
+                <span class="s2">"negative (smallest: </span><span class="si">{:e}</span><span class="s2">). At a second-order degree of freedom a damping enters the "</span>
+                <span class="s2">"update only as the rate C/M, where a negative value amplifies instead of damping (at a "</span>
+                <span class="s2">"first-order one it is the divisor of the increment, checked as such).</span><span class="si">{:}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                    <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">negativeDamping</span><span class="p">)),</span>
+                    <span class="n">damping</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                    <span class="n">damping</span><span class="p">[</span><span class="n">negativeDamping</span><span class="p">]</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_sentenceOnTheFold</span><span class="p">(</span>
+                        <span class="n">negativeDamping</span><span class="p">,</span> <span class="n">assembledDamping</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s2">"took more damping from them than they had"</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
 
         <span class="n">Minv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
         <span class="n">Minv</span><span class="p">[</span><span class="n">M</span> <span class="o">!=</span> <span class="mf">0.0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">M</span><span class="p">[</span><span class="n">M</span> <span class="o">!=</span> <span class="mf">0.0</span><span class="p">]</span>
