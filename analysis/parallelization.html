@@ -162,14 +162,16 @@ libraries, e.g. Intel MKL if the PARDISO linear solver is used.</p>
 <p>The same thread pool also runs the simple array operations on arrays as long as the system matrix
 (zeroing it before the element loop, adding the scaled mass matrix to it), which numpy alone runs
 on a single thread. <a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel" title="edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">forEachSliceInParallel()</span></code></a>
-splits such an operation into slices of the arrays, one call per slice; the result is bitwise the
-serial one.</p>
+splits such an operation into slices of the arrays, which the threads take one by one from a queue
+they share (<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapTasksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapTasksInParallel()</span></code></a>); the result
+is bitwise the serial one.</p>
 <p>A loop over independent entities, such as the elements that assemble the mass and the damping of the implicit
 dynamic solvers, the entities whose degrees of freedom the <a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.doflocations.DofLocations" title="edelweissfe.numerics.doflocations.DofLocations"><code class="xref py py-class docutils literal notranslate"><span class="pre">DofLocations</span></code></a>
 locate in the DOF vector, the entities that fill their parts of the VIJ pattern of the system matrix when the discrete
 system is rebuilt, or the elements whose result arrays a field output gathers, runs in chunks of consecutive entities,
-<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapChunksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a>: each call handles a whole chunk, several
-chunks per thread let the pool balance chunks of unequal cost, and the results come back in the order of the entities,
+<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapChunksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a>: each call handles a whole chunk, there are
+several chunks per thread, which the threads take one by one from a queue they share, so that they balance chunks of
+unequal cost among them, and the results come back in the order of the entities,
 so what is assembled from them is what the serial loop assembles. The three passes over the entries of the mass
 (which of them couple only time-integrated dofs, the warning about the inertia that is discarded, zeroing it) are
 array operations in slices, as above.
@@ -232,10 +234,13 @@ neighbours in element order, so chunks cut from that order are systematically un
 one-chunk-per-thread split makes the whole loop wait for whichever thread happened to draw the
 front.</p>
 <p>The element loop therefore cuts substantially more chunks than there are threads
-(<code class="xref py py-data docutils literal notranslate"><span class="pre">_chunksPerThread</span></code>) and lets the thread
-pool hand them out on demand: a thread that drew cheap elements comes back for more work rather
-than idling while a neighbour finishes. This costs one plan entry per chunk and nothing per
-element.</p>
+(<code class="xref py py-data docutils literal notranslate"><span class="pre">_chunksPerThread</span></code>) and lets the threads
+take them on demand: each thread takes the next chunk that is left, from a queue all threads share
+(<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapTasksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapTasksInParallel()</span></code></a>), so a thread that drew
+cheap elements comes back for more work rather than idling while a neighbour finishes. The pool is
+handed one call per thread, not one per chunk: handing a call to the pool is serial work in the
+calling thread, and with one call per chunk, on many threads, the threads would wait for it. This
+costs one plan entry per chunk and nothing per element.</p>
 </section>
 </section>
 

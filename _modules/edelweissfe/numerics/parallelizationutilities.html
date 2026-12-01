@@ -165,6 +165,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">concurrent.futures</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">queue</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 
@@ -339,16 +340,24 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_mapOnPoolAndWaitForRunningCalls</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<div class="viewcode-block" id="mapTasksInParallel">
+<a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mapTasksInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Call ``work(task)`` for every task on the persistent thread pool, and return what the calls returned, in the</span>
 <span class="sd">    order of the tasks.</span>
 
-<span class="sd">    If a call raises, the exception is that of the first failing call in the order of the tasks -- the one a serial</span>
-<span class="sd">    loop meets first -- raised once the calls before it are done. The calls that have not started are not made, as with</span>
-<span class="sd">    ``Executor.map``. The calls that are running cannot be stopped: ``Executor.map`` leaves them running, this function</span>
-<span class="sd">    waits for them. So when it returns or raises, no call is running. Whoever retries after the exception -- the solver</span>
-<span class="sd">    repeats an increment with a smaller time step when an element raises a ``CutbackRequest`` -- must not have workers</span>
-<span class="sd">    of the failed attempt still evaluating the same elements and writing into the same arrays as the retry.</span>
+<span class="sd">    The pool is handed one call per thread, not one per task: each of these calls takes the next task that is left, in</span>
+<span class="sd">    the order of the tasks, until none is left. Handing a call to the pool is serial work in the calling thread; this</span>
+<span class="sd">    way, the serial work per task is one cheap ``put`` into the queue of the tasks instead of one call handed to the</span>
+<span class="sd">    pool. Handed to the pool one by one, the many small chunks of an element loop (several per thread, for the balance</span>
+<span class="sd">    of the load) would keep many threads waiting for their next chunk.</span>
+
+<span class="sd">    If a call raises, no further task is taken, and the exception is that of the first failing call in the order of the</span>
+<span class="sd">    tasks -- the one a serial loop meets first. As the tasks are taken in order, every task before it has been called,</span>
+<span class="sd">    and none of them failed. The calls that are running cannot be stopped, so they are waited for: when this function</span>
+<span class="sd">    returns or raises, no call is running. Whoever retries after the exception -- the solver repeats an increment with</span>
+<span class="sd">    a smaller time step when an element raises a ``CutbackRequest`` -- must not have workers of the failed attempt</span>
+<span class="sd">    still evaluating the same elements and writing into the same arrays as the retry.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -357,7 +366,7 @@
 <span class="sd">    tasks</span>
 <span class="sd">        The tasks, an iterable; it is consumed in the calling thread.</span>
 <span class="sd">    numThreads</span>
-<span class="sd">        The number of worker threads of the pool.</span>
+<span class="sd">        The number of worker threads of the pool. Clamped to at least 1.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -365,19 +374,44 @@
 <span class="sd">        What ``work`` returned for each task, in the order of the tasks.</span>
 <span class="sd">    """</span>
 
+    <span class="n">numThreads</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">)</span>
+    <span class="n">tasks</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">tasks</span><span class="p">)</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)</span>
+    <span class="n">numbersOfTheTasksLeft</span> <span class="o">=</span> <span class="n">queue</span><span class="o">.</span><span class="n">SimpleQueue</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">taskNumber</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)):</span>
+        <span class="n">numbersOfTheTasksLeft</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">taskNumber</span><span class="p">)</span>
+    <span class="n">aCallFailed</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">takeTasksUntilNoneIsLeft</span><span class="p">():</span>
+<span class="w">        </span><span class="sd">"""Call ``work`` for the next task that is left, until none is left or a call failed; return the number and</span>
+<span class="sd">        the exception of the task that failed here, or None."""</span>
+        <span class="k">while</span> <span class="ow">not</span> <span class="n">aCallFailed</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">taskNumber</span> <span class="o">=</span> <span class="n">numbersOfTheTasksLeft</span><span class="o">.</span><span class="n">get_nowait</span><span class="p">()</span>
+            <span class="k">except</span> <span class="n">queue</span><span class="o">.</span><span class="n">Empty</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">results</span><span class="p">[</span><span class="n">taskNumber</span><span class="p">]</span> <span class="o">=</span> <span class="n">work</span><span class="p">(</span><span class="n">tasks</span><span class="p">[</span><span class="n">taskNumber</span><span class="p">])</span>
+            <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>  <span class="c1"># returned and raised in the calling thread, as a serial loop would</span>
+                <span class="n">aCallFailed</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
+                <span class="k">return</span> <span class="n">taskNumber</span><span class="p">,</span> <span class="n">exception</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
     <span class="n">pool</span> <span class="o">=</span> <span class="n">getThreadPool</span><span class="p">(</span><span class="n">numThreads</span><span class="p">)</span>
-    <span class="n">futures</span> <span class="o">=</span> <span class="p">[</span><span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">task</span><span class="p">)</span> <span class="k">for</span> <span class="n">task</span> <span class="ow">in</span> <span class="n">tasks</span><span class="p">]</span>
+    <span class="n">calls</span> <span class="o">=</span> <span class="p">[</span><span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">takeTasksUntilNoneIsLeft</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">numThreads</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)))]</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># In task order, like a serial loop: the first failing call raises, once the calls before it are done.</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">future</span><span class="o">.</span><span class="n">result</span><span class="p">()</span> <span class="k">for</span> <span class="n">future</span> <span class="ow">in</span> <span class="n">futures</span><span class="p">]</span>
-    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>  <span class="c1"># also a KeyboardInterrupt must not leave workers running behind it</span>
-        <span class="c1"># The calls that have not started are not made, as with Executor.map. The running ones cannot be stopped, so</span>
-        <span class="c1"># wait for them: cancel() leaves them alone, and a cancelled call counts as done for wait().</span>
-        <span class="k">for</span> <span class="n">future</span> <span class="ow">in</span> <span class="n">futures</span><span class="p">:</span>
-            <span class="n">future</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
-        <span class="n">concurrent</span><span class="o">.</span><span class="n">futures</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">futures</span><span class="p">)</span>
+        <span class="n">failures</span> <span class="o">=</span> <span class="p">[</span><span class="n">failure</span> <span class="k">for</span> <span class="n">failure</span> <span class="ow">in</span> <span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">result</span><span class="p">()</span> <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">calls</span><span class="p">)</span> <span class="k">if</span> <span class="n">failure</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>  <span class="c1"># also a KeyboardInterrupt while waiting must not leave workers running behind it</span>
+        <span class="n">aCallFailed</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
+        <span class="n">concurrent</span><span class="o">.</span><span class="n">futures</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">calls</span><span class="p">)</span>
         <span class="k">raise</span>
+
+    <span class="k">if</span> <span class="n">failures</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="nb">min</span><span class="p">(</span><span class="n">failures</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">failure</span><span class="p">:</span> <span class="n">failure</span><span class="p">[</span><span class="mi">0</span><span class="p">])[</span><span class="mi">1</span><span class="p">]</span>
+
+    <span class="k">return</span> <span class="n">results</span></div>
+
 
 
 <div class="viewcode-block" id="mapChunksInParallel">
@@ -387,9 +421,10 @@
 <span class="sd">    returned, in the order of the chunks.</span>
 
 <span class="sd">    Meant for a loop over entities (the elements) whose iterations are independent: each call handles a whole chunk, so</span>
-<span class="sd">    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread, so</span>
-<span class="sd">    that the pool balances chunks of unequal cost. The results come in the order of ``items``: what is assembled from</span>
-<span class="sd">    them is what the serial loop assembles.</span>
+<span class="sd">    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread,</span>
+<span class="sd">    which the threads take one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance chunks</span>
+<span class="sd">    of unequal cost among them. The results come in the order of ``items``: what is assembled from them is what the</span>
+<span class="sd">    serial loop assembles.</span>
 
 <span class="sd">    Runs serially in the calling thread, as one chunk holding all ``items``, if free threading is not available or one</span>
 <span class="sd">    thread is asked for.</span>
@@ -420,7 +455,7 @@
 
     <span class="n">chunkSize</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)</span> <span class="o">//</span> <span class="p">(</span><span class="n">numThreads</span> <span class="o">*</span> <span class="n">chunksPerThread</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">_mapOnPoolAndWaitForRunningCalls</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">chunked_iterable</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">chunkSize</span><span class="p">),</span> <span class="n">numThreads</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">chunked_iterable</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">chunkSize</span><span class="p">),</span> <span class="n">numThreads</span><span class="p">)</span></div>
 
 
 
@@ -478,9 +513,7 @@
         <span class="k">return</span> <span class="kc">None</span>
 
     <span class="n">failures</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">failure</span>
-        <span class="k">for</span> <span class="n">failure</span> <span class="ow">in</span> <span class="n">_mapOnPoolAndWaitForRunningCalls</span><span class="p">(</span><span class="n">workOfWorker</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="n">numberOfWorkers</span><span class="p">),</span> <span class="n">numberOfWorkers</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">failure</span>
+        <span class="n">failure</span> <span class="k">for</span> <span class="n">failure</span> <span class="ow">in</span> <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">workOfWorker</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="n">numberOfWorkers</span><span class="p">),</span> <span class="n">numberOfWorkers</span><span class="p">)</span> <span class="k">if</span> <span class="n">failure</span>
     <span class="p">]</span>
     <span class="k">if</span> <span class="n">failures</span><span class="p">:</span>
         <span class="k">raise</span> <span class="nb">min</span><span class="p">(</span><span class="n">failures</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">failure</span><span class="p">:</span> <span class="n">failure</span><span class="p">[</span><span class="mi">0</span><span class="p">])[</span><span class="mi">1</span><span class="p">]</span>
@@ -493,7 +526,8 @@
 <a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">forEachSliceInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">length</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">sliceLength</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">20</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Call ``work(s)`` for consecutive slices ``s`` that together cover ``range(length)``, on the</span>
-<span class="sd">    persistent thread pool, and return what the calls returned, in the order of the slices.</span>
+<span class="sd">    persistent thread pool, and return what the calls returned, in the order of the slices. The threads take the</span>
+<span class="sd">    slices one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance the load among them.</span>
 
 <span class="sd">    Meant for the simple array operations on arrays as long as the system matrix -- zeroing it,</span>
 <span class="sd">    adding a scaled mass matrix to it (:meth:`~edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.addMatrix`)</span>
@@ -531,7 +565,7 @@
     <span class="k">if</span> <span class="n">numThreads</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">slices</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">work</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">slices</span><span class="p">]</span>
 
-    <span class="k">return</span> <span class="n">_mapOnPoolAndWaitForRunningCalls</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">slices</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">slices</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">)</span></div>
 
 </pre></div>
 

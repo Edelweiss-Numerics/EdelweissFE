@@ -206,6 +206,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.isFreeThreadingSupported"><code class="docutils literal notranslate"><span class="pre">isFreeThreadingSupported()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel"><code class="docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.mapChunksOnWorkers"><code class="docutils literal notranslate"><span class="pre">mapChunksOnWorkers()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel"><code class="docutils literal notranslate"><span class="pre">mapTasksInParallel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.reportThreadAvailability"><code class="docutils literal notranslate"><span class="pre">reportThreadAvailability()</span></code></a></li>
 </ul>
 </li>
@@ -2031,7 +2032,8 @@ after the other: the layout of the constraints that couple only some of their de
 <dt class="sig sig-object py" id="edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel">
 <span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">forEachSliceInParallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">work</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">length</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sliceLength</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1048576</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#forEachSliceInParallel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel" title="Link to this definition"></a></dt>
 <dd><p>Call <code class="docutils literal notranslate"><span class="pre">work(s)</span></code> for consecutive slices <code class="docutils literal notranslate"><span class="pre">s</span></code> that together cover <code class="docutils literal notranslate"><span class="pre">range(length)</span></code>, on the
-persistent thread pool, and return what the calls returned, in the order of the slices.</p>
+persistent thread pool, and return what the calls returned, in the order of the slices. The threads take the
+slices one by one from a queue they share (<a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapTasksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapTasksInParallel()</span></code></a>), so that they balance the load among them.</p>
 <p>Meant for the simple array operations on arrays as long as the system matrix – zeroing it,
 adding a scaled mass matrix to it (<a class="reference internal" href="assembly.html#edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.addMatrix" title="edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.addMatrix"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addMatrix()</span></code></a>)
 – which numpy runs on a single thread, and which on a large
@@ -2154,9 +2156,10 @@ This function checks if the current build of EdelweissFE supports this feature.<
 <dd><p>Call <code class="docutils literal notranslate"><span class="pre">work(chunk)</span></code> for consecutive chunks of <code class="docutils literal notranslate"><span class="pre">items</span></code> on the persistent thread pool, and return what the calls
 returned, in the order of the chunks.</p>
 <p>Meant for a loop over entities (the elements) whose iterations are independent: each call handles a whole chunk, so
-that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread, so
-that the pool balances chunks of unequal cost. The results come in the order of <code class="docutils literal notranslate"><span class="pre">items</span></code>: what is assembled from
-them is what the serial loop assembles.</p>
+that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread,
+which the threads take one by one from a queue they share (<a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapTasksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapTasksInParallel()</span></code></a>), so that they balance chunks
+of unequal cost among them. The results come in the order of <code class="docutils literal notranslate"><span class="pre">items</span></code>: what is assembled from them is what the
+serial loop assembles.</p>
 <p>Runs serially in the calling thread, as one chunk holding all <code class="docutils literal notranslate"><span class="pre">items</span></code>, if free threading is not available or one
 thread is asked for.</p>
 <p>When it returns or raises, no call is running. If a call raises, the exception is that of the first failing chunk
@@ -2207,6 +2210,39 @@ consecutive items; a worker must write only to what belongs to its items, or to 
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>What <code class="docutils literal notranslate"><span class="pre">work</span></code> returned for each chunk, in order.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.numerics.parallelizationutilities.mapTasksInParallel">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">mapTasksInParallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">work</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tasks</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numThreads</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#mapTasksInParallel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel" title="Link to this definition"></a></dt>
+<dd><p>Call <code class="docutils literal notranslate"><span class="pre">work(task)</span></code> for every task on the persistent thread pool, and return what the calls returned, in the
+order of the tasks.</p>
+<p>The pool is handed one call per thread, not one per task: each of these calls takes the next task that is left, in
+the order of the tasks, until none is left. Handing a call to the pool is serial work in the calling thread; this
+way, the serial work per task is one cheap <code class="docutils literal notranslate"><span class="pre">put</span></code> into the queue of the tasks instead of one call handed to the
+pool. Handed to the pool one by one, the many small chunks of an element loop (several per thread, for the balance
+of the load) would keep many threads waiting for their next chunk.</p>
+<p>If a call raises, no further task is taken, and the exception is that of the first failing call in the order of the
+tasks – the one a serial loop meets first. As the tasks are taken in order, every task before it has been called,
+and none of them failed. The calls that are running cannot be stopped, so they are waited for: when this function
+returns or raises, no call is running. Whoever retries after the exception – the solver repeats an increment with
+a smaller time step when an element raises a <code class="docutils literal notranslate"><span class="pre">CutbackRequest</span></code> – must not have workers of the failed attempt
+still evaluating the same elements and writing into the same arrays as the retry.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>work</strong> – Called once per task, with the task.</p></li>
+<li><p><strong>tasks</strong> – The tasks, an iterable; it is consumed in the calling thread.</p></li>
+<li><p><strong>numThreads</strong> (<em>int</em>) – The number of worker threads of the pool. Clamped to at least 1.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>What <code class="docutils literal notranslate"><span class="pre">work</span></code> returned for each task, in the order of the tasks.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list</p>

@@ -473,6 +473,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">time</span><span class="w"> </span><span class="kn">import</span> <span class="n">perf_counter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -504,6 +505,24 @@
 <span class="c1">#: before it is reported as energy creation. KE &lt;= E_0 + W_ext holds in the continuum; mass lumping and the re-lumping</span>
 <span class="c1">#: at a topology change (see reportTopologyChangeConservation) violate it slightly.</span>
 <span class="n">_ENERGY_CREATION_TOLERANCE</span> <span class="o">=</span> <span class="mf">1e-2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_VelocityUpdateFactors</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The factors per degree of freedom of the velocity update of :class:`NED`, the factor of the velocity and the</span>
+<span class="sd">    factor of the net force, and the time increment they are derived for; see</span>
+<span class="sd">    :meth:`NED._factorsOfTheVelocityUpdate`."""</span>
+
+    <span class="n">timeIncrement</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">factorOfVelocity</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">factorOfNetForce</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_InverseAccelerationCoefficients</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The inverse coefficients per degree of freedom of the acceleration in the equation of motion of :class:`NED`,</span>
+<span class="sd">    and the time increment they are derived for; see :meth:`NED._inverseCoefficientsOfTheAcceleration`."""</span>
+
+    <span class="n">timeIncrement</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">inverseCoefficient</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
 
 
 <div class="viewcode-block" id="NEDSchema">
@@ -786,6 +805,14 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_halfDampingRate</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="c1">#: 1.0 on second-order DOFs, 0.0 elsewhere; see solveIncrement.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1">#: The factors of the velocity update, for the time increment they are derived for; see</span>
+        <span class="c1">#: :meth:`_factorsOfTheVelocityUpdate`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1">#: The vector the velocity update writes its force term into, the factor of the net force times the net force.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_forceTermOfTheVelocityUpdate</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1">#: The inverse coefficients of the acceleration in the equation of motion, for the time increment they are</span>
+        <span class="c1">#: derived for; see :meth:`_inverseCoefficientsOfTheAcceleration`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_warnedAboutMissingInternalEnergy</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_warnedAboutMissingExternalWork</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="c1">#: Conservation check of every field's lumped total across topology changes; reset per step.</span>
@@ -1176,7 +1203,6 @@
                 <span class="n">V</span><span class="p">,</span>
                 <span class="n">netForce</span><span class="p">,</span>
                 <span class="n">internalForce</span><span class="p">,</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span><span class="p">,</span>
                 <span class="n">step</span><span class="o">.</span><span class="n">actions</span><span class="p">,</span>
                 <span class="n">model</span><span class="p">,</span>
                 <span class="n">timeStep</span><span class="p">,</span>
@@ -1909,11 +1935,13 @@
 
         <span class="k">if</span> <span class="n">A</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">A</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_A</span>
-        <span class="n">A</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
-        <span class="n">coefficient</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">+</span> <span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">timeIncrement</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span>
-        <span class="n">hasEquationOfMotion</span> <span class="o">=</span> <span class="n">coefficient</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
-        <span class="n">forceNotSpentOnDamping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_netForce</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_V</span><span class="p">)</span>
-        <span class="n">A</span><span class="p">[</span><span class="n">hasEquationOfMotion</span><span class="p">]</span> <span class="o">=</span> <span class="n">forceNotSpentOnDamping</span><span class="p">[</span><span class="n">hasEquationOfMotion</span><span class="p">]</span> <span class="o">/</span> <span class="n">coefficient</span><span class="p">[</span><span class="n">hasEquationOfMotion</span><span class="p">]</span>
+        <span class="c1"># a = (f_net - C v) / (M + dt/2 C), written into A without temporaries. Where the coefficient is zero, the</span>
+        <span class="c1"># inverse coefficient is zero, so a is zero there as long as the net force there is finite. The only such DOFs</span>
+        <span class="c1"># are multi-point-constraint slaves, which take their acceleration from their masters right after.</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">A</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_damping</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_V</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">(),</span> <span class="n">out</span><span class="o">=</span><span class="n">a</span><span class="p">)</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">subtract</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_netForce</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">(),</span> <span class="n">a</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">a</span><span class="p">)</span>
+        <span class="n">a</span> <span class="o">*=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inverseCoefficientsOfTheAcceleration</span><span class="p">(</span><span class="n">timeIncrement</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">dirichlet</span> <span class="ow">in</span> <span class="n">dirichlets</span><span class="p">:</span>
             <span class="n">A</span><span class="p">[</span><span class="n">dirichlet</span><span class="o">.</span><span class="n">constrainedDofIndices</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -1921,6 +1949,64 @@
 
         <span class="k">return</span> <span class="n">A</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_factorsOfTheVelocityUpdate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dtAverage</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_VelocityUpdateFactors</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The factors per DOF of the velocity update of an increment (see :meth:`solveIncrement`), which multiply the</span>
+<span class="sd">        velocity and the net force, :math:`v \\leftarrow c_v \\, v + c_f \\, f_\\mathrm{net}`. On the second-order DOFs,</span>
+<span class="sd">        the factor of the velocity is :math:`c_v = (1 - h) / (1 + h)` and the factor of the net force is</span>
+<span class="sd">        :math:`c_f = M^{-1} \\Delta t / (1 + h)`, with :math:`h = \\tfrac{1}{2} \\alpha \\Delta t`; elsewhere,</span>
+<span class="sd">        :math:`c_v = 1` and :math:`c_f = 0`. They are derived when the time increment or the operators</span>
+<span class="sd">        (:meth:`_deriveLumpedOperators`) change, not in every increment.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        dtAverage</span>
+<span class="sd">            The time increment of the velocity update, the mean of the last and the current one.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        _VelocityUpdateFactors</span>
+<span class="sd">            The factor of the velocity and the factor of the net force.</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span><span class="o">.</span><span class="n">timeIncrement</span> <span class="o">!=</span> <span class="n">dtAverage</span><span class="p">:</span>
+            <span class="n">halfRateStep</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_halfDampingRate</span> <span class="o">*</span> <span class="n">dtAverage</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span> <span class="o">=</span> <span class="n">_VelocityUpdateFactors</span><span class="p">(</span>
+                <span class="n">timeIncrement</span><span class="o">=</span><span class="n">dtAverage</span><span class="p">,</span>
+                <span class="n">factorOfVelocity</span><span class="o">=</span><span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">halfRateStep</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">halfRateStep</span><span class="p">),</span>
+                <span class="n">factorOfNetForce</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span> <span class="o">*</span> <span class="n">dtAverage</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">halfRateStep</span><span class="p">),</span>
+            <span class="p">)</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_inverseCoefficientsOfTheAcceleration</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">timeIncrement</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The inverse coefficients of the acceleration in the equation of motion at the end of an increment (see</span>
+<span class="sd">        :meth:`accelerationAtTheEndOfTheIncrement`), :math:`1 / (M + \\tfrac{1}{2} \\Delta t \\, C)` per DOF, and zero</span>
+<span class="sd">        where the coefficient is: on a multi-point-constraint slave, which has no equation of motion of its own. They</span>
+<span class="sd">        are derived when the time increment or the operators (:meth:`_deriveLumpedOperators`) change, not in every</span>
+<span class="sd">        increment.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        timeIncrement</span>
+<span class="sd">            The time increment.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        np.ndarray</span>
+<span class="sd">            The inverse coefficients.</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span><span class="o">.</span><span class="n">timeIncrement</span> <span class="o">!=</span> <span class="n">timeIncrement</span>
+        <span class="p">):</span>
+            <span class="n">coefficient</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">+</span> <span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">timeIncrement</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span>
+            <span class="n">inverseCoefficient</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">coefficient</span><span class="p">)</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">coefficient</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">inverseCoefficient</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">coefficient</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span> <span class="o">=</span> <span class="n">_InverseAccelerationCoefficients</span><span class="p">(</span><span class="n">timeIncrement</span><span class="p">,</span> <span class="n">inverseCoefficient</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span><span class="o">.</span><span class="n">inverseCoefficient</span>
 
 <div class="viewcode-block" id="NED.formNetForceOfTheModelsState">
 <a class="viewcode-back" href="../../../analysis/solvers.html#edelweissfe.solvers.nonlinearexplicitdynamic.NED.formNetForceOfTheModelsState">[docs]</a>
@@ -2036,7 +2122,6 @@
         <span class="n">V</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">netForce</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">internalForce</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
-        <span class="n">Minv</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">stepActions</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
         <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">,</span>
         <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span>
@@ -2060,8 +2145,6 @@
 <span class="sd">            force of this increment.</span>
 <span class="sd">        internalForce</span>
 <span class="sd">            Overwritten with the elements' sum of this increment, the internal force.</span>
-<span class="sd">        Minv</span>
-<span class="sd">            The inverse lumped mass, one value per degree of freedom.</span>
 <span class="sd">        stepActions</span>
 <span class="sd">            The list of active step actions.</span>
 <span class="sd">        model</span>
@@ -2125,18 +2208,19 @@
 
             <span class="c1"># Second-order DOFs: central difference with mass-proportional damping,</span>
             <span class="c1"># V = ((1 - h) V + Minv f_net dt) / (1 + h), h = alpha dt / 2, alpha = C/M; at alpha = 0 this is</span>
-            <span class="c1"># exactly the undamped update. Written on whole vectors: h and the mask are zero off the</span>
-            <span class="c1"># second-order DOFs. First-order DOFs: V = Minv f_net (forward Euler).</span>
+            <span class="c1"># exactly the undamped update. Written on whole vectors as</span>
+            <span class="c1"># V = factorOfVelocity V + factorOfNetForce f_net, with the factor of the velocity (1 - h) / (1 + h) and</span>
+            <span class="c1"># the factor of the net force Minv dt / (1 + h), which change only with the time increment; off the</span>
+            <span class="c1"># second-order DOFs, they are 1 and 0. First-order DOFs: V = Minv f_net (forward Euler).</span>
             <span class="n">dtAverage</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span> <span class="o">+</span> <span class="n">prevTimeStep</span><span class="o">.</span><span class="n">timeIncrement</span><span class="p">)</span>
-            <span class="n">halfRateStep</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_halfDampingRate</span> <span class="o">*</span> <span class="n">dtAverage</span>
-            <span class="n">forceOverMass</span> <span class="o">=</span> <span class="n">Minv</span> <span class="o">*</span> <span class="n">netForce</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span>
+            <span class="n">factors</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factorsOfTheVelocityUpdate</span><span class="p">(</span><span class="n">dtAverage</span><span class="p">)</span>
+            <span class="n">netForceValues</span> <span class="o">=</span> <span class="n">netForce</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span>
 
             <span class="n">velocity</span> <span class="o">=</span> <span class="n">V</span><span class="o">.</span><span class="n">asPlainArray</span><span class="p">()</span>
-            <span class="n">velocity</span> <span class="o">*=</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">halfRateStep</span>
-            <span class="n">velocity</span> <span class="o">+=</span> <span class="n">forceOverMass</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span> <span class="o">*</span> <span class="n">dtAverage</span><span class="p">)</span>
-            <span class="n">velocity</span> <span class="o">/=</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="n">halfRateStep</span>
+            <span class="n">velocity</span> <span class="o">*=</span> <span class="n">factors</span><span class="o">.</span><span class="n">factorOfVelocity</span>
+            <span class="n">velocity</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">factors</span><span class="o">.</span><span class="n">factorOfNetForce</span><span class="p">,</span> <span class="n">netForceValues</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_forceTermOfTheVelocityUpdate</span><span class="p">)</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">velocity</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span> <span class="o">=</span> <span class="n">forceOverMass</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span>
+                <span class="n">velocity</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span> <span class="o">*</span> <span class="n">netForceValues</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span><span class="p">]</span>
 
             <span class="c1"># Restore the prescribed velocities, which both updates above overwrote.</span>
             <span class="k">for</span> <span class="n">constrainedDofIndices</span><span class="p">,</span> <span class="n">prescribedVelocity</span> <span class="ow">in</span> <span class="n">prescribedVelocities</span><span class="p">:</span>
@@ -2580,6 +2664,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lumpedMass</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rawLumpedMass</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_dampingRate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_halfDampingRate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_forceTermOfTheVelocityUpdate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">ids_1st</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ids_2nd</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ids_mechanicalEnergy</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ids_inertiaOfEntities</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertiaOfTheElements</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingOfTheElements</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertiaOfEntities</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dampingOfEntities</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2908,6 +2993,10 @@
         <span class="c1"># divides by. Zero on a multi-point-constraint slave, whose inertia and damping are folded onto its masters.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">=</span> <span class="n">M</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">=</span> <span class="n">M</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_dampingRate</span> <span class="o">+</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span><span class="p">))</span>
+        <span class="c1"># The factors of the updates derived from these operators are derived again, for the next increment; the</span>
+        <span class="c1"># vector of the force term takes the length of the numbering.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_velocityUpdateFactors</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inverseAccelerationCoefficients</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_forceTermOfTheVelocityUpdate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="n">nDof</span><span class="p">)</span>
 
 <div class="viewcode-block" id="NED.secondOrderMomentum">
 <a class="viewcode-back" href="../../../analysis/solvers.html#edelweissfe.solvers.nonlinearexplicitdynamic.NED.secondOrderMomentum">[docs]</a>

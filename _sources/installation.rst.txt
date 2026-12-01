@@ -12,7 +12,7 @@ The packages come from `conda-forge <https://conda-forge.org/>`_, except for the
 yet, which come from the `matthiasneuner/edelweiss <https://prefix.dev/channels/edelweiss>`_ channel on prefix.dev:
 
 * ``vtk`` built for free-threaded Python (conda-forge only builds it for the regular interpreter),
-* ``autodiff`` 1.1.2 with Eigen 5 support, ``fastor`` and ``amgcl`` (header-only C++ libraries).
+* ``fastor`` and ``amgcl`` (header-only C++ libraries).
 
 The recipes of that channel are maintained at
 `matthiasneuner/edelweiss-conda-channel <https://github.com/matthiasneuner/edelweiss-conda-channel>`_.

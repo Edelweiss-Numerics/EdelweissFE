@@ -149,8 +149,8 @@ pinned by <code class="docutils literal notranslate"><span class="pre">conda-loc
 <span class="c1"># re-lock (see doc/source/installation.rst) and commit both files together.</span>
 <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">edelweissfe</span>
 <span class="nt">channels</span><span class="p">:</span>
-<span class="w">  </span><span class="c1"># Only for what conda-forge lacks: vtk built for free-threaded Python (cp314t), autodiff with Eigen 5</span>
-<span class="w">  </span><span class="c1"># support, fastor and amgcl. Recipes: https://github.com/matthiasneuner/edelweiss-conda-channel</span>
+<span class="w">  </span><span class="c1"># Only for what conda-forge lacks: vtk built for free-threaded Python (cp314t), fastor and amgcl.</span>
+<span class="w">  </span><span class="c1"># Recipes: https://github.com/matthiasneuner/edelweiss-conda-channel</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://repo.prefix.dev/matthiasneuner/edelweiss</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">conda-forge</span>
 <span class="nt">platforms</span><span class="p">:</span>
@@ -182,7 +182,6 @@ pinned by <code class="docutils literal notranslate"><span class="pre">conda-loc
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amgcl</span>
 <span class="w">  </span><span class="c1"># Build dependencies of Marmot; Eigen is also one of the AMGCL extension (amgcl-spectral-radius.hpp).</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">eigen</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">autodiff=1.1.2</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fastor</span>
 <span class="w">  </span><span class="c1"># Tests and documentation.</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pytest</span>

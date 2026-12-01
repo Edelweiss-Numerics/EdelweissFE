@@ -161,7 +161,7 @@ machine and in CI. Nothing changes until a new version is published. Everything,
 yet, which come from the <a class="reference external" href="https://prefix.dev/channels/edelweiss">matthiasneuner/edelweiss</a> channel on prefix.dev:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">vtk</span></code> built for free-threaded Python (conda-forge only builds it for the regular interpreter),</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">autodiff</span></code> 1.1.2 with Eigen 5 support, <code class="docutils literal notranslate"><span class="pre">fastor</span></code> and <code class="docutils literal notranslate"><span class="pre">amgcl</span></code> (header-only C++ libraries).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fastor</span></code> and <code class="docutils literal notranslate"><span class="pre">amgcl</span></code> (header-only C++ libraries).</p></li>
 </ul>
 <p>The recipes of that channel are maintained at
 <a class="reference external" href="https://github.com/matthiasneuner/edelweiss-conda-channel">matthiasneuner/edelweiss-conda-channel</a>.</p>
@@ -218,7 +218,7 @@ which reliably fixes a broken installation; <code class="docutils literal notran
 they must not mix with other projects’ builds.</p></li>
 </ul>
 <p>Create it with the pinned environment package:</p>
-<pre class="literal-block">conda create -n edelweissfe -c https://repo.prefix.dev/matthiasneuner/edelweiss -c conda-forge edelweissfe-dev=2026.11.16
+<pre class="literal-block">conda create -n edelweissfe -c https://repo.prefix.dev/matthiasneuner/edelweiss -c conda-forge edelweissfe-dev=2026.12.01
 conda activate edelweissfe</pre>
 <p>This installs exactly the environment of <code class="docutils literal notranslate"><span class="pre">conda-lock.yml</span></code> for your platform.</p>
 <p><strong>Alternatively, from the lockfile.</strong> The same environment can be installed from <code class="docutils literal notranslate"><span class="pre">conda-lock.yml</span></code> in the
