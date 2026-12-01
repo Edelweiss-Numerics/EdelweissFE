@@ -335,6 +335,7 @@ displacement, a central-difference scheme does not.
 from copy import deepcopy
 from dataclasses import dataclass
 from time import perf_counter
+from typing import NamedTuple
 
 import numpy as np
 
@@ -366,6 +367,24 @@ from edelweissfe.utils.schema import schemaField
 #: before it is reported as energy creation. KE <= E_0 + W_ext holds in the continuum; mass lumping and the re-lumping
 #: at a topology change (see reportTopologyChangeConservation) violate it slightly.
 _ENERGY_CREATION_TOLERANCE = 1e-2
+
+
+class _VelocityUpdateFactors(NamedTuple):
+    """The factors per degree of freedom of the velocity update of :class:`NED`, the factor of the velocity and the
+    factor of the net force, and the time increment they are derived for; see
+    :meth:`NED._factorsOfTheVelocityUpdate`."""
+
+    timeIncrement: float
+    factorOfVelocity: np.ndarray
+    factorOfNetForce: np.ndarray
+
+
+class _InverseAccelerationCoefficients(NamedTuple):
+    """The inverse coefficients per degree of freedom of the acceleration in the equation of motion of :class:`NED`,
+    and the time increment they are derived for; see :meth:`NED._inverseCoefficientsOfTheAcceleration`."""
+
+    timeIncrement: float
+    inverseCoefficient: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -643,12 +662,14 @@ class NED(NonlinearSolverBase):
         self._halfDampingRate = None
         #: 1.0 on second-order DOFs, 0.0 elsewhere; see solveIncrement.
         self._secondOrderMask = None
-        #: The time increment, and per DOF the factors of the velocity and of the net force in the velocity update for
-        #: it, with a vector for the force term; see :meth:`_factorsOfTheVelocityUpdate`.
-        self._velocityUpdate = None
-        #: The time increment, and per DOF the inverse coefficient of the acceleration in the equation of motion for
-        #: it; see :meth:`_inverseCoefficientsOfTheAcceleration`.
-        self._accelerationUpdate = None
+        #: The factors of the velocity update, for the time increment they are derived for; see
+        #: :meth:`_factorsOfTheVelocityUpdate`.
+        self._velocityUpdateFactors = None
+        #: The vector the velocity update writes its force term into, the factor of the net force times the net force.
+        self._forceTermOfTheVelocityUpdate = None
+        #: The inverse coefficients of the acceleration in the equation of motion, for the time increment they are
+        #: derived for; see :meth:`_inverseCoefficientsOfTheAcceleration`.
+        self._inverseAccelerationCoefficients = None
         self._warnedAboutMissingInternalEnergy = False
         self._warnedAboutMissingExternalWork = False
         #: Conservation check of every field's lumped total across topology changes; reset per step.
@@ -1028,7 +1049,6 @@ class NED(NonlinearSolverBase):
                 V,
                 netForce,
                 internalForce,
-                self._Minv,
                 step.actions,
                 model,
                 timeStep,
@@ -1752,7 +1772,9 @@ class NED(NonlinearSolverBase):
 
         if A is None:
             A = self._A
-        # a = (f_net - C v) / (M + dt/2 C), written into A without temporaries; zero where the coefficient is.
+        # a = (f_net - C v) / (M + dt/2 C), written into A without temporaries. Where the coefficient is zero, the
+        # inverse coefficient is zero, so a is zero there as long as the net force there is finite. The only such DOFs
+        # are multi-point-constraint slaves, which take their acceleration from their masters right after.
         a = A.asPlainArray()
         np.multiply(self._damping, self._V.asPlainArray(), out=a)
         np.subtract(self._netForce.asPlainArray(), a, out=a)
@@ -1764,12 +1786,13 @@ class NED(NonlinearSolverBase):
 
         return A
 
-    def _factorsOfTheVelocityUpdate(self, dtAverage: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """The factors of the velocity update :math:`v \\leftarrow a \\, v + b \\, f_\\mathrm{net}` per DOF for a time
-        increment, see :meth:`solveIncrement`: :math:`a = (1 - h) / (1 + h)` and :math:`b = M^{-1} \\Delta t / (1 + h)`
-        on the second-order DOFs, with :math:`h = \\tfrac{1}{2} \\alpha \\Delta t`; :math:`a = 1` and :math:`b = 0`
-        elsewhere. They are derived when the time increment or the operators (:meth:`_deriveLumpedOperators`) change,
-        not in every increment.
+    def _factorsOfTheVelocityUpdate(self, dtAverage: float) -> _VelocityUpdateFactors:
+        """The factors per DOF of the velocity update of an increment (see :meth:`solveIncrement`), which multiply the
+        velocity and the net force, :math:`v \\leftarrow c_v \\, v + c_f \\, f_\\mathrm{net}`. On the second-order DOFs,
+        the factor of the velocity is :math:`c_v = (1 - h) / (1 + h)` and the factor of the net force is
+        :math:`c_f = M^{-1} \\Delta t / (1 + h)`, with :math:`h = \\tfrac{1}{2} \\alpha \\Delta t`; elsewhere,
+        :math:`c_v = 1` and :math:`c_f = 0`. They are derived when the time increment or the operators
+        (:meth:`_deriveLumpedOperators`) change, not in every increment.
 
         Parameters
         ----------
@@ -1778,17 +1801,19 @@ class NED(NonlinearSolverBase):
 
         Returns
         -------
-        tuple[np.ndarray, np.ndarray, np.ndarray]
-            The factor of the velocity, the factor of the net force, and a vector to hold the force term.
+        _VelocityUpdateFactors
+            The factor of the velocity and the factor of the net force.
         """
 
-        if self._velocityUpdate is None or self._velocityUpdate[0] != dtAverage:
+        if self._velocityUpdateFactors is None or self._velocityUpdateFactors.timeIncrement != dtAverage:
             halfRateStep = self._halfDampingRate * dtAverage
-            factorOfVelocity = (1.0 - halfRateStep) / (1.0 + halfRateStep)
-            factorOfNetForce = self._Minv * self._secondOrderMask * dtAverage / (1.0 + halfRateStep)
-            self._velocityUpdate = dtAverage, factorOfVelocity, factorOfNetForce, np.empty_like(factorOfNetForce)
+            self._velocityUpdateFactors = _VelocityUpdateFactors(
+                timeIncrement=dtAverage,
+                factorOfVelocity=(1.0 - halfRateStep) / (1.0 + halfRateStep),
+                factorOfNetForce=self._Minv * self._secondOrderMask * dtAverage / (1.0 + halfRateStep),
+            )
 
-        return self._velocityUpdate[1:]
+        return self._velocityUpdateFactors
 
     def _inverseCoefficientsOfTheAcceleration(self, timeIncrement: float) -> np.ndarray:
         """The inverse coefficients of the acceleration in the equation of motion at the end of an increment (see
@@ -1808,13 +1833,16 @@ class NED(NonlinearSolverBase):
             The inverse coefficients.
         """
 
-        if self._accelerationUpdate is None or self._accelerationUpdate[0] != timeIncrement:
+        if (
+            self._inverseAccelerationCoefficients is None
+            or self._inverseAccelerationCoefficients.timeIncrement != timeIncrement
+        ):
             coefficient = self._inertia + (0.5 * timeIncrement) * self._damping
             inverseCoefficient = np.zeros_like(coefficient)
             np.divide(1.0, coefficient, out=inverseCoefficient, where=coefficient > 0.0)
-            self._accelerationUpdate = timeIncrement, inverseCoefficient
+            self._inverseAccelerationCoefficients = _InverseAccelerationCoefficients(timeIncrement, inverseCoefficient)
 
-        return self._accelerationUpdate[1]
+        return self._inverseAccelerationCoefficients.inverseCoefficient
 
     def formNetForceOfTheModelsState(self, dirichlets):
         """Form the net force a cold step starts from: that of the state the model holds,
@@ -1916,7 +1944,6 @@ class NED(NonlinearSolverBase):
         V: DofVector,
         netForce: DofVector,
         internalForce: DofVector,
-        Minv: np.ndarray,
         stepActions: list,
         model: FEModel,
         timeStep: TimeStep,
@@ -1940,8 +1967,6 @@ class NED(NonlinearSolverBase):
             force of this increment.
         internalForce
             Overwritten with the elements' sum of this increment, the internal force.
-        Minv
-            The inverse lumped mass, one value per degree of freedom.
         stepActions
             The list of active step actions.
         model
@@ -2005,18 +2030,19 @@ class NED(NonlinearSolverBase):
 
             # Second-order DOFs: central difference with mass-proportional damping,
             # V = ((1 - h) V + Minv f_net dt) / (1 + h), h = alpha dt / 2, alpha = C/M; at alpha = 0 this is
-            # exactly the undamped update. Written on whole vectors as V = a V + b f_net, with the factors
-            # a = (1 - h) / (1 + h) and b = Minv dt / (1 + h), which change only with the time increment; off the
-            # second-order DOFs, a = 1 and b = 0. First-order DOFs: V = Minv f_net (forward Euler).
+            # exactly the undamped update. Written on whole vectors as
+            # V = factorOfVelocity V + factorOfNetForce f_net, with the factor of the velocity (1 - h) / (1 + h) and
+            # the factor of the net force Minv dt / (1 + h), which change only with the time increment; off the
+            # second-order DOFs, they are 1 and 0. First-order DOFs: V = Minv f_net (forward Euler).
             dtAverage = 0.5 * (timeStep.timeIncrement + prevTimeStep.timeIncrement)
-            factorOfVelocity, factorOfNetForce, forceTerm = self._factorsOfTheVelocityUpdate(dtAverage)
-            f = netForce.asPlainArray()
+            factors = self._factorsOfTheVelocityUpdate(dtAverage)
+            netForceValues = netForce.asPlainArray()
 
             velocity = V.asPlainArray()
-            velocity *= factorOfVelocity
-            velocity += np.multiply(factorOfNetForce, f, out=forceTerm)
+            velocity *= factors.factorOfVelocity
+            velocity += np.multiply(factors.factorOfNetForce, netForceValues, out=self._forceTermOfTheVelocityUpdate)
             if self.ids_1st is not None:
-                velocity[self.ids_1st] = Minv[self.ids_1st] * f[self.ids_1st]
+                velocity[self.ids_1st] = self._Minv[self.ids_1st] * netForceValues[self.ids_1st]
 
             # Restore the prescribed velocities, which both updates above overwrote.
             for constrainedDofIndices, prescribedVelocity in prescribedVelocities:
@@ -2442,7 +2468,7 @@ class NED(NonlinearSolverBase):
         self._Minv = self._lumpedMass = self._rawLumpedMass = None
         self._dampingRate = self._halfDampingRate = self._secondOrderMask = None
         self._inertia = self._damping = None
-        self._velocityUpdate = self._accelerationUpdate = None
+        self._velocityUpdateFactors = self._forceTermOfTheVelocityUpdate = self._inverseAccelerationCoefficients = None
         self.ids_1st = self.ids_2nd = self.ids_mechanicalEnergy = self.ids_inertiaOfEntities = None
         self._inertiaOfTheElements = self._dampingOfTheElements = None
         self._inertiaOfEntities = self._dampingOfEntities = None
@@ -2764,8 +2790,10 @@ class NED(NonlinearSolverBase):
         # divides by. Zero on a multi-point-constraint slave, whose inertia and damping are folded onto its masters.
         self._inertia = M * self._secondOrderMask
         self._damping = M * (self._dampingRate + (1.0 - self._secondOrderMask))
-        # The factors of the updates derived from these operators are derived again, for the next increment.
-        self._velocityUpdate = self._accelerationUpdate = None
+        # The factors of the updates derived from these operators are derived again, for the next increment; the
+        # vector of the force term takes the length of the numbering.
+        self._velocityUpdateFactors = self._inverseAccelerationCoefficients = None
+        self._forceTermOfTheVelocityUpdate = np.empty(nDof)
 
     def secondOrderMomentum(self, mass: np.ndarray, V: DofVector, model: FEModel) -> np.ndarray:
         """The linear momentum of the fields whose inertia is a mass, per spatial component; see

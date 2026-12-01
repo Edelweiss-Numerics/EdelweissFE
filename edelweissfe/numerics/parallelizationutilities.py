@@ -187,8 +187,9 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
 
     The pool is handed one call per thread, not one per task: each of these calls takes the next task that is left, in
     the order of the tasks, until none is left. Handing a call to the pool is serial work in the calling thread; this
-    way, it does not grow with the number of tasks. Handed out one by one, the many small chunks of an element loop
-    (several per thread, for the balance of the load) would keep many threads waiting for their next chunk.
+    way, the serial work per task is one cheap ``put`` into the queue of the tasks instead of one call handed to the
+    pool. Handed to the pool one by one, the many small chunks of an element loop (several per thread, for the balance
+    of the load) would keep many threads waiting for their next chunk.
 
     If a call raises, no further task is taken, and the exception is that of the first failing call in the order of the
     tasks -- the one a serial loop meets first. As the tasks are taken in order, every task before it has been called,
@@ -204,7 +205,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     tasks
         The tasks, an iterable; it is consumed in the calling thread.
     numThreads
-        The number of worker threads of the pool.
+        The number of worker threads of the pool. Clamped to at least 1.
 
     Returns
     -------
@@ -212,6 +213,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
         What ``work`` returned for each task, in the order of the tasks.
     """
 
+    numThreads = max(1, numThreads)
     tasks = list(tasks)
     results = [None] * len(tasks)
     numbersOfTheTasksLeft = queue.SimpleQueue()
@@ -255,9 +257,10 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     returned, in the order of the chunks.
 
     Meant for a loop over entities (the elements) whose iterations are independent: each call handles a whole chunk, so
-    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread, so
-    that the pool balances chunks of unequal cost. The results come in the order of ``items``: what is assembled from
-    them is what the serial loop assembles.
+    that the cost of handing out tasks stays negligible against the work, and there are several chunks per thread,
+    which the threads take one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance chunks
+    of unequal cost among them. The results come in the order of ``items``: what is assembled from them is what the
+    serial loop assembles.
 
     Runs serially in the calling thread, as one chunk holding all ``items``, if free threading is not available or one
     thread is asked for.
@@ -353,7 +356,8 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
 
 def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> list:
     """Call ``work(s)`` for consecutive slices ``s`` that together cover ``range(length)``, on the
-    persistent thread pool, and return what the calls returned, in the order of the slices.
+    persistent thread pool, and return what the calls returned, in the order of the slices. The threads take the
+    slices one by one from a queue they share (:func:`mapTasksInParallel`), so that they balance the load among them.
 
     Meant for the simple array operations on arrays as long as the system matrix -- zeroing it,
     adding a scaled mass matrix to it (:meth:`~edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.addMatrix`)
