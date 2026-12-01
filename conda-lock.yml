@@ -13,10 +13,10 @@
 version: 1
 metadata:
   content_hash:
-    linux-64: e79ddf680a5d4154fb69b956ec8d5ad460c0a3452411ed36b6d1384caa509d31
-    osx-arm64: 9a9324f72ec4eeb04700b6fe2d886682f2e9350c1d501b96f79a9d0d35b39201
-    osx-64: f375bf007ebe6cead790e0675df35e18ab9fb7ee910ce9da35d5b903431957a5
-    win-64: de085d76063be1d3b8f554bbbff464b0d0c954c2846cd40a969feeab6f22ad5b
+    linux-64: 739201c98fb5b365b09c46ff5e34920cb490ca64872c38515ebe0f6cf9df4eb3
+    osx-arm64: 5c7a090acc1cc2a0b08e96a06b18b7a14a856f5807b0ba578cce9373311c4131
+    osx-64: 756d0c61ce55ed51b098f136944ecb16c21c5efa021d0182bbe111d987fbbc3d
+    win-64: 9e4fa2d71d7ede4015d30af95b1dbda9175422b239fc1b7cf8406db6b5d46c81
   channels:
   - url: https://repo.prefix.dev/matthiasneuner/edelweiss
     used_env_vars: []
@@ -418,54 +418,6 @@ package:
   hash:
     md5: c6b0543676ecb1fb2d7643941fe375f2
     sha256: 1b6124230bb4e571b1b9401537ecff575b7b109cc3a21ee019f65e083b8399ab
-  category: main
-  optional: false
-- name: autodiff
-  version: 1.1.2
-  manager: conda
-  platform: linux-64
-  dependencies:
-    eigen: ''
-  url: https://repo.prefix.dev/matthiasneuner/edelweiss/linux-64/autodiff-1.1.2-hb0f4dca_3.conda
-  hash:
-    md5: 6ad04adb4b97209f9caec6fae74339d4
-    sha256: 96b59610cabef1ff5dfc78218c541698733b75a25c9ee40a0d65291e575b5816
-  category: main
-  optional: false
-- name: autodiff
-  version: 1.1.2
-  manager: conda
-  platform: osx-64
-  dependencies:
-    eigen: ''
-  url: https://repo.prefix.dev/matthiasneuner/edelweiss/osx-64/autodiff-1.1.2-h0dc7051_3.conda
-  hash:
-    md5: fb577f4544650dcbf952c378370adedc
-    sha256: ea5a3f77150c1f57e2adabeed57130f79cc47eb684785f4ab91935bec6f8d504
-  category: main
-  optional: false
-- name: autodiff
-  version: 1.1.2
-  manager: conda
-  platform: osx-arm64
-  dependencies:
-    eigen: ''
-  url: https://repo.prefix.dev/matthiasneuner/edelweiss/osx-arm64/autodiff-1.1.2-h60d57d3_3.conda
-  hash:
-    md5: aa2369afda95b21f42f91bb41ead1c10
-    sha256: f67197a43977c4686eb1202bbbdb32c052ef3f36ba43d34cb658bcd12d7d5bc1
-  category: main
-  optional: false
-- name: autodiff
-  version: 1.1.2
-  manager: conda
-  platform: win-64
-  dependencies:
-    eigen: ''
-  url: https://repo.prefix.dev/matthiasneuner/edelweiss/win-64/autodiff-1.1.2-h9490d1a_3.conda
-  hash:
-    md5: e4e64b03e252f5d218332fecb57f9a7f
-    sha256: 8c6ad57a42f30d82bef50436cc47bc350b66ae920f371b27b0dcf8f5423cfee7
   category: main
   optional: false
 - name: babel
