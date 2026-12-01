@@ -367,14 +367,18 @@
         <span class="n">facetTurnsAway</span> <span class="o">=</span> <span class="n">rowDot</span><span class="p">(</span><span class="n">normalOfFacet</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">atVertexOfFacet</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">cosOfHalfTheLimit</span> <span class="o">*</span> <span class="n">lengthAtVertexOfFacet</span>
         <span class="n">np</span><span class="o">.</span><span class="n">logical_or</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">vertexIsCrease</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodesOfFacet</span><span class="p">,</span> <span class="n">facetTurnsAway</span><span class="p">)</span>
 
-        <span class="c1"># On the boundary, the ring of facets around a vertex is incomplete, and so is its pseudonormal. Where a crease</span>
-        <span class="c1"># ends on the boundary, the crease goes on beyond it: the vertex takes the pseudonormal of that crease edge.</span>
+        <span class="c1"># On the boundary, the ring of facets around a vertex is incomplete, and the facet angles depend on how the</span>
+        <span class="c1"># boundary cuts the surface (e.g. an oblique end). Where one or more creases end on the boundary, the vertex</span>
+        <span class="c1"># takes the sum of the pseudonormals of the crease edges ending there instead of the angle-weighted ring sum:</span>
+        <span class="c1"># this depends only on the crease flanks (not the cut angles) and reduces to the edge's own pseudonormal when</span>
+        <span class="c1"># a single crease ends there.</span>
         <span class="n">creaseEdges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">edgeIsCrease</span><span class="p">)</span>
         <span class="n">nCreaseEdgesAtVertex</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">verticesOfEdge</span><span class="p">[</span><span class="n">creaseEdges</span><span class="p">]</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nVertices</span><span class="p">)</span>
-        <span class="n">endsACrease</span> <span class="o">=</span> <span class="o">~</span><span class="bp">self</span><span class="o">.</span><span class="n">vertexIsInterior</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">nCreaseEdgesAtVertex</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">endsACrease</span> <span class="o">=</span> <span class="o">~</span><span class="bp">self</span><span class="o">.</span><span class="n">vertexIsInterior</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">nCreaseEdgesAtVertex</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">pseudonormalOfVertex</span><span class="p">[</span><span class="n">endsACrease</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="k">for</span> <span class="n">end</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">endingHere</span> <span class="o">=</span> <span class="n">creaseEdges</span><span class="p">[</span><span class="n">endsACrease</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">verticesOfEdge</span><span class="p">[</span><span class="n">creaseEdges</span><span class="p">,</span> <span class="n">end</span><span class="p">]]]</span>
-            <span class="n">pseudonormalOfVertex</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">verticesOfEdge</span><span class="p">[</span><span class="n">endingHere</span><span class="p">,</span> <span class="n">end</span><span class="p">]]</span> <span class="o">=</span> <span class="n">pseudonormalOfEdge</span><span class="p">[</span><span class="n">endingHere</span><span class="p">]</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">add</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">pseudonormalOfVertex</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">verticesOfEdge</span><span class="p">[</span><span class="n">endingHere</span><span class="p">,</span> <span class="n">end</span><span class="p">],</span> <span class="n">pseudonormalOfEdge</span><span class="p">[</span><span class="n">endingHere</span><span class="p">])</span>
         <span class="n">vertexIsCrease</span> <span class="o">&amp;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">vertexIsInterior</span> <span class="o">|</span> <span class="n">endsACrease</span>
 
         <span class="k">return</span> <span class="n">SurfaceFeatures</span><span class="p">(</span><span class="n">pseudonormalOfEdge</span><span class="p">,</span> <span class="n">pseudonormalOfVertex</span><span class="p">,</span> <span class="n">edgeIsCrease</span><span class="p">,</span> <span class="n">vertexIsCrease</span><span class="p">)</span></div>
@@ -410,12 +414,14 @@
 <span class="sd">          where no crease ends -- the distance along the facet's normal, and the normal as its gradient: beyond its</span>
 <span class="sd">          boundary, the surface goes on in the plane of its last facet.</span>
 
-<span class="sd">        The gap is continuous where the closest point keeps its rule, but not where the rule changes: where the closest</span>
-<span class="sd">        point moves from a crease onto a feature that is none (from a crease vertex onto an edge that is not a crease),</span>
-<span class="sd">        or across a seam onto the next facet, the gap jumps between the distance and the distance along a facet normal.</span>
-<span class="sd">        The jump is at most :math:`1 - \\cos 30^\\circ` (about 13 %) of the distance, the crease limit</span>
-<span class="sd">        :data:`cosOfSmoothNormalChangeLimit`; the sign does not change, so inside and outside stay apart. A penalty</span>
-<span class="sd">        force on the gap jumps by the same fraction there.</span>
+<span class="sd">        The gap is continuous where the closest point keeps its rule, but not where the rule changes: on a closed</span>
+<span class="sd">        surface (or across interior features of an open one), where the closest point moves from a crease onto a feature</span>
+<span class="sd">        that is none (from a crease vertex onto an edge that is not a crease), or across a seam onto the next facet, the</span>
+<span class="sd">        gap jumps between the distance and the distance along a facet normal. There, the jump is at most</span>
+<span class="sd">        :math:`1 - \\cos 30^\\circ` (about 13 %) of the distance, the crease limit :data:`cosOfSmoothNormalChangeLimit`;</span>
+<span class="sd">        the sign does not change, so inside and outside stay apart. A penalty force on the gap jumps by the same</span>
+<span class="sd">        fraction there. Across the boundary of an open surface, where the rule switches to the continued plane of the</span>
+<span class="sd">        last facet, that bound does not apply.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -463,9 +469,17 @@
 
         <span class="n">creased</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">onACrease</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">creased</span><span class="p">):</span>
+            <span class="c1"># A degenerate 180-degree fold has opposing normals whose pseudonormal cancels to exactly zero: keep the</span>
+            <span class="c1"># facet-normal fallback rather than dividing by zero (a nearly cancelled fold still normalizes, which is</span>
+            <span class="c1"># acceptable for a degenerate geometry).</span>
+            <span class="n">pseudonormalLength</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">pseudonormal</span><span class="p">[</span><span class="n">creased</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">valid</span> <span class="o">=</span> <span class="n">pseudonormalLength</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
+            <span class="n">creased</span> <span class="o">=</span> <span class="n">creased</span><span class="p">[</span><span class="n">valid</span><span class="p">]</span>
+            <span class="n">pseudonormalLength</span> <span class="o">=</span> <span class="n">pseudonormalLength</span><span class="p">[</span><span class="n">valid</span><span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">creased</span><span class="p">):</span>
             <span class="n">toFeature</span> <span class="o">=</span> <span class="n">toPoint</span><span class="p">[</span><span class="n">creased</span><span class="p">]</span>
             <span class="n">distance</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">rowDot</span><span class="p">(</span><span class="n">toFeature</span><span class="p">,</span> <span class="n">toFeature</span><span class="p">))</span>
-            <span class="n">unitPseudonormal</span> <span class="o">=</span> <span class="n">pseudonormal</span><span class="p">[</span><span class="n">creased</span><span class="p">]</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">pseudonormal</span><span class="p">[</span><span class="n">creased</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span>
+            <span class="n">unitPseudonormal</span> <span class="o">=</span> <span class="n">pseudonormal</span><span class="p">[</span><span class="n">creased</span><span class="p">]</span> <span class="o">/</span> <span class="n">pseudonormalLength</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
             <span class="n">sign</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">rowDot</span><span class="p">(</span><span class="n">unitPseudonormal</span><span class="p">,</span> <span class="n">toFeature</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
 
             <span class="n">_</span><span class="p">,</span> <span class="n">measure</span> <span class="o">=</span> <span class="n">facetNormalAndMeasure</span><span class="p">(</span><span class="n">coordinatesOfFacet</span><span class="p">[</span><span class="n">facets</span><span class="p">[</span><span class="n">creased</span><span class="p">]])</span>
