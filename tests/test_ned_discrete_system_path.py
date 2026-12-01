@@ -496,6 +496,62 @@ def test_a_checkpoint_without_the_numbering_of_its_net_force_is_refused(tmp_path
         )
 
 
+class _DampedPointMass(PointMass):
+    """A point mass that also lumps a damping to its node."""
+
+    def __init__(self, number, node, model, mass, damping):
+        super().__init__(number, [node], model, mass)
+        self._damping = damping
+
+    def computeLumpedDamping(self, Ce: np.ndarray):
+        Ce[:] = self._damping
+
+
+class _SignedMPC(MultiPointConstraintBase):
+    """Ties the displacement of a slave node to a weighted sum of its masters', with signed weights."""
+
+    def __init__(self, slave, masters):
+        self._name = "signed"
+        self._slave = slave
+        self._masters = masters
+
+    @property
+    def name(self):
+        return self._name
+
+    def getMultiPointConstraints(self, dofManager):
+        idcs = dofManager.idcsOfFieldVariablesInDofVector
+        sDofs = idcs[self._slave.fields["displacement"]]
+        mDofs = [(idcs[m.fields["displacement"]], w) for m, w in self._masters]
+        return [(sDofs[c], [(md[c], w) for md, w in mDofs]) for c in range(len(sDofs))]
+
+
+def _explicitStepOnThreePointMasses(masses, dampings, tied: bool) -> AdaptiveStepForExplicitSimulations:
+    """A step of NED on three damped point masses, at nodes 1 to 3, with node 3 optionally the slave of a signed tie
+    (-0.25 on master 1, +1.25 on master 2), so that the fold gives master 1 m1 - 0.25 * m3 and master 2
+    m2 + 1.25 * m3."""
+
+    model = FEModel(2)
+    nodes = [Node(i + 1, np.array([float(i), 0.0])) for i in range(3)]
+    for node in nodes:
+        model.nodes[node.label] = node
+    for i, (node, m, c) in enumerate(zip(nodes, masses, dampings), start=1):
+        model.elements[i] = _DampedPointMass(i, node, model, m, c)
+    model.nodeSets["all"] = NodeSet("all", nodes)
+    model.elementSets["all"] = ElementSet("all", list(model.elements.values()))
+    if tied:
+        model.multiPointConstraints["signed"] = _SignedMPC(nodes[2], [(nodes[0], -0.25), (nodes[1], 1.25)])
+    journal = Journal(verbose=False)
+    model.prepareYourself(journal)
+
+    jobInfo = {"name": "signedFoldCheck", "domain": "2d"}
+    solver = NED(jobInfo, journal)
+    fieldOutputController = FieldOutputController(model, journal)
+    return AdaptiveStepForExplicitSimulations(
+        0, model, fieldOutputController, journal, jobInfo, solver, [], StepActionCollection(), stepLength=0.1
+    )
+
+
 @pytest.mark.parametrize(
     "masses, dampings, tied, refusal, causedByTheFold",
     [
@@ -524,49 +580,31 @@ def test_non_positive_mass_or_negative_damping_is_refused_and_the_fold_blamed_on
     the fold as the cause there, and only there: not for a master whose own damping is negative as assembled, and never
     without a constraint."""
 
-    class _DampedPointMass(PointMass):
-        def __init__(self, number, node, model, mass, damping):
-            super().__init__(number, [node], model, mass)
-            self._damping = damping
-
-        def computeLumpedDamping(self, Ce: np.ndarray):
-            Ce[:] = self._damping
-
-    class _SignedMPC(MultiPointConstraintBase):
-        def __init__(self, slave, masters):
-            self._name = "signed"
-            self._slave = slave
-            self._masters = masters
-
-        @property
-        def name(self):
-            return self._name
-
-        def getMultiPointConstraints(self, dofManager):
-            idcs = dofManager.idcsOfFieldVariablesInDofVector
-            sDofs = idcs[self._slave.fields["displacement"]]
-            mDofs = [(idcs[m.fields["displacement"]], w) for m, w in self._masters]
-            return [(sDofs[c], [(md[c], w) for md, w in mDofs]) for c in range(len(sDofs))]
-
-    model = FEModel(2)
-    nodes = [Node(i + 1, np.array([float(i), 0.0])) for i in range(3)]
-    for node in nodes:
-        model.nodes[node.label] = node
-    for i, (node, m, c) in enumerate(zip(nodes, masses, dampings), start=1):
-        model.elements[i] = _DampedPointMass(i, node, model, m, c)
-    model.nodeSets["all"] = NodeSet("all", nodes)
-    model.elementSets["all"] = ElementSet("all", list(model.elements.values()))
-    if tied:
-        # Slave node 3 tied with signed weights (-0.25 on master 1, +1.25 on master 2): master 1 gets m1 - 0.25 * m3.
-        model.multiPointConstraints["signed"] = _SignedMPC(nodes[2], [(nodes[0], -0.25), (nodes[1], 1.25)])
-    journal = Journal(verbose=False)
-    model.prepareYourself(journal)
-
-    jobInfo = {"name": "signedFoldCheck", "domain": "2d"}
-    solver = NED(jobInfo, journal)
-    fieldOutputController = FieldOutputController(model, journal)
     with pytest.raises(ValueError, match=refusal) as refused:
-        AdaptiveStepForExplicitSimulations(
-            0, model, fieldOutputController, journal, jobInfo, solver, [], StepActionCollection(), stepLength=0.1
-        ).solve()
+        _explicitStepOnThreePointMasses(masses, dampings, tied).solve()
     assert ("caused by folding the multi-point constraints" in str(refused.value)) == causedByTheFold
+
+
+def test_a_negative_mass_of_a_tied_slave_is_accepted_when_its_masters_stay_positive_after_the_fold(monkeypatch):
+    """The checks run on the folded operators, which the increment divides by. A slave's own mass is never divided
+    by: the fold moves it onto its masters and leaves the slave a zero Minv. A negative assembled mass of a slave is
+    therefore accepted as long as its masters stay positive (here 1 + 0.025 and 1 - 0.125), and the kinetic energy
+    keeps the slave's mass as assembled."""
+
+    class _OperatorsDerived(Exception):
+        """Stops the step once NED has derived its lumped operators, which are all this test looks at."""
+
+    deriveLumpedOperators = NED._deriveLumpedOperators
+
+    def deriveAndStop(solver):
+        deriveLumpedOperators(solver)
+        raise _OperatorsDerived(solver)
+
+    monkeypatch.setattr(NED, "_deriveLumpedOperators", deriveAndStop)
+    with pytest.raises(_OperatorsDerived) as derived:
+        _explicitStepOnThreePointMasses((1.0, 1.0, -0.1), (0.0, 0.0, 0.0), tied=True).solve()
+
+    solver = derived.value.args[0]
+    slaves = solver.mpcTransformation.slaveDofIndices
+    assert np.all(solver._Minv[slaves] == 0.0)
+    assert np.all(solver._rawLumpedMass[slaves] == -0.1)
