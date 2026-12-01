@@ -2674,10 +2674,40 @@ class NED(NonlinearSolverBase):
         self.linearMomentumFields = [f for f in self.secondOrderFields if carriesLinearMomentum(f)]
         self.nonMechanicalSecondOrderFields = [f for f in self.secondOrderFields if not carriesKineticEnergy(f)]
 
+    @staticmethod
+    def _sentenceOnTheFold(refused: np.ndarray, refusedAsAssembled: np.ndarray, whatTheFoldDid: str) -> str:
+        """The sentence a refusal of the lumped operators ends with when the multi-point-constraint fold made some of
+        the refused degrees of freedom refusable: masters whose coefficient was valid as assembled. Empty if the fold
+        made none, as always without a multi-point constraint, so a refusal blames the fold only where it is the cause.
+
+        Parameters
+        ----------
+        refused
+            The degrees of freedom the check refuses in the folded operator, as a mask.
+        refusedAsAssembled
+            The degrees of freedom the same check refuses in the operator as assembled, before the fold, as a mask.
+        whatTheFoldDid
+            What the fold did to the coefficient of these masters.
+
+        Returns
+        -------
+        str
+            The sentence, with a leading space, or an empty string.
+        """
+
+        madeByTheFold = int(np.count_nonzero(refused & ~refusedAsAssembled))
+        if madeByTheFold == 0:
+            return ""
+        return (
+            " At {:} of them it is caused by folding the multi-point constraints onto their masters, whose signed "
+            "weights (as on the hanging nodes of quadratic elements) {:}.".format(madeByTheFold, whatTheFoldDid)
+        )
+
     def _deriveLumpedOperators(self):
         """Derive everything the explicit update divides by from the lumped inertia and damping of the elements and of
-        the entities that carry their own inertia, once both are checked (a damping is finite and not negative, an
-        inertia finite; a negative divisor is refused below): the classification of the fields by time derivative
+        the entities that carry their own inertia, once both are checked (both finite before the classification; after
+        the optional multi-point-constraint fold, on what the increment uses, a divisor neither zero nor negative and a
+        damping not negative): the classification of the fields by time derivative
         (:meth:`_classifyFieldsOfTheMesh`), a property of the mesh derived for the first numbering of a step and for a
         new mesh (see :meth:`onNewNumbering`), with the
         entities' operators once they are known; the index sets of the fields; and, as arrays of the length of the
@@ -2695,23 +2725,17 @@ class NED(NonlinearSolverBase):
             M[ids] = self._inertiaOfEntities[ids]
             damping[ids] = self._dampingOfEntities[ids]
 
-        # The damping of the elements and of the entities, checked on its own: at second-order DOFs it enters only as
-        # the rate C/M, which the check of the divisor below never sees, and a negative rate amplifies instead of
-        # damping.
-        if not np.all(np.isfinite(damping)) or np.any(damping < 0.0):
+        # Finiteness before field classification: NaN passes every != 0 and < 0 comparison below.
+        if not np.all(np.isfinite(damping)):
             raise ValueError(
                 "The assembled lumped damping is not a valid dissipation: {:} of {:} entries are "
-                "negative and {:} are not finite (smallest: {:e}). A damping coefficient enters the "
-                "second-order update as the rate C/M, where a negative value amplifies instead of "
-                "damping, and a first-order field divides by it directly.".format(
-                    int(np.count_nonzero(damping < 0.0)),
-                    damping.shape[0],
+                "not finite. A damping coefficient enters the second-order update as the rate C/M, "
+                "and a first-order field divides by it directly.".format(
                     int(np.count_nonzero(~np.isfinite(damping))),
-                    np.nanmin(damping),
+                    damping.shape[0],
                 )
             )
 
-        # A lumped inertia that is not a number passes every comparison below, and would reach every increment.
         if not np.all(np.isfinite(M)):
             raise ValueError(
                 "The assembled lumped inertia is not finite at {:} of {:} degrees of freedom.".format(
@@ -2735,30 +2759,7 @@ class NED(NonlinearSolverBase):
         # Kept before folding, so the kinetic energy diagnostic accounts for the true velocities of
         # all nodes (including tied slaves) rather than master-placed folded mass.
         self._rawLumpedMass = M.copy()
-
-        # compute inverses; the entities that carry their own inertia give theirs in every increment
-        withoutCoefficient = M == 0.0
-        withoutCoefficient[self.ids_inertiaOfEntities] = False
-        if np.any(withoutCoefficient):
-            raise ValueError(
-                "Zero found in the vector the increment divides by, at {:} of {:} degrees of freedom. "
-                "Every FIELD is covered by the classification above, which refuses a field carrying "
-                "neither coefficient, so what is left here are degrees of freedom belonging to no field "
-                "-- scalar variables, which this solver has no equation of motion for.".format(
-                    int(np.count_nonzero(withoutCoefficient)), M.shape[0]
-                )
-            )
-
-        # A negative lumped mass (e.g. row-summed quadratic elements) would integrate backwards in time.
-        if np.any(M < 0.0):
-            raise ValueError(
-                "Negative coefficient found in {:} of {:} entries of the vector the increment "
-                "divides by (smallest: {:e}). It is a lumped inertia at a second-order degree of "
-                "freedom and a damping at a first-order one; either way a negative value makes the "
-                "explicit update integrate backwards in time there.".format(
-                    int(np.count_nonzero(M < 0.0)), M.shape[0], M.min()
-                )
-            )
+        assembledDamping = damping.copy() if self.mpcTransformation is not None else damping
 
         # Slave DOFs of multi-point constraints carry no own inertia: their mass is folded onto
         # their masters (row-sum lumping of T^T M T, mass-conserving), their Minv stays zero, and
@@ -2767,6 +2768,65 @@ class NED(NonlinearSolverBase):
             self.mpcTransformation.foldLumpedMass(M)
             # Folded like the inertia, so the ratio below is the damping rate of the folded system.
             self.mpcTransformation.foldLumpedMass(damping)
+
+        # One set of checks, on what the increment uses: the operators after the optional fold, the same with and
+        # without multi-point constraints. The fold leaves a slave zero, and the entities that carry their own inertia
+        # give theirs in every increment; neither has a zero divisor to refuse.
+        withoutCoefficient = M == 0.0
+        withoutCoefficient[self.ids_inertiaOfEntities] = False
+        if self.mpcTransformation is not None:
+            withoutCoefficient[self.mpcTransformation.slaveDofIndices] = False
+        if np.any(withoutCoefficient):
+            raise ValueError(
+                "Zero found in the vector the increment divides by, at {:} of {:} degrees of freedom. It is a lumped "
+                "inertia at a second-order degree of freedom and a damping at a first-order one. Every FIELD is "
+                "covered by the classification above, which refuses a field carrying neither coefficient, so a degree "
+                "of freedom zero as assembled belongs to no field -- a scalar variable, which this solver has no "
+                "equation of motion for.{:}".format(
+                    int(np.count_nonzero(withoutCoefficient)),
+                    M.shape[0],
+                    self._sentenceOnTheFold(
+                        withoutCoefficient, self._rawLumpedMass == 0.0, "cancelled the coefficient they had"
+                    ),
+                )
+            )
+
+        # A negative divisor (e.g. of row-summed quadratic elements, or of a master the signed weights of the fold took
+        # more from than it had) would integrate backwards in time.
+        negativeDivisor = M < 0.0
+        if np.any(negativeDivisor):
+            raise ValueError(
+                "Negative coefficient found in {:} of {:} entries of the vector the increment "
+                "divides by (smallest: {:e}). It is a lumped inertia at a second-order degree of "
+                "freedom and a damping at a first-order one; either way a negative value makes the "
+                "explicit update integrate backwards in time there.{:}".format(
+                    int(np.count_nonzero(negativeDivisor)),
+                    M.shape[0],
+                    M.min(),
+                    self._sentenceOnTheFold(
+                        negativeDivisor, self._rawLumpedMass < 0.0, "took more from them than they had"
+                    ),
+                )
+            )
+
+        # The damping at the other degrees of freedom, which the check of the divisor never sees: at a second-order
+        # one it enters only as the rate C/M, and a negative rate amplifies instead of damping.
+        negativeDamping = damping < 0.0
+        negativeDamping[self.ids_1st] = False
+        if np.any(negativeDamping):
+            raise ValueError(
+                "The lumped damping is not a valid dissipation: {:} of {:} entries are "
+                "negative (smallest: {:e}). At a second-order degree of freedom a damping enters the "
+                "update only as the rate C/M, where a negative value amplifies instead of damping (at a "
+                "first-order one it is the divisor of the increment, checked as such).{:}".format(
+                    int(np.count_nonzero(negativeDamping)),
+                    damping.shape[0],
+                    damping[negativeDamping].min(),
+                    self._sentenceOnTheFold(
+                        negativeDamping, assembledDamping < 0.0, "took more damping from them than they had"
+                    ),
+                )
+            )
 
         Minv = np.zeros(nDof)
         Minv[M != 0.0] = 1.0 / M[M != 0.0]
