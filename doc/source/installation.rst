@@ -141,7 +141,7 @@ Installation with Marmot
 ************************
 
 `Marmot <https://github.com/MAteRialMOdelingToolbox/Marmot/>`_ provides the Marmot-backed elements and constitutive
-models. All of its dependencies (Eigen, autodiff, Fastor) are already in the environment, so only Marmot itself is
+models. All of its dependencies (Eigen, Fastor) are already in the environment, so only Marmot itself is
 built from source, into the environment:
 
 .. code-block:: console
