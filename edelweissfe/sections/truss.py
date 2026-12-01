@@ -35,7 +35,7 @@ element                                            materials
 ``T2D2``, ``T2D3``, ``T3D2``, ``T3D3``             hypoelastic (geometrically linear), e.g., ``LinearElastic``,
                                                    ``VonMises``
 ``T2D2CR``, ``T2D3CR``, ``T3D2CR``, ``T3D3CR``     finite strain (rigid rotations stress free), e.g.,
-                                                   ``CompressibleNeoHooke``, ``FiniteStrainJ2Plasticity``,
+                                                   ``CompressibleHyperelasticity``, ``FiniteStrainJ2Plasticity``,
                                                    ``VonMises/Hughes-Winget``
 =================================================  ===============================================================
 
