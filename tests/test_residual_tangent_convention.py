@@ -757,7 +757,7 @@ def test_marmot_follower_pressure_tangent_is_the_derivative_of_its_residual_cont
 
     corners = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]
     element.setNodes([Node(i, np.array(x, dtype=float)) for i, x in enumerate(corners)])
-    element.setMaterial("COMPRESSIBLENEOHOOKE", np.array([3500.0, 1500.0]))
+    element.setMaterial("COMPRESSIBLEHYPERELASTICITY", np.array([0, 6, 1500.0, 3500.0, 1, 3]))
     element.initializeElement()
     nDof = element.nDof
     U = 0.05 * np.random.default_rng(0).standard_normal(nDof)
