@@ -734,6 +734,30 @@ def facetNormalAndMeasure(coords: np.ndarray) -> tuple[np.ndarray, float | np.nd
     raise ValueError(f"facetNormalAndMeasure: unsupported facet shape {coords.shape}.")
 
 
+def tangentDirections(normal: np.ndarray, first: np.ndarray | None = None) -> np.ndarray:
+    """An orthonormal basis of the plane normal to a unit normal: one direction in 2D, two in 3D.
+
+    Parameters
+    ----------
+    normal
+        The unit normal.
+    first
+        A unit direction in the plane to start the basis with (3D); None for any.
+
+    Returns
+    -------
+    numpy.ndarray
+        The directions, one per row.
+    """
+
+    if len(normal) == 2:
+        return np.array([[-normal[1], normal[0]]])
+    if first is None:
+        first = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+        first /= np.linalg.norm(first)
+    return np.array([first, np.cross(normal, first)])
+
+
 def closestFacetCandidates(queryPoints: np.ndarray, facetCoords: list, searchDistance: float | None) -> list:
     """For each query point, the facets that could possibly be its closest one.
 
