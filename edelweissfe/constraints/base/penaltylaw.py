@@ -240,14 +240,12 @@ class TiedPenaltyLaw(PenaltyLaw):
         everyPoint = np.arange(len(displacementsFromRest))
         springs = []
         for axis, direction in enumerate(np.eye(displacementsFromRest.shape[1])):
-            stretch = displacementsFromRest[:, axis]
             springs.append(
-                PenaltySprings(
+                PenaltySprings.linear(
                     everyPoint,
                     np.broadcast_to(direction, displacementsFromRest.shape),
-                    penaltyTimesArea * stretch,
                     penaltyTimesArea,
-                    0.5 * penaltyTimesArea * stretch**2,
+                    displacementsFromRest[:, axis],
                 )
             )
         return springs
