@@ -672,6 +672,13 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     has no critical time step of its own: it raises the frequencies of the degrees of freedom it couples, so it lowers
     the critical time step only where it acts, and only by what it adds there.
 
+    On a field integrated by forward Euler (a first-order nonlocal field, with a damping and no inertia), :math:`M` is
+    the lumped damping and :math:`r_i` adds to the rate the part bounds, :math:`\\Delta t \\le 2/\\max_i(\\lambda_i +
+    r_i)` -- a tie of a nonlocal field (:ref:`a nonlocal field across the tie <contact-tie-fields>`). The finite
+    elements bound the fields integrated by central differences alone (Marmot's elements leave a first-order nonlocal
+    field unbounded), so their bound takes the rows of those fields; the entities that carry their own inertia bound the
+    fields of either order, each in its own block, and take every row.
+
     **The value is not the constraints' own.** It is the critical time step of the parts *with* the constraints' rows
     added at the degrees of freedom they couple, so it is never above the parts' own estimates as they were when it was
     taken; and a part estimated anew is estimated before it (the elements of a new mesh, the entities right before it),
@@ -715,6 +722,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOfThePenaltyConstraints: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation=None,
     ):
         """Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the
@@ -731,6 +739,9 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the finite elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+            Euler or not at all: the rows the elements' bound takes.
         mpcTransformation
             The condensation of the multi-point constraints of the discrete system; None if it has none
             (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).
@@ -738,7 +749,14 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
 
         self._take(
             CriticalTimeStepEstimate(
-                self._withTheRowSums(system, rowSumsOfThePenaltyConstraints, elements, entities, mpcTransformation)
+                self._withTheRowSums(
+                    system,
+                    rowSumsOfThePenaltyConstraints,
+                    elements,
+                    entities,
+                    integratedByCentralDifferences,
+                    mpcTransformation,
+                )
             )
         )
 
@@ -748,6 +766,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOverTheNextIncrement: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation=None,
     ):
         """Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints
@@ -766,12 +785,15 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the finite elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for
+            :meth:`estimate`.
         mpcTransformation
             The condensation of the multi-point constraints of the discrete system; None if it has none.
         """
 
         overTheNextIncrement = self._withTheRowSums(
-            system, rowSumsOverTheNextIncrement, elements, entities, mpcTransformation
+            system, rowSumsOverTheNextIncrement, elements, entities, integratedByCentralDifferences, mpcTransformation
         )
         if overTheNextIncrement < self.value:
             self.lastEstimate = CriticalTimeStepEstimate(overTheNextIncrement)
@@ -782,6 +804,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOfThePenaltyConstraints: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation,
     ) -> float:
         """The critical time step of the parts, as last estimated, with the row sums of the penalty constraints added
@@ -797,6 +820,9 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom is integrated by central differences, zero elsewhere: the rows the elements'
+            bound takes; the entities take every row.
         mpcTransformation
             The condensation of the multi-point constraints; None without.
 
@@ -808,7 +834,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
 
         return min(
             elements.estimateFromTheBoundOfEachDof(system, mpcTransformation).criticalTimeStep(
-                rowSumsOfThePenaltyConstraints
+                rowSumsOfThePenaltyConstraints * integratedByCentralDifferences
             ),
             entities.withThePenaltyConstraints(rowSumsOfThePenaltyConstraints),
         )

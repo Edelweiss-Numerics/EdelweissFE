@@ -186,6 +186,13 @@ is taken with the larger of the two: :math:`\Lambda` of the elements, and the pa
 added. This is not proven: the elements' argument needs the Rayleigh quotient, which the unsymmetric particles do not
 have, and the particles' needs a bound per block, which the elements do not give.
 
+**A penalty on a field integrated by forward Euler** (the tie of a first-order nonlocal field,
+:ref:`a nonlocal field across the tie <contact-tie-fields>`). Its row sums are scaled by the lumped damping,
+:math:`r_i = \sum_j |K^\mathrm{c}_{ij}| / \sqrt{C_i C_j}`, which bounds the rate :math:`\lambda(\boldsymbol{C}^{-1}\boldsymbol{K})` as the mass-scaled rows
+bound :math:`\omega^2`: added to the rate of a part, :math:`\Delta t \le 2/\max_i(\lambda_i + r_i)`. The particles
+bound their first-order fields in their own block and take the rows there; the finite elements bound the fields
+integrated by central differences alone, and take the rows of those.
+
 **With multi-point constraints** (a ``tie`` of a fine mesh to a coarse one, hanging nodes), a slave moves with its
 masters, :math:`u_s = \sum_a N_{sa} u_a`, and the system that oscillates is the condensed one,
 :math:`\boldsymbol{T}^T \boldsymbol{K} \boldsymbol{T}` over the independent degrees of freedom :math:`\boldsymbol{y}`,
@@ -355,8 +362,9 @@ The parts' estimates cover the stiffness of the parts themselves, and the penalt
   bounded from its tangent has in its bound what its tangent holds.
 * **A constraint that couples particles and finite elements at once**: taken with the larger of the two arguments,
   which is not proven (see "The particles").
-* **A penalty on a field integrated by forward Euler** (a field with a damping and no inertia): its rows are added to
-  no estimate.
+* **A penalty on a field integrated by forward Euler at the degrees of freedom of finite elements** (a field with a
+  damping and no inertia): the elements' estimate holds no rate of such a field to add its rows to ("A penalty on a
+  field integrated by forward Euler").
 * **A constraint that bounds nothing**: one that gives neither a tangent nor its springs, and says so; its stiffness
   stays outside the estimate.
 * **The tangent of a rate-dependent material.** The stiffness the particles are estimated with is that of a zero

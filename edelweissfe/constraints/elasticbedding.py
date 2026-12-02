@@ -52,6 +52,7 @@ import numpy as np
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.constraints.base.contactpoints import (
     ContactPoints,
+    dofsOfNodes,
     refusePointsMadeForAnotherKindOfModel,
 )
 from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
@@ -347,7 +348,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
 
         self._nodes = self.slave.locatePoints(np.arange(nPoints))
         interpolations = [self.slave.interpolationOfLocatedPoint(k) for k in range(nPoints)]
-        self._dofsOfPoints = [dofs for dofs, _ in interpolations]
+        self._dofsOfPoints = [dofsOfNodes(nodes, self.nDim) for nodes, _ in interpolations]
         self._interpolations = np.array([c for _, c in interpolations])
 
         normals = self.slave.referenceNormals()
@@ -450,7 +451,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         self._normalForces[:] = 0.0
         self._forcesOnTheBody[:] = 0.0
 
-        springs = self._springs(self.slave.displacementsOfLocatedPoints(U_np, dU))
+        springs = self._springs(self.slave.changesFromTheOriginsOfLocatedPoints(U_np, dU, self.nDim))
         if springs:
             self._normalForces[springs[0].points] = springs[0].forces
 
