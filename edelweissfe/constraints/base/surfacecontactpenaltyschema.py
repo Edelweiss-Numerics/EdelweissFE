@@ -40,6 +40,7 @@ from edelweissfe.constraints.base.contactpointsonslavesurface import (
     ContactPointsOnSlaveSurface,
 )
 from edelweissfe.models.femodel import FEModel
+from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.utils.schema import schemaField
 
 
@@ -113,20 +114,53 @@ class SurfaceContactPenaltySchema:
 
 #: The kinds of contact points an input file can choose, by the value of the ``contactPoints`` option.
 _contactPointsFromInput = {
-    "quadraturepoints": lambda configuration, slaveSurface, model, name: ContactPointsOnSlaveSurface(
-        slaveSurface, configuration.nQuadraturePoints, model, name
+    "quadraturepoints": lambda facets, nQuadraturePoints, model, name: ContactPointsOnSlaveSurface(
+        facets, nQuadraturePoints, model, name
     ),
-    "nodes": lambda configuration, slaveSurface, model, name: ContactPointsAtSlaveNodes(slaveSurface, model, name),
+    "nodes": lambda facets, nQuadraturePoints, model, name: ContactPointsAtSlaveNodes(facets, model, name),
 }
+
+
+def contactPointsOnFacets(
+    kind: str, facets: ElementSet, nQuadraturePoints: int, model: FEModel, constraintName: str
+) -> ContactPoints:
+    """The contact points an input file chooses on a set of contact facets: their quadrature points or their nodes
+    (option ``contactPoints``), with their areas measured from the model
+    (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`).
+
+    Parameters
+    ----------
+    kind
+        The value of the option ``contactPoints``: 'quadraturePoints' or 'nodes'.
+    facets
+        The element set of the contact facets.
+    nQuadraturePoints
+        The number of quadrature points per facet; unused for nodes.
+    model
+        The model, holding the elements the areas are measured as.
+    constraintName
+        The name of the constraint, for error messages.
+
+    Returns
+    -------
+    ContactPoints
+        The contact points.
+    """
+
+    contactPointsOfSurface = _contactPointsFromInput.get(kind.lower())
+    if contactPointsOfSurface is None:
+        raise ValueError(
+            f"Constraint '{constraintName}': contactPoints '{kind}' is not supported. Use 'quadraturePoints' or 'nodes'."
+        )
+    return contactPointsOfSurface(facets, nQuadraturePoints, model, constraintName)
 
 
 def contactPointsOfTheSlaveSurface(
     configuration: SurfaceContactPenaltySchema, model: FEModel, constraintName: str
 ) -> ContactPoints:
-    """The contact points an input file chooses on the slave surface of a contact constraint: its quadrature points or
-    its nodes (option ``contactPoints``), with their areas measured from the model
-    (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`). A kind of point of another library is
-    given to a constraint in code, not chosen in an input file.
+    """The contact points an input file chooses on the slave surface of a contact constraint
+    (:func:`contactPointsOnFacets`). A kind of point of another library is given to a constraint in code, not chosen
+    in an input file.
 
     Parameters
     ----------
@@ -143,10 +177,10 @@ def contactPointsOfTheSlaveSurface(
         The contact points.
     """
 
-    contactPointsOfSurface = _contactPointsFromInput.get(configuration.contactPoints.lower())
-    if contactPointsOfSurface is None:
-        raise ValueError(
-            f"Constraint '{constraintName}': contactPoints '{configuration.contactPoints}' is not supported. Use "
-            "'quadraturePoints' or 'nodes'."
-        )
-    return contactPointsOfSurface(configuration, model.elementSets[configuration.slaveSurface], model, constraintName)
+    return contactPointsOnFacets(
+        configuration.contactPoints,
+        model.elementSets[configuration.slaveSurface],
+        configuration.nQuadraturePoints,
+        model,
+        constraintName,
+    )
