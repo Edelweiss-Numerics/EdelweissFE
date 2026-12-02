@@ -240,7 +240,36 @@
     <span class="c1">#: The stiffness of each spring, :math:`k = \mathrm{d}f/\mathrm{d}g`.</span>
     <span class="n">stiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
     <span class="c1">#: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.</span>
-    <span class="n">energies</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span></div>
+    <span class="n">energies</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+
+<div class="viewcode-block" id="PenaltySprings.linear">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.linear">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">linear</span><span class="p">(</span>
+        <span class="bp">cls</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">directions</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">stiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">stretches</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"PenaltySprings"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Linear springs: the force :math:`f = k\\, s`, the stiffness :math:`k`, the energy</span>
+<span class="sd">        :math:`\\tfrac{1}{2} k\\, s^2`.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        points</span>
+<span class="sd">            The located points with a spring.</span>
+<span class="sd">        directions</span>
+<span class="sd">            The direction of each spring, (len(points), nDim).</span>
+<span class="sd">        stiffness</span>
+<span class="sd">            The stiffness :math:`k` of each spring.</span>
+<span class="sd">        stretches</span>
+<span class="sd">            The stretch :math:`s` of each spring.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        PenaltySprings</span>
+<span class="sd">            The springs.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="n">stiffness</span> <span class="o">*</span> <span class="n">stretches</span><span class="p">,</span> <span class="n">stiffness</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">stiffness</span> <span class="o">*</span> <span class="n">stretches</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span></div>
+</div>
 
 
 

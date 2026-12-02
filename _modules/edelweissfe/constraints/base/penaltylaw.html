@@ -421,14 +421,12 @@
         <span class="n">everyPoint</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">displacementsFromRest</span><span class="p">))</span>
         <span class="n">springs</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">axis</span><span class="p">,</span> <span class="n">direction</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">displacementsFromRest</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">])):</span>
-            <span class="n">stretch</span> <span class="o">=</span> <span class="n">displacementsFromRest</span><span class="p">[:,</span> <span class="n">axis</span><span class="p">]</span>
             <span class="n">springs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="n">PenaltySprings</span><span class="p">(</span>
+                <span class="n">PenaltySprings</span><span class="o">.</span><span class="n">linear</span><span class="p">(</span>
                     <span class="n">everyPoint</span><span class="p">,</span>
                     <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">direction</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">.</span><span class="n">shape</span><span class="p">),</span>
-                    <span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">stretch</span><span class="p">,</span>
                     <span class="n">penaltyTimesArea</span><span class="p">,</span>
-                    <span class="mf">0.5</span> <span class="o">*</span> <span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">stretch</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span>
+                    <span class="n">displacementsFromRest</span><span class="p">[:,</span> <span class="n">axis</span><span class="p">],</span>
                 <span class="p">)</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">springs</span></div>

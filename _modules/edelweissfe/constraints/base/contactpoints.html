@@ -650,6 +650,22 @@
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is never touched by a change of the mesh."</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="ContactPoints.referenceNormals">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.referenceNormals">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">referenceNormals</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The outward unit normal of the surface of the body at all the contact points, in the reference</span>
+<span class="sd">        configuration: for a constraint that acts along the normal of the slave surface itself rather than along the</span>
+<span class="sd">        normal of a master (an elastic bedding, :mod:`~edelweissfe.constraints.elasticbedding`).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The normals, of shape (nPoints, nDim).</span>
+<span class="sd">        """</span>
+
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> knows no normals of the surface of its body."</span><span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="ContactPoints.normalPressures">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.normalPressures">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">normalPressures</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">normalForces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>

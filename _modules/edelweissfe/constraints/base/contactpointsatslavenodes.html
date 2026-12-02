@@ -175,6 +175,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.models.femodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">FEModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.models.modelchange</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModelChange</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.sets.elementset</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElementSet</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.facetcontactgeometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetedSurface</span><span class="p">,</span> <span class="n">facetNormalAndMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.meshtools</span><span class="w"> </span><span class="kn">import</span> <span class="n">currentNodeCoordinates</span>
 
 
@@ -243,7 +244,8 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">slaveSurface</span><span class="p">:</span> <span class="n">ElementSet</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">,</span> <span class="n">constraintName</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">setName</span> <span class="o">=</span> <span class="n">slaveSurface</span><span class="o">.</span><span class="n">name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_constraintName</span> <span class="o">=</span> <span class="n">constraintName</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">areas</span> <span class="o">=</span> <span class="n">tributaryAreasOfSlaveNodes</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">slaveSurface</span><span class="p">),</span> <span class="n">model</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">facets</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">slaveSurface</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">areas</span> <span class="o">=</span> <span class="n">tributaryAreasOfSlaveNodes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">facets</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">axisymmetric</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">axisymmetric</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nPoints</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinates</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">node</span><span class="o">.</span><span class="n">coordinates</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">])</span>
@@ -490,6 +492,50 @@
 <span class="sd">        """</span>
 
         <span class="k">return</span> <span class="n">ContactPointsAtSlaveNodes</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">elementSets</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">setName</span><span class="p">],</span> <span class="n">model</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constraintName</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ContactPointsAtSlaveNodes.referenceNormals">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.referenceNormals">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">referenceNormals</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The outward unit normal at each slave node in the reference configuration: the direction of its</span>
+<span class="sd">        angle-weighted pseudonormal (:class:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface`), the sum of the</span>
+<span class="sd">        normals of the facets around it, each weighted with the facet's angle at the node. It does not depend on how</span>
+<span class="sd">        the faces are split into facets.</span>
+
+<span class="sd">        A node has one normal only where the surface is smooth. At a crease -- where facets meet whose normals differ</span>
+<span class="sd">        by more than :data:`~edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit` allows, e.g. an edge</span>
+<span class="sd">        where a base and a side meet, or the two sides of a thin plate -- the faces have several, and a single normal</span>
+<span class="sd">        with the area of all of them would be wrong; such a node is refused.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The normals, of shape (nPoints, nDim).</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        ValueError</span>
+<span class="sd">            If a node lies on a crease.</span>
+<span class="sd">        """</span>
+
+        <span class="n">indexOfNode</span> <span class="o">=</span> <span class="p">{</span><span class="n">node</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">node</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">)}</span>
+        <span class="n">nodesOfFacet</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">indexOfNode</span><span class="p">[</span><span class="n">node</span><span class="p">]</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">facet</span><span class="o">.</span><span class="n">nodes</span><span class="p">]</span> <span class="k">for</span> <span class="n">facet</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">facets</span><span class="p">])</span>
+        <span class="n">coordinatesOfFacet</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinates</span><span class="p">[</span><span class="n">nodesOfFacet</span><span class="p">]</span>
+        <span class="n">normalOfFacet</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">facetNormalAndMeasure</span><span class="p">(</span><span class="n">coordinatesOfFacet</span><span class="p">)</span>
+        <span class="n">features</span> <span class="o">=</span> <span class="n">FacetedSurface</span><span class="p">(</span><span class="n">nodesOfFacet</span><span class="p">)</span><span class="o">.</span><span class="n">features</span><span class="p">(</span><span class="n">coordinatesOfFacet</span><span class="p">,</span> <span class="n">normalOfFacet</span><span class="p">)</span>
+
+        <span class="c1"># Two segments of a 2D surface that face opposite ways over the same nodes cancel exactly; no facet turns away</span>
+        <span class="c1"># from a zero pseudonormal, so it is no crease to FacetedSurface (in 3D their edge is one).</span>
+        <span class="n">lengths</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">features</span><span class="o">.</span><span class="n">pseudonormalOfVertex</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">withoutASingleNormal</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">vertexIsCrease</span> <span class="o">|</span> <span class="p">(</span><span class="n">lengths</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">withoutASingleNormal</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="n">node</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">slaveNodes</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">withoutASingleNormal</span><span class="p">)[</span><span class="mi">0</span><span class="p">]]</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Constraint '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_constraintName</span><span class="si">}</span><span class="s2">': node </span><span class="si">{</span><span class="n">node</span><span class="o">.</span><span class="n">label</span><span class="si">}</span><span class="s2"> of '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">setName</span><span class="si">}</span><span class="s2">' lies on a crease, where "</span>
+                <span class="s2">"faces with different normals meet, so it has no single normal. Take the quadrature points "</span>
+                <span class="s2">"(contactPoints=quadraturePoints), each with the normal of its own facet, or one constraint per face."</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">features</span><span class="o">.</span><span class="n">pseudonormalOfVertex</span> <span class="o">/</span> <span class="n">lengths</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsAtSlaveNodes.referenceCoordinates">
