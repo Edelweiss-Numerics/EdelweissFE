@@ -40,11 +40,6 @@ from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.utils.facetcontactgeometry import FacetedSurface, facetNormalAndMeasure
 from edelweissfe.utils.meshtools import currentNodeCoordinates
 
-#: Below this length of the pseudonormal of a node, a sum of unit normals weighted with angles of order one, the facets
-#: around it face opposite ways (the two sides of a thin plate) and it has no normal: their sum then cancels to the
-#: round-off of their coordinates, far below this.
-normalCancellationTolerance = 1e-8
-
 
 def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list, np.ndarray]:
     """The unique nodes of slave contact facets and the area each stands for, in the reference configuration, as the
@@ -321,7 +316,12 @@ class ContactPointsAtSlaveNodes(ContactPoints):
         """The outward unit normal at each slave node in the reference configuration: the direction of its
         angle-weighted pseudonormal (:class:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface`), the sum of the
         normals of the facets around it, each weighted with the facet's angle at the node. It does not depend on how
-        the faces are split into facets: on a flat surface, the normal of the surface; at a crease, its bisector.
+        the faces are split into facets.
+
+        A node has one normal only where the surface is smooth. At a crease -- where facets meet whose normals differ
+        by more than :data:`~edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit` allows, e.g. an edge
+        where a base and a side meet, or the two sides of a thin plate -- the faces have several, and a single normal
+        with the area of all of them would be wrong; such a node is refused.
 
         Returns
         -------
@@ -331,25 +331,27 @@ class ContactPointsAtSlaveNodes(ContactPoints):
         Raises
         ------
         ValueError
-            If the facets around a node face opposite ways, so that it has no normal
-            (:data:`normalCancellationTolerance`).
+            If a node lies on a crease.
         """
 
         indexOfNode = {node: i for i, node in enumerate(self.slaveNodes)}
         nodesOfFacet = np.array([[indexOfNode[node] for node in facet.nodes] for facet in self.facets])
         coordinatesOfFacet = self._referenceCoordinates[nodesOfFacet]
         normalOfFacet, _ = facetNormalAndMeasure(coordinatesOfFacet)
-        pseudonormals = FacetedSurface(nodesOfFacet).features(coordinatesOfFacet, normalOfFacet).pseudonormalOfVertex
+        features = FacetedSurface(nodesOfFacet).features(coordinatesOfFacet, normalOfFacet)
 
-        lengths = np.linalg.norm(pseudonormals, axis=1)
-        withoutANormal = lengths <= normalCancellationTolerance
-        if withoutANormal.any():
-            node = self.slaveNodes[np.flatnonzero(withoutANormal)[0]]
+        # Two segments of a 2D surface that face opposite ways over the same nodes cancel exactly; no facet turns away
+        # from a zero pseudonormal, so it is no crease to FacetedSurface (in 3D their edge is one).
+        lengths = np.linalg.norm(features.pseudonormalOfVertex, axis=1)
+        withoutASingleNormal = features.vertexIsCrease | (lengths == 0.0)
+        if withoutASingleNormal.any():
+            node = self.slaveNodes[np.flatnonzero(withoutASingleNormal)[0]]
             raise ValueError(
-                f"Constraint '{self._constraintName}': the facets of '{self.setName}' around node {node.label} face "
-                "opposite ways, so the node has no normal."
+                f"Constraint '{self._constraintName}': node {node.label} of '{self.setName}' lies on a crease, where "
+                "faces with different normals meet, so it has no single normal. Take the quadrature points "
+                "(contactPoints=quadraturePoints), each with the normal of its own facet, or one constraint per face."
             )
-        return pseudonormals / lengths[:, None]
+        return features.pseudonormalOfVertex / lengths[:, None]
 
     def referenceCoordinates(self) -> np.ndarray:
         """:math:`\\boldsymbol{X}`, the reference coordinates of all slave nodes.

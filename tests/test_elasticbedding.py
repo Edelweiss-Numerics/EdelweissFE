@@ -114,24 +114,24 @@ def test_a_kind_of_contact_points_without_normals_says_so():
         ContactPoints.referenceNormals(object())
 
 
-def test_the_normal_of_a_node_on_an_edge_bisects_its_faces(tmp_path):
-    """At a crease, a node has one normal, the bisector of its faces (a documented limitation of contactPoints=nodes;
-    the quadrature points take the normal of their own facet)."""
+def test_nodes_on_a_crease_are_refused_and_quadrature_points_are_not(tmp_path):
+    """Where two bedded faces meet at an edge, a node would need a normal per face: it is refused. The quadrature points
+    each take the normal of their own facet, and a fixed normal needs none."""
+
+    deck = _CUBE + "\n*surface, type=element, name=corner\ngen_all, 1\ngen_all, 3\n"
+    with pytest.raises(ValueError, match="Constraint 'bed': node .* of 'bed_facets' lies on a crease"):
+        _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0, contactPoints=nodes")
+
+    normals = _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0").slave.referenceNormals()
+    assert {tuple(normal) for normal in normals.round(12)} == {(0.0, -1.0, 0.0), (-1.0, 0.0, 0.0)}
+
     constraint = _bedding(
-        tmp_path,
-        _CUBE + "\n*surface, type=element, name=corner\ngen_all, 1\ngen_all, 3\n",
-        3,
-        "surface=corner, normalModulus=1.0, contactPoints=nodes",
+        tmp_path, deck, 3, "surface=corner, normalModulus=1.0, contactPoints=nodes, normal='0, -1, 0'"
     )
-    normals = constraint.slave.referenceNormals()
-    for node, normal in zip(constraint.slave.slaveNodes, normals):
-        x, y, _ = node.coordinates
-        expected = {(True, True): [-1.0, -1.0, 0.0], (True, False): [-1.0, 0.0, 0.0], (False, True): [0.0, -1.0, 0.0]}
-        expected = np.array(expected[(x == 0.0, y == 0.0)])
-        np.testing.assert_allclose(normal, expected / np.linalg.norm(expected), atol=1e-15)
+    assert constraint.nPoints == 6
 
 
-def test_a_node_between_facets_that_face_opposite_ways_has_no_normal(tmp_path):
+def test_a_node_between_facets_that_face_opposite_ways_is_refused(tmp_path):
     deck = (
         _PLANE_BLOCK
         + """
@@ -144,7 +144,7 @@ first, 2
 second, 4
 """
     )
-    with pytest.raises(ValueError, match="Constraint 'bed': .* face opposite ways"):
+    with pytest.raises(ValueError, match="Constraint 'bed': node .* lies on a crease"):
         _bedding(tmp_path, deck, 2, "surface=bothSidesOfAnEdge, normalModulus=1.0, contactPoints=nodes")
 
 

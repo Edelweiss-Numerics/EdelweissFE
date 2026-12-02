@@ -209,7 +209,9 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
     - No history: a tangential spring measures the displacement from the reference configuration, also after a point
       lifted off and was pressed into the bedding again elsewhere (``tension=False``).
     - The normal at a quadrature point is the normal of its flat facet; at a node, the direction of the angle-weighted
-      pseudonormal of the facets around it, the bisector at a crease.
+      pseudonormal of the facets around it. A node on a crease -- an edge where bedded faces meet at an angle, e.g. a
+      footing bedded on its base and its sides -- would need one normal per face and is refused with
+      ``normal=surface``; the quadrature points (the default) each take the normal of their own facet.
 
     Degrees of freedom
     ------------------

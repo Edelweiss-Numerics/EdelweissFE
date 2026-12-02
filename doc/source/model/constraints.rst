@@ -177,8 +177,13 @@ otherwise, its tangential springs included. At rest every point touches the bedd
 alone is held from the first iteration.
 
 The normal is that of the surface in the reference configuration: at a quadrature point the normal of its facet, at a
-node the direction of the angle-weighted pseudonormal of the facets around it, the bisector at an edge.
-``normal='0, -1, 0'`` gives all springs a fixed outward direction instead.
+node the direction of the angle-weighted pseudonormal of the facets around it. ``normal='0, -1, 0'`` gives all springs
+a fixed outward direction instead.
+
+Where bedded faces meet at an angle of more than 30 degrees (a footing bedded on its base and its sides), a node on
+the edge would need one normal per face: with ``contactPoints=nodes`` and ``normal=surface`` the constraint refuses it.
+Keep the default quadrature points there, which each take the normal of their own facet, or bed each face with a
+constraint of its own.
 
 Limitations: small displacements (the normals do not rotate with the surface) and no history (a tangential spring
 measures the displacement from the reference configuration, also after a point lifted off and touched down elsewhere).
