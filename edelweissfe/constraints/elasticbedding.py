@@ -136,6 +136,14 @@ class ElasticBeddingSchema:
     )
 
 
+class BeddingLaw(LinearPenaltyLaw):
+    """The normal spring of a bedding with tension: the linear contact law, closed at every gap, so that it acts in
+    tension and in compression."""
+
+    def isClosed(self, gap: float | np.ndarray) -> bool | np.ndarray:
+        return np.full(np.shape(gap), True)
+
+
 class TensionlessBeddingLaw(LinearPenaltyLaw):
     """The normal spring of a bedding without tension: the linear contact law, closed also at a gap of zero. The surface
     rests on the bedding in the reference configuration, so the springs act from the start, and a bedding that is the
@@ -143,31 +151,6 @@ class TensionlessBeddingLaw(LinearPenaltyLaw):
 
     def isClosed(self, gap: float | np.ndarray) -> bool | np.ndarray:
         return gap <= 0.0
-
-
-def _linearSprings(
-    points: np.ndarray, directions: np.ndarray, stiffness: np.ndarray, stretches: np.ndarray
-) -> PenaltySprings:
-    """Linear springs :math:`f = k\\, s` along the given directions at the given points.
-
-    Parameters
-    ----------
-    points
-        The located points with a spring.
-    directions
-        The unit direction of each spring, (len(points), nDim).
-    stiffness
-        The stiffness :math:`k` of each spring.
-    stretches
-        The stretch :math:`s` of each spring.
-
-    Returns
-    -------
-    PenaltySprings
-        The springs.
-    """
-
-    return PenaltySprings(points, directions, stiffness * stretches, stiffness, 0.5 * stiffness * stretches**2)
 
 
 class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
@@ -196,10 +179,10 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
 
     with :math:`k_n = k_t` an isotropic spring :math:`k_n A_p\\, \\boldsymbol{u}_p`.
 
-    With ``tension=False``, the normal spring is the linear contact law
-    (:class:`~edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw`), closed also at rest
-    (:class:`TensionlessBeddingLaw`): it acts only while :math:`g_p \\leq 0`, and the tangential springs of the point
-    act only then as well. The bedding is then nonlinear, and its stiffness jumps
+    The normal spring follows the linear contact law
+    (:class:`~edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw`), closed at every gap (:class:`BeddingLaw`),
+    or with ``tension=False`` closed also at rest (:class:`TensionlessBeddingLaw`): it then acts only while
+    :math:`g_p \\leq 0`, and the tangential springs of the point act only then as well. The bedding is then nonlinear, and its stiffness jumps
     where a point lifts off.
 
     Limitations
@@ -270,6 +253,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         self.normalModulus = configuration.normalModulus
         self.tangentialModulus = configuration.tangentialModulus
         self.tension = configuration.tension
+        self.normalLaw = BeddingLaw() if self.tension else TensionlessBeddingLaw()
         self._fixedNormal = self._parseNormal(configuration.normal)
 
         refusePointsMadeForAnotherKindOfModel(contactPoints, model, name)
@@ -301,7 +285,8 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
                 )
         if configuration.contactPoints.lower() == "quadraturepoints":
             try:
-                facetQuadratureRule(model.domainSize, configuration.nQuadraturePoints)
+                nNodesOfAFacet = model.domainSize  # a Line2 facet in 2D, a Tria3 facet in 3D
+                facetQuadratureRule(nNodesOfAFacet, configuration.nQuadraturePoints)
             except ValueError as error:
                 raise ValueError(f"Constraint '{name}': {error}") from error
 
@@ -431,10 +416,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         """
 
         gaps = rowDot(self._groundNormals, displacements)
-        if self.tension:
-            springs = [_linearSprings(np.arange(self.nPoints), self._groundNormals, self._normalStiffness, gaps)]
-        else:
-            springs = TensionlessBeddingLaw().springs(self._normalStiffness, gaps, self._groundNormals)
+        springs = self.normalLaw.springs(self._normalStiffness, gaps, self._groundNormals)
         if not springs or self.tangentialModulus == 0.0:
             return springs
 
@@ -442,7 +424,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         for i in range(self.nDim - 1):
             tangents = self._tangents[acting, i]
             springs.append(
-                _linearSprings(
+                PenaltySprings.linear(
                     acting, tangents, self._tangentialStiffness[acting], rowDot(tangents, displacements[acting])
                 )
             )
