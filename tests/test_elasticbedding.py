@@ -30,7 +30,13 @@
 
 import numpy as np
 import pytest
-from test_residual_tangent_convention import _MATERIAL, _TILTED_HEXAHEDRON, _buildModel
+from test_residual_tangent_convention import (
+    _BEDDED_QUADRILATERALS,
+    _MATERIAL,
+    _beddedQuadrilaterals,
+    _buildModel,
+    _tiltedHexahedron,
+)
 
 from edelweissfe.constraints.base.contactpoints import ContactPoints
 from edelweissfe.constraints.elasticbedding import Constraint as ElasticBedding
@@ -68,10 +74,12 @@ gen_all
 )
 
 
-def _bedding(tmp_path, deck: str, domainSize: int, options: str) -> ElasticBedding:
+def _bedding(tmp_path, deck: str, domainSize: int, options: str, axisymmetric: bool = False) -> ElasticBedding:
     """The elastic bedding ``bed`` with ``options`` in the model of ``deck``."""
 
-    model = _buildModel(tmp_path, deck + f"\n*constraint, type=elasticBedding, name=bed\n{options}\n", domainSize)
+    model = _buildModel(
+        tmp_path, deck + f"\n*constraint, type=elasticBedding, name=bed\n{options}\n", domainSize, axisymmetric
+    )
     return model.constraints["bed"]
 
 
@@ -84,7 +92,7 @@ def _uniformMotion(constraint, motion: np.ndarray) -> np.ndarray:
 @pytest.mark.parametrize("contactPoints", ["quadraturePoints", "nodes"])
 def test_the_normals_of_a_tilted_face_are_its_outward_facet_normals(tmp_path, contactPoints):
     constraint = _bedding(
-        tmp_path, _TILTED_HEXAHEDRON, 3, f"surface=bottom, normalModulus=1.0, contactPoints={contactPoints}"
+        tmp_path, _tiltedHexahedron("C3D8"), 3, f"surface=bottom, normalModulus=1.0, contactPoints={contactPoints}"
     )
     normals = constraint.slave.referenceNormals()
 
@@ -107,6 +115,8 @@ def test_a_kind_of_contact_points_without_normals_says_so():
 
 
 def test_the_normal_of_a_node_on_an_edge_bisects_its_faces(tmp_path):
+    """At a crease, a node has one normal, the bisector of its faces (a documented limitation of contactPoints=nodes;
+    the quadrature points take the normal of their own facet)."""
     constraint = _bedding(
         tmp_path,
         _CUBE + "\n*surface, type=element, name=corner\ngen_all, 1\ngen_all, 3\n",
@@ -139,22 +149,37 @@ second, 4
 
 
 @pytest.mark.parametrize("contactPoints", ["quadraturePoints", "nodes"])
-def test_a_uniform_motion_gives_the_tractions_of_the_moduli_on_the_area_of_a_plane_model(tmp_path, contactPoints):
-    """The springs stand for the area times the thickness of the section: pressed in by 0.02 and moved sideways by
-    0.01, the bottom carries the pressure k_n 0.02 and the shear traction k_t 0.01 everywhere, over the area 2 x 2."""
+@pytest.mark.parametrize("elType, triangulation", _BEDDED_QUADRILATERALS)
+def test_a_uniform_motion_gives_the_tractions_of_the_moduli_on_the_area(tmp_path, elType, triangulation, contactPoints):
+    """The springs stand for the area of the surface of the body: pressed in by 0.02 and moved sideways by 0.01, the
+    bottom of [0, 2] x [0, 1] carries the pressure k_n 0.02 and the shear traction k_t 0.01 everywhere, over the area
+    2 x 2 of a plane section two thick, or the disk of radius 2 of an axisymmetric model, pi 2^2. A point on the axis
+    stands for no area and reports no traction."""
 
+    deck, axisymmetric = _beddedQuadrilaterals(elType, length=2.0, nX=4, thickness=2.0)
     constraint = _bedding(
         tmp_path,
-        _PLANE_BLOCK,
+        deck,
         2,
-        f"surface=gen_bottom, normalModulus=50.0, tangentialModulus=20.0, contactPoints={contactPoints}",
+        f"surface=gen_bottom, normalModulus=50.0, tangentialModulus=20.0, contactPoints={contactPoints}, "
+        f"triangulation={triangulation}",
+        axisymmetric,
     )
     P = residualContributionAndTangent(constraint, _uniformMotion(constraint, np.array([0.01, -0.02])), None)[0]
 
-    np.testing.assert_allclose(constraint.getNormalPressures(), 50.0 * 0.02, rtol=1e-12)
-    np.testing.assert_allclose(constraint.getTractions(), np.tile([-20.0 * 0.01, 50.0 * 0.02], (constraint.nPoints, 1)))
-    np.testing.assert_allclose(constraint.totalNormalForce, -50.0 * 0.02 * 4.0, rtol=1e-12)
-    np.testing.assert_allclose(-P.reshape((-1, 2)).sum(axis=0), [-20.0 * 0.01 * 4.0, 50.0 * 0.02 * 4.0], rtol=1e-12)
+    area = np.pi * 2.0**2 if axisymmetric else 2.0 * 2.0
+    np.testing.assert_allclose(constraint.slave.areas.sum(), area, rtol=1e-12)
+    onTheAxis = constraint.slave.areas == 0.0
+    assert np.count_nonzero(onTheAxis) == (1 if axisymmetric and contactPoints == "nodes" else 0)
+
+    traction = np.array([-20.0 * 0.01, 50.0 * 0.02])
+    np.testing.assert_allclose(constraint.getNormalPressures()[~onTheAxis], 50.0 * 0.02, rtol=1e-12)
+    np.testing.assert_allclose(
+        constraint.getTractions()[~onTheAxis], np.tile(traction, (np.count_nonzero(~onTheAxis), 1))
+    )
+    np.testing.assert_array_equal(constraint.getTractions()[onTheAxis], 0.0)
+    np.testing.assert_allclose(constraint.totalNormalForce, -50.0 * 0.02 * area, rtol=1e-12)
+    np.testing.assert_allclose(-P.reshape((-1, 2)).sum(axis=0), traction * area, rtol=1e-12)
 
 
 @pytest.mark.parametrize("tension", [True, False])
