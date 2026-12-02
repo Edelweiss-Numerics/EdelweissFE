@@ -525,6 +525,88 @@ def test_one_located_node_against_a_discrete_rigid_body_is_assembled_alike_on_bo
     np.testing.assert_array_equal(assembled[1], assembled[0])
 
 
+#: One hexahedron whose bottom face (face 1, nodes 1 to 4) is tilted, z = 0.3 x + 0.1 y - 0.2 x y: its outward
+#: normals are oblique and differ from facet to facet.
+_TILTED_HEXAHEDRON = (
+    _MATERIAL
+    + """
+*node
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.3
+3, 1.0, 1.0, 0.2
+4, 0.0, 1.0, 0.1
+5, 0.0, 0.0, 1.5
+6, 1.0, 0.0, 1.5
+7, 1.0, 1.0, 1.5
+8, 0.0, 1.0, 1.5
+
+*element, type=C3D8, provider=edelweiss, elset=block
+1, 1, 2, 3, 4, 5, 6, 7, 8
+
+*section, name=section1, material=linearelastic, type=solid
+block
+
+*surface, type=element, name=bottom
+block, 1
+"""
+)
+
+
+def test_elastic_bedding_at_quadrature_points_of_a_tilted_face(tmp_path):
+    """Normal and tangential springs at the quadrature points of a tilted, warped face, in tension and compression;
+    pressed uniformly into the bedding, the face is pushed back by the bedding moduli times its area."""
+
+    model = _buildModel(
+        tmp_path,
+        _TILTED_HEXAHEDRON
+        + """
+*constraint, type=elasticBedding, name=theConstraint
+surface=bottom, normalModulus=50.0, tangentialModulus=20.0
+""",
+        3,
+    )
+    constraint = model.constraints["theConstraint"]
+    U = localVector(constraint, lambda node, field: _noise(node, field, 1e-2))
+    _assertTangentIsTheDerivative(constraint, U, U)
+
+    # a uniform motion: the bedding pushes back with k_n along the normal and k_t along the tangents of each facet
+    normals = constraint.slave.referenceNormals()
+    motion = np.array([0.01, -0.02, -0.03])
+    P = residualContributionAndTangent(constraint, localVector(constraint, lambda node, field: motion), None)[0]
+    normalMotions = (normals @ motion)[:, None] * normals
+    expected = constraint.slave.areas @ (50.0 * normalMotions + 20.0 * (motion - normalMotions))
+    np.testing.assert_allclose(_forcesOnNodes(constraint, P, lambda node: True).sum(axis=0), -expected, rtol=1e-12)
+
+
+def test_tensionless_elastic_bedding_at_nodes(tmp_path):
+    """A tensionless bedding at the nodes of the bottom of a plane block, one node pressed into the bedding and one
+    lifted off: the pressed node is pushed back, along the normal and the tangent, and the lifted one is free."""
+
+    model = _buildModel(
+        tmp_path,
+        _PLANE_BLOCK
+        + """
+*constraint, type=elasticBedding, name=theConstraint
+surface=gen_bottom, normalModulus=50.0, tangentialModulus=20.0, tension=False, contactPoints=nodes
+""",
+        2,
+    )
+    constraint = model.constraints["theConstraint"]
+    xOfNodes = [node.coordinates[0] for node in constraint.nodes]
+    assert xOfNodes == [0.0, 0.5, 1.0]
+
+    def nodalValue(node, field):
+        verticalMotion = {0.0: -0.05, 0.5: -0.02, 1.0: 0.05}[node.coordinates[0]]
+        return np.array([0.01, verticalMotion]) + _noise(node, field, 1e-3)
+
+    U = localVector(constraint, nodalValue)
+    P = _assertTangentIsTheDerivative(constraint, U, U)
+
+    forces = _forcesOnNodes(constraint, P, lambda node: True)
+    assert np.all(forces[:2, 1] > 0.0) and np.all(forces[:2, 0] < 0.0), "the pressed nodes are pushed back"
+    np.testing.assert_array_equal(forces[2], 0.0)
+
+
 def _isOfTheUpperBlock(node: Node) -> bool:
     """Whether a node of ``_TWO_PLANE_BLOCKS`` or ``_TWO_SOLID_BLOCKS`` belongs to the upper block."""
 

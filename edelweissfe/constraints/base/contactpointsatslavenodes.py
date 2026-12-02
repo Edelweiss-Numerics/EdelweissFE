@@ -37,7 +37,13 @@ from edelweissfe.constraints.base.contactpoints import ContactPoints, outOfPlane
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.modelchange import ModelChange
 from edelweissfe.sets.elementset import ElementSet
+from edelweissfe.utils.facetcontactgeometry import FacetedSurface, facetNormalAndMeasure
 from edelweissfe.utils.meshtools import currentNodeCoordinates
+
+#: Below this length of the pseudonormal of a node, a sum of unit normals weighted with angles of order one, the facets
+#: around it face opposite ways (the two sides of a thin plate) and it has no normal: their sum then cancels to the
+#: round-off of their coordinates, far below this.
+normalCancellationTolerance = 1e-8
 
 
 def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list, np.ndarray]:
@@ -100,7 +106,8 @@ class ContactPointsAtSlaveNodes(ContactPoints):
     def __init__(self, slaveSurface: ElementSet, model: FEModel, constraintName: str):
         self.setName = slaveSurface.name
         self._constraintName = constraintName
-        self.slaveNodes, self.areas = tributaryAreasOfSlaveNodes(list(slaveSurface), model)
+        self.facets = list(slaveSurface)
+        self.slaveNodes, self.areas = tributaryAreasOfSlaveNodes(self.facets, model)
         self.axisymmetric = model.axisymmetric
         self.nPoints = len(self.slaveNodes)
         self._referenceCoordinates = np.array([node.coordinates for node in self.slaveNodes])
@@ -309,6 +316,40 @@ class ContactPointsAtSlaveNodes(ContactPoints):
         """
 
         return ContactPointsAtSlaveNodes(model.elementSets[self.setName], model, self._constraintName)
+
+    def referenceNormals(self) -> np.ndarray:
+        """The outward unit normal at each slave node in the reference configuration: the direction of its
+        angle-weighted pseudonormal (:class:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface`), the sum of the
+        normals of the facets around it, each weighted with the facet's angle at the node. It does not depend on how
+        the faces are split into facets: on a flat surface, the normal of the surface; at a crease, its bisector.
+
+        Returns
+        -------
+        numpy.ndarray
+            The normals, of shape (nPoints, nDim).
+
+        Raises
+        ------
+        ValueError
+            If the facets around a node face opposite ways, so that it has no normal
+            (:data:`normalCancellationTolerance`).
+        """
+
+        indexOfNode = {node: i for i, node in enumerate(self.slaveNodes)}
+        nodesOfFacet = np.array([[indexOfNode[node] for node in facet.nodes] for facet in self.facets])
+        coordinatesOfFacet = self._referenceCoordinates[nodesOfFacet]
+        normalOfFacet, _ = facetNormalAndMeasure(coordinatesOfFacet)
+        pseudonormals = FacetedSurface(nodesOfFacet).features(coordinatesOfFacet, normalOfFacet).pseudonormalOfVertex
+
+        lengths = np.linalg.norm(pseudonormals, axis=1)
+        withoutANormal = lengths <= normalCancellationTolerance
+        if withoutANormal.any():
+            node = self.slaveNodes[np.flatnonzero(withoutANormal)[0]]
+            raise ValueError(
+                f"Constraint '{self._constraintName}': the facets of '{self.setName}' around node {node.label} face "
+                "opposite ways, so the node has no normal."
+            )
+        return pseudonormals / lengths[:, None]
 
     def referenceCoordinates(self) -> np.ndarray:
         """:math:`\\boldsymbol{X}`, the reference coordinates of all slave nodes.

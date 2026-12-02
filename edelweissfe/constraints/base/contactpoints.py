@@ -465,6 +465,19 @@ class ContactPoints(ABC):
 
         raise NotImplementedError(f"{type(self).__name__} is never touched by a change of the mesh.")
 
+    def referenceNormals(self) -> np.ndarray:
+        """The outward unit normal of the surface of the body at all the contact points, in the reference
+        configuration: for a constraint that acts along the normal of the slave surface itself rather than along the
+        normal of a master (an elastic bedding, :mod:`~edelweissfe.constraints.elasticbedding`).
+
+        Returns
+        -------
+        numpy.ndarray
+            The normals, of shape (nPoints, nDim).
+        """
+
+        raise NotImplementedError(f"{type(self).__name__} knows no normals of the surface of its body.")
+
     def normalPressures(self, normalForces: np.ndarray) -> np.ndarray:
         """Convert the normal forces of the contact points into pressures (positive in compression), per the areas of
         the points (:meth:`perArea`).
