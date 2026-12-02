@@ -130,7 +130,8 @@ class ElasticBeddingSchema:
     )
     normal: str = schemaField(
         description="The normal of the springs: 'surface' (the outward normal of the surface in the reference "
-        "configuration) or a fixed outward direction, e.g. '0, -1, 0' for a bedding below the body.",
+        "configuration) or a fixed direction that points out of the surface everywhere, e.g. '0, -1, 0' for a bedding "
+        "below the body.",
         dtype=str,
         default="surface",
     )
@@ -193,8 +194,8 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
       lifted off and was pressed into the bedding again elsewhere (``tension=False``).
     - The normal at a quadrature point is the normal of its flat facet; at a node, the direction of the angle-weighted
       pseudonormal of the facets around it. A node on a crease -- an edge where bedded faces meet at an angle, e.g. a
-      footing bedded on its base and its sides -- would need one normal per face and is refused with
-      ``normal=surface``; the quadrature points (the default) each take the normal of their own facet.
+      footing bedded on its base and its sides -- would need one normal per face and is refused; the quadrature points
+      (the default) each take the normal of their own facet.
 
     Degrees of freedom
     ------------------
@@ -349,11 +350,16 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         self._dofsOfPoints = [dofs for dofs, _ in interpolations]
         self._interpolations = np.array([c for _, c in interpolations])
 
-        normals = (
-            self.slave.referenceNormals()
-            if self._fixedNormal is None
-            else np.broadcast_to(self._fixedNormal, (nPoints, self.nDim))
-        )
+        normals = self.slave.referenceNormals()
+        if self._fixedNormal is not None:
+            # a fixed normal must point out of the surface, or a tensionless bedding lets the body fall through it
+            pointsInto = np.flatnonzero(normals @ self._fixedNormal <= 0.0)
+            if len(pointsInto):
+                raise ValueError(
+                    f"Constraint '{self.name}': the fixed normal {self._fixedNormal} points into the body or along its "
+                    f"surface at {len(pointsInto)} of its {nPoints} points; it must point out of the surface everywhere."
+                )
+            normals = np.broadcast_to(self._fixedNormal, (nPoints, self.nDim))
         self._groundNormals = -normals
         self._tangents = np.array([tangentDirections(normal) for normal in normals])
         self._normalStiffness = self.normalModulus * self.slave.areas

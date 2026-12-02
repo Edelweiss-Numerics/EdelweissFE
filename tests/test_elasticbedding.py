@@ -116,19 +116,29 @@ def test_a_kind_of_contact_points_without_normals_says_so():
 
 def test_nodes_on_a_crease_are_refused_and_quadrature_points_are_not(tmp_path):
     """Where two bedded faces meet at an edge, a node would need a normal per face: it is refused. The quadrature points
-    each take the normal of their own facet, and a fixed normal needs none."""
+    each take the normal of their own facet, also under a fixed normal that points out of both faces."""
 
     deck = _CUBE + "\n*surface, type=element, name=corner\ngen_all, 1\ngen_all, 3\n"
-    with pytest.raises(ValueError, match="Constraint 'bed': node .* of 'bed_facets' lies on a crease"):
-        _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0, contactPoints=nodes")
+    for normal in ("surface", "'-1, -1, 0'"):
+        with pytest.raises(ValueError, match="Constraint 'bed': node .* of 'bed_facets' lies on a crease"):
+            _bedding(tmp_path, deck, 3, f"surface=corner, normalModulus=1.0, contactPoints=nodes, normal={normal}")
 
     normals = _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0").slave.referenceNormals()
     assert {tuple(normal) for normal in normals.round(12)} == {(0.0, -1.0, 0.0), (-1.0, 0.0, 0.0)}
 
-    constraint = _bedding(
-        tmp_path, deck, 3, "surface=corner, normalModulus=1.0, contactPoints=nodes, normal='0, -1, 0'"
-    )
-    assert constraint.nPoints == 6
+    constraint = _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0, normal='-1, -1, 0'")
+    assert constraint.nPoints == 2 * 2 * 3
+
+
+def test_a_fixed_normal_must_point_out_of_the_surface(tmp_path):
+    """Into the body (a bedding above the bottom) or along a face of the surface (the side of the corner)."""
+
+    with pytest.raises(ValueError, match="Constraint 'bed': the fixed normal .* at 5 of its 5 points"):
+        _bedding(tmp_path, _PLANE_BLOCK, 2, "surface=gen_bottom, normalModulus=1.0, contactPoints=nodes, normal='1, 1'")
+
+    deck = _CUBE + "\n*surface, type=element, name=corner\ngen_all, 1\ngen_all, 3\n"
+    with pytest.raises(ValueError, match="Constraint 'bed': the fixed normal .* at 6 of its 12 points"):
+        _bedding(tmp_path, deck, 3, "surface=corner, normalModulus=1.0, normal='0, -1, 0'")
 
 
 def test_a_node_between_facets_that_face_opposite_ways_is_refused(tmp_path):
