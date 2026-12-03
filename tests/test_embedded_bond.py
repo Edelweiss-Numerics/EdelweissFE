@@ -500,17 +500,16 @@ rebars
     assert abs(RFUnsplit.getLastResult()) > 1.5 * abs(RFSplit.getLastResult())
 
 
-@pytest.mark.skipif(
+needsBar3Bond = pytest.mark.skipif(
     not all(_marmotHas(t) for t in ("T2D3", "EB2D3Q4")),
     reason="Marmot is built without 3-node trusses or their bond elements",
 )
-def test_split_bar3_in_a_model_without_the_node_set_all():
-    """a model built in Python, without the node set 'all' the input file path creates: a T2D3 bar across two CPE4
-    hosts is split at their common edge, its old mid node (on that edge) is removed from the model and from every
-    node set, and no 'all' set is invented"""
+
+
+def _twoHostsWithABar3():
+    """A model built in Python, without the node set 'all' the input file path creates: a T2D3 bar across two CPE4
+    hosts, its mid node on their common edge; node sets of all bar nodes and of one bar end."""
     from edelweissfe.config.elementlibrary import getElementClass
-    from edelweissfe.generators.embeddedbond import EmbeddedBondSchema, Generator
-    from edelweissfe.journal.journal import Journal
     from edelweissfe.models.femodel import FEModel
     from edelweissfe.points.node import Node
     from edelweissfe.sets.elementset import ElementSet
@@ -533,18 +532,30 @@ def test_split_bar3_in_a_model_without_the_node_set_all():
     model.elementSets["hosts"] = ElementSet("hosts", hosts)
     model.elementSets["bars"] = ElementSet("bars", [bar])
     model.nodeSets["barNodes"] = NodeSet("barNodes", [model.nodes[n] for n in (101, 102, 103)])
+    model.nodeSets["barStart"] = NodeSet("barStart", [model.nodes[101]])
     model.materials["bond"] = {"name": "LinearElasticBondSlip", "properties": np.array([1.0, 1.0])}
-    oldMidNode = model.nodes[103]
+    return model
 
+
+def _generateBond(model, **options):
+    from edelweissfe.generators.embeddedbond import EmbeddedBondSchema, Generator
+    from edelweissfe.journal.journal import Journal
+
+    configuration = dict(embeddedElSet="bars", hostElSet="hosts", material="bond", perimeter=1.0) | options
     with model.topology.changes():
         model.topology.adoptSetupElementNumbers()
         model.topology.adoptSetupNodeNumbers()
-        Generator(
-            "bond",
-            model,
-            Journal(verbose=False),
-            configuration=EmbeddedBondSchema(embeddedElSet="bars", hostElSet="hosts", material="bond", perimeter=1.0),
-        )
+        Generator("bond", model, Journal(verbose=False), configuration=EmbeddedBondSchema(**configuration))
+
+
+@needsBar3Bond
+def test_split_bar3_in_a_model_without_the_node_set_all():
+    """the bar is split at the common edge of the hosts, its old mid node (on that edge) is removed from the model
+    and from every node set, no 'all' set is invented, and a node set of all bar nodes gets every new bar node, while
+    a node set of one bar end gets none"""
+    model = _twoHostsWithABar3()
+    oldMidNode = model.nodes[103]
+    _generateBond(model)
 
     assert "all" not in model.nodeSets
     assert 103 not in model.nodes and oldMidNode not in model.nodeSets["barNodes"]
@@ -552,3 +563,31 @@ def test_split_bar3_in_a_model_without_the_node_set_all():
     assert len(newBars) == 2 and all(el.elType == "T2D3" for el in newBars)
     assert len(model.elementSets["bond_bond"]) == 2
     assert all(node.label in model.nodes for el in model.elements.values() for node in el.nodes)
+    newBarNodes = {node for el in newBars for node in el.nodes}
+    assert len(newBarNodes) == 5 and set(model.nodeSets["barNodes"]) == newBarNodes
+    assert [node.label for node in model.nodeSets["barStart"]] == [101]
+
+
+@needsBar3Bond
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        (dict(material="steel"), "no \\*material with id 'steel'"),
+        (dict(perimeter=0.0), "perimeter must be positive"),
+        (dict(nIntegrationPoints=1), "nIntegrationPoints must be 2 to 5"),
+        (dict(nIntegrationPoints=7), "nIntegrationPoints must be 2 to 5"),
+    ],
+)
+def test_invalid_bond_options_are_rejected(options, message):
+    with pytest.raises(ValueError, match=message):
+        _generateBond(_twoHostsWithABar3(), **options)
+
+
+@needsBar3Bond
+@pytest.mark.parametrize("kind", ["elementSets", "sections"])
+def test_existing_bond_set_or_section_names_are_rejected(kind):
+    model = _twoHostsWithABar3()
+    taken = {"elementSets": "bond_bond", "sections": "bond_section"}[kind]
+    getattr(model, kind)[taken] = object()
+    with pytest.raises(ValueError, match=f"'{taken}' already exists"):
+        _generateBond(model)
