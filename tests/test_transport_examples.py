@@ -25,8 +25,8 @@
 #  The full text of the license can be found in the file LICENSE.md at
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
-"""The fast examples of the Marmot transport elements (``examples/HeatTransfer``, ``examples/MoistureDiffusion``,
-``examples/ThermoHygro``) run as committed, with their documented results."""
+"""The fast examples of the Marmot heat conduction elements (``examples/HeatTransfer``) run as committed, with their
+documented results."""
 
 import math
 import pathlib

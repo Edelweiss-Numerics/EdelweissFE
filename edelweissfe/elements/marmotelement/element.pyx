@@ -439,7 +439,8 @@ cdef class MarmotElementWrapper:
         faceID
             The face of the element the load acts on.
         load
-            The load: one entry for a pressure, ``nSpatialDimensions`` entries for a surface traction.
+            The load: one entry for a pressure, ``nSpatialDimensions`` entries for a surface traction, and for the
+            transport loads one (``heat flux``), two (``heat film``) or three (``heat radiation``) entries.
         U
             The current solution, ``nDof`` entries.
         time
@@ -461,15 +462,12 @@ cdef class MarmotElementWrapper:
             requireLength("computeDistributedLoad", "load", load.shape[0], 1)
         elif loadType == "surface traction":
             requireLength("computeDistributedLoad", "load", load.shape[0], self._nSpatialDimensions)
+        elif loadType in requiredLoadSizes:
+            # Marmot reads a fixed number of values for the transport loads from an unchecked pointer
+            requireLength("computeDistributedLoad", "load", load.shape[0], requiredLoadSizes[loadType])
 
         cdef double[::1] externalLoad = np.zeros(self._nDof)
         cdef Py_ssize_t i
-
-        # Marmot reads a fixed number of values for these load types from an unchecked pointer
-        if load.shape[0] < requiredLoadSizes.get(loadType, 1):
-            raise ValueError(
-                "Element {:}: load type '{:}' takes {:} values, but {:} were given.".format(
-                    self._elNumber, loadType, requiredLoadSizes[loadType], load.shape[0]))
 
         self.marmotElement.computeDistributedLoad(mapLoadTypes[loadType],
                                                   &externalLoad[0],
