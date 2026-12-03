@@ -78,6 +78,12 @@ The dissipation equation is singular where nothing dissipates. Two ways cover th
   controlled phase (the first one from a zero prediction) is moved by the secant of the last increment, or, without
   one, by the load parameter rule.
 
+Both need a prediction of every increment from the last accepted one (:attr:`StepAction.needsPrediction`). Past a peak,
+the elastic unloading branch is an equilibrium too, on which nothing dissipates; from a zero prediction, Newton's
+method finds it, and the controller follows it instead of the snap-back. ``NISTPArcLength`` therefore refuses a step
+under dissipation control with ``extrapolation=off``, and keeps the prediction after a cutback and across a contact
+search that pairs anew.
+
 References
 ----------
 Gutiérrez, M. A. (2004). Energy release control for numerical simulations of failure in quasi-brittle solids.
@@ -203,8 +209,9 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
     #: and bounds no load parameter.
     negligibleResponse = 1e-14
 
-    #: A zero prediction after a cutback may follow an elastic unloading branch.
-    extrapolatesAfterCutback = True
+    #: From a zero prediction, an increment past a peak finds the elastic unloading branch, on which nothing
+    #: dissipates.
+    needsPrediction = True
 
     #: The reaction (for the work rate of the reference load) and the load parameter of every iterate.
     receivesSystemState = True
