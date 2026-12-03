@@ -325,23 +325,20 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         default="linear",
         optionName="type",
     )
-    tiedFields: str = schemaField(
-        description="With type=tied: the fields the tie ties, separated by ';': the displacement, and scalar fields "
-        "such as the nonlocal field of gradient-enhanced elements and particles ('displacement; nonlocal damage'), "
-        "whose values on both sides are held equal by a penalty per unit area of nonlocalPenaltyFactor * "
-        "nonlocalRadius^2 / h, h the size of the master face.",
+    tiedScalarFields: str = schemaField(
+        description="With type=tied: the scalar fields the tie holds equal across the interface besides the "
+        "displacement, which it always ties, each with the coefficient D of its gradient term, separated by ';': "
+        "'nonlocal damage: 4.0; thermal: 2.5'. D is the coefficient of the term D grad(phi) . grad(delta phi) of the "
+        "field's balance as the elements integrate it -- the squared nonlocal radius l^2 for the nonlocal field of "
+        "gradient-enhanced elements and particles, the conductivity for the temperature --; where the two sides differ, "
+        "the larger. The penalty per unit area is scalarPenaltyFactor * D / h, h the size of the master face.",
         dtype=str,
-        default="displacement",
+        default="",
     )
-    nonlocalRadius: float | None = schemaField(
-        description="With a tied scalar field: the nonlocal radius l of the materials on both sides of the tie, whose "
-        "square is the coefficient of the gradient term of the nonlocal balance (N - l^2 lap N = L).",
-        dtype=float,
-        default=None,
-    )
-    nonlocalPenaltyFactor: float = schemaField(
-        description="With a tied scalar field: the factor beta of its penalty per unit area, beta * l^2 / h. The jump "
-        "of the field across the tie is then 1/beta of the change of the field over one master face.",
+    scalarPenaltyFactor: float = schemaField(
+        description="With tied scalar fields: the factor beta of their penalty per unit area, beta * D / h. The jump of a "
+        "field across the tie is then 1/beta of the change of the field over one master face; a larger beta closes it "
+        "further and lowers the critical time step of the field.",
         dtype=float,
         default=10.0,
     )
@@ -373,12 +370,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     :class:`ContactState`. The tie (``type=tied``) pairs once and holds its points in every direction
     (:ref:`contact-tie`; it is not the ``tie`` constraint, :ref:`contact-two-ties`).
 
-    **Tied scalar fields.** The tie also holds the scalar fields ``tiedFields`` names -- the nonlocal field of
+    **Tied scalar fields.** The tie also holds the scalar fields ``tiedScalarFields`` names -- the nonlocal field of
     gradient-enhanced bodies -- equal across the interface (:ref:`a nonlocal field across the tie
     <contact-tie-fields>`): one more spring of the law per point and field, along its one component, stretched by the
     jump :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m`, of
-    the stiffness :math:`\\kappa A_p` with :math:`\\kappa = \\beta\\, l^2 / h` (``nonlocalPenaltyFactor``,
-    ``nonlocalRadius``, the size of the master face). Each field holds all nodes of the block in a part of its own, and
+    the stiffness :math:`\\kappa A_p` with :math:`\\kappa = \\beta\\, D / h` (``scalarPenaltyFactor``, the
+    coefficient :math:`D` of the field's gradient term, the size of the master face). Each field holds all nodes of the block in a part of its own, and
     each field couples only with itself (:class:`TiedFieldInTheBlock`). Its springs enter the force, the tangent and the
     bound of the stiffness; they store no mechanical energy, and the outputs are those of the displacement springs
     alone.
@@ -490,9 +487,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         #: The scalar fields the tie holds equal across the interface besides the displacement (see
         #: :ref:`a nonlocal field across the tie <contact-tie-fields>`), in the order of their parts of the block.
-        self.tiedScalarFields = self._tiedScalarFieldsOf(configuration)
-        self.nonlocalRadius = configuration.nonlocalRadius
-        self.nonlocalPenaltyFactor = configuration.nonlocalPenaltyFactor
+        self.tiedScalarFields, self.gradientCoefficientsOfTiedScalarFields = self._tiedScalarFieldsOf(configuration)
+        #: The factor :math:`\\beta` of the penalty of the tied scalar fields per unit area, :math:`\\beta D / h`.
+        self.scalarPenaltyFactor = configuration.scalarPenaltyFactor
 
         self.slave = contactPoints
         self._buildMaster(masterSurface)
@@ -521,11 +518,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             configuration=configuration,
         )
 
-    def _tiedScalarFieldsOf(self, configuration: SurfaceToDeformableSurfacePenaltySchema) -> list[str]:
-        """The scalar fields ``tiedFields`` names besides the displacement, checked: the displacement is among the
-        fields, the others are scalar fields (:data:`~edelweissfe.config.phenomena.phenomena`), only a law that pairs
-        once ties them, and their penalty has a positive nonlocal radius and factor (see :ref:`a nonlocal field across
-        the tie <contact-tie-fields>`).
+    def _tiedScalarFieldsOf(
+        self, configuration: SurfaceToDeformableSurfacePenaltySchema
+    ) -> tuple[list[str], list[float]]:
+        """The scalar fields ``tiedScalarFields`` names, each with the coefficient :math:`D` of its gradient term,
+        checked: every entry is ``field: D`` with a scalar field (:data:`~edelweissfe.config.phenomena.phenomena`),
+        named once, not the displacement (which the tie always ties), and a positive :math:`D`; only a law that pairs
+        once ties them, and their factor is positive (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
 
         Parameters
         ----------
@@ -534,39 +533,46 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         Returns
         -------
-        list[str]
-            The scalar fields, in the order given.
+        tuple[list[str], list[float]]
+            The scalar fields, in the order given, and the coefficient :math:`D` of each.
         """
 
-        fields = [field.strip() for field in configuration.tiedFields.split(";") if field.strip()]
-        if "displacement" not in fields or len(set(fields)) != len(fields):
+        def refuse(why: str):
             raise ValueError(
-                f"Constraint '{self.name}': tiedFields '{configuration.tiedFields}' must name the displacement, and "
-                "every field once."
+                f"Constraint '{self.name}': tiedScalarFields '{configuration.tiedScalarFields}': {why}. Give each field "
+                "with the coefficient D of its gradient term, 'field: D', separated by ';' (e.g. 'nonlocal damage: "
+                "4.0'); the displacement is always tied."
             )
-        scalarFields = [field for field in fields if field != "displacement"]
-        notScalar = [field for field in scalarFields if phenomena.get(field) != "scalar"]
-        if notScalar:
+
+        fields, coefficients = [], []
+        for entry in filter(None, (entry.strip() for entry in configuration.tiedScalarFields.split(";"))):
+            field, separator, coefficient = (part.strip() for part in entry.rpartition(":"))
+            if not separator or not field:
+                refuse(f"'{entry}' has no coefficient")
+            try:
+                coefficient = float(coefficient)
+            except ValueError:
+                refuse(f"the coefficient of '{field}' is not a number")
+            if field == "displacement":
+                refuse("the displacement is not a scalar field")
+            if phenomena.get(field) != "scalar":
+                refuse(f"'{field}' is not a scalar field")
+            if field in fields:
+                refuse(f"'{field}' is named twice")
+            if not coefficient > 0.0:
+                refuse(
+                    f"the coefficient of '{field}' must be positive: a field without a gradient term has no flux to "
+                    "carry across the tie"
+                )
+            fields.append(field)
+            coefficients.append(coefficient)
+        if fields and not self.law.pairsOnce:
             raise ValueError(
-                f"Constraint '{self.name}': a tie ties the displacement and scalar fields; {notScalar} are not scalar "
-                "fields."
+                f"Constraint '{self.name}': only a tie (type=tied) ties scalar fields; type={self.law.name} touches."
             )
-        if scalarFields and not self.law.pairsOnce:
-            raise ValueError(
-                f"Constraint '{self.name}': only a tie (type=tied) ties fields besides the displacement; type="
-                f"{self.law.name} touches."
-            )
-        if scalarFields and not (
-            configuration.nonlocalRadius is not None
-            and configuration.nonlocalRadius > 0.0
-            and configuration.nonlocalPenaltyFactor > 0.0
-        ):
-            raise ValueError(
-                f"Constraint '{self.name}': a tied scalar field needs a positive nonlocalRadius and "
-                "nonlocalPenaltyFactor, which give its penalty per unit area, nonlocalPenaltyFactor * nonlocalRadius^2 "
-                "/ h."
-            )
-        return scalarFields
+        if fields and not configuration.scalarPenaltyFactor > 0.0:
+            raise ValueError(f"Constraint '{self.name}': scalarPenaltyFactor must be positive.")
+        return fields, coefficients
 
     def _buildMaster(self, masterSurface: ElementSet):
         """Build (or rebuild) everything cached about the master surface: its facets and their parent faces, the
@@ -748,17 +754,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             "ai,aij->aj", self._masterShapeFunctionsOfLocated, masterReferenceCoordinatesOfLocated
         )
         self._areasOfLocated = self.slave.areas[located]
-        # A tied scalar field: its penalty per unit area beta l^2 / h times the area of each point, and its values at
+        # Every tied scalar field: its penalty per unit area beta D / h times the area of each point, and its values at
         # the origins of the points (see :ref:`a nonlocal field across the tie <contact-tie-fields>`), which change only
         # when the points are located anew -- particles, at the configuration of an update.
-        self._scalarPenaltyTimesAreaOfLocated = (
-            self.nonlocalPenaltyFactor
-            * self.nonlocalRadius**2
-            / self._sizesOfMasterFaces[facets]
-            * self._areasOfLocated
-            if self.tiedScalarFields
-            else np.zeros(0)
-        )
+        self._scalarPenaltyTimesAreaOfLocated = [
+            self.scalarPenaltyFactor * coefficient / self._sizesOfMasterFaces[facets] * self._areasOfLocated
+            for coefficient in self.gradientCoefficientsOfTiedScalarFields
+        ]
         self._valuesAtTheOriginsOfLocated = [
             self.slave.valuesOfAFieldAtTheOriginsOfLocatedPoints(field) for field in self.tiedScalarFields
         ]
@@ -972,7 +974,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     def _springsOfATiedScalarField(self, index: int, U_np: np.ndarray, dU: np.ndarray) -> list[PenaltySprings]:
         """The springs of the law that hold a tied scalar field across the tie: one at every located point, along the
         one component of the field, stretched by the jump of the field
-        (:meth:`_jumpsOfATiedScalarFieldAtLocatedPoints`), of the stiffness :math:`\\kappa A_p`.
+        (:meth:`_jumpsOfATiedScalarFieldAtLocatedPoints`), of the stiffness :math:`\\kappa A_p`, :math:`\\kappa = \\beta
+        D / h` with the coefficient :math:`D` of the field's gradient term.
 
         Parameters
         ----------
@@ -990,7 +993,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """
 
         jumps = self._jumpsOfATiedScalarFieldAtLocatedPoints(index, U_np, dU)
-        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated, None, None, jumps[:, None])
+        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated[index], None, None, jumps[:, None])
 
     def _springsOfLocatedPoints(
         self, displacementsFromRest: np.ndarray, timeStep: TimeStep | None, smallestGaps: np.ndarray | None = None

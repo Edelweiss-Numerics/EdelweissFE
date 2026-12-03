@@ -25,9 +25,10 @@
 #  The full text of the license can be found in the file LICENSE.md at
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
-"""The tie of a scalar field across an interface (``surfaceToDeformableSurfacePenalty``, ``type=tied``, ``tiedFields``):
-the nonlocal field of gradient-enhanced elements held equal on both sides by a penalty per unit area
-:math:`\\kappa = \\beta l^2 / h` (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
+"""The tie of a scalar field across an interface (``surfaceToDeformableSurfacePenalty``, ``type=tied``,
+``tiedScalarFields``): the nonlocal field of gradient-enhanced elements held equal on both sides by a penalty per unit
+area :math:`\\kappa = \\beta D / h`, :math:`D = l^2` the coefficient of its gradient term (see :ref:`a nonlocal field
+across the tie <contact-tie-fields>`).
 
 The interface patch test: a linear field crosses the tie without a force, on matching and non-matching meshes, and a
 uniform jump of the field is distributed as the consistent nodal flux of a uniform flux on both faces. Then the
@@ -127,13 +128,17 @@ class TestTiedScalarField(unittest.TestCase):
         self.journal = Journal()
 
     def _tie(self, model, slaveSurface, masterSurface, **options) -> SurfaceContact:
-        """The tie of the displacement and the nonlocal field (unless ``tiedFields`` says otherwise), its points the
-        quadrature points of the slave facets, paired."""
+        """The tie of the displacement and the nonlocal field (unless ``tiedScalarFields`` says otherwise), its points
+        the quadrature points of the slave facets, paired."""
 
         configuration = SurfaceToDeformableSurfacePenaltySchema(
             penalty=PENALTY,
             **(
-                {"contactType": "tied", "tiedFields": "displacement; nonlocal damage", "nonlocalRadius": RADIUS}
+                {
+                    "contactType": "tied",
+                    "tiedScalarFields": f"nonlocal damage: {RADIUS**2}",
+                    "scalarPenaltyFactor": FACTOR,
+                }
                 | options
             ),
         )
@@ -165,10 +170,11 @@ class TestTiedScalarField(unittest.TestCase):
         return slice(tie.nDim * nNodes, (tie.nDim + 1) * nNodes)
 
     def test_the_default_ties_the_displacement_alone(self):
-        """Without ``tiedFields``, the block holds the displacement alone, as before the tie could tie other fields."""
+        """Without ``tiedScalarFields``, the block holds the displacement alone, as before the tie could tie other
+        fields."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        tie = self._tie(model, slaveSurface, masterSurface, tiedFields="displacement", nonlocalRadius=None)
+        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="")
         self.assertEqual(tie.tiedScalarFields, [])
         self.assertEqual(tie.nDof, 3 * len(tie.nodes))
         self.assertEqual(tie.fields, [["displacement"]] * len(tie.nodes))
@@ -204,14 +210,14 @@ class TestTiedScalarField(unittest.TestCase):
         consistent nodal flux of the uniform flux :math:`\\kappa j` over the face, :math:`-\\kappa j \\int N_a\\,
         dA` -- for a quadratic line face of the length :math:`L` :math:`L/6` at the ends and :math:`2L/3` at the
         midside, for a quad8 face of the area :math:`A` :math:`-A/12` at the corners and :math:`A/3` at the midsides
-        --, the force on the master its opposite, node by node, and the penalty is :math:`\\beta l^2/h` with the size
-        :math:`h` of the master face."""
+        --, the force on the master its opposite, node by node, and the penalty is :math:`\\beta D/h`, :math:`D = l^2`,
+        with the size :math:`h` of the master face."""
 
         for name, model, slaveSurface, masterSurface in (self._models()[0], self._models()[2]):
             tie = self._tie(model, slaveSurface, masterSurface)
             size = _SIDE
             kappa = FACTOR * RADIUS**2 / size
-            np.testing.assert_allclose(tie._scalarPenaltyTimesAreaOfLocated, kappa * tie.slave.areas, rtol=1e-14)
+            np.testing.assert_allclose(tie._scalarPenaltyTimesAreaOfLocated[0], kappa * tie.slave.areas, rtol=1e-14)
 
             jump = 0.25
             U = np.zeros(tie.nDof)
@@ -262,7 +268,7 @@ class TestTiedScalarField(unittest.TestCase):
         are those of the displacement springs, with or without the field tied."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        displacementOnly = self._tie(model, slaveSurface, masterSurface, tiedFields="displacement")
+        displacementOnly = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="")
         tied = self._tie(model, slaveSurface, masterSurface)
         U = 1e-2 * np.random.default_rng(6).standard_normal(tied.nDof)
         nDisplacement = displacementOnly.nDof
@@ -317,15 +323,34 @@ class TestTiedScalarField(unittest.TestCase):
                 self.assertGreaterEqual(np.max(rowSums), largestEigenvalue * (1 - 1e-12))
                 self.assertLess(np.max(rowSums), 10.0 * largestEigenvalue)
 
+    def test_each_field_has_the_penalty_of_its_own_gradient_coefficient(self):
+        """Two tied fields, the nonlocal field and the temperature, each with its own coefficient :math:`D` of the
+        gradient term: each field has a part of its own in the block, and its penalty per unit area is
+        :math:`\\beta D / h` with its own :math:`D`."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
+        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="nonlocal damage: 4.0; thermal: 2.5")
+        nNodes = len(tie._nodes)
+        self.assertEqual(tie.tiedScalarFields, ["nonlocal damage", "thermal"])
+        self.assertEqual(tie.gradientCoefficientsOfTiedScalarFields, [4.0, 2.5])
+        self.assertEqual(tie.nDof, 5 * nNodes)
+        self.assertEqual(
+            tie.fields, [["displacement"]] * nNodes + [["nonlocal damage"]] * nNodes + [["thermal"]] * nNodes
+        )
+        for coefficient, penaltyTimesArea in zip((4.0, 2.5), tie._scalarPenaltyTimesAreaOfLocated):
+            np.testing.assert_allclose(penaltyTimesArea, FACTOR * coefficient / _SIDE * tie.slave.areas, rtol=1e-14)
+
     def test_what_is_refused(self):
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
         for options in (
-            {"tiedFields": "nonlocal damage"},
-            {"tiedFields": "displacement; displacement"},
-            {"tiedFields": "displacement; rotation"},
-            {"tiedFields": "displacement; nonlocal damage", "nonlocalRadius": None},
-            {"tiedFields": "displacement; nonlocal damage", "nonlocalPenaltyFactor": 0.0},
-            {"tiedFields": "displacement; nonlocal damage", "contactType": "linear"},
+            {"tiedScalarFields": "nonlocal damage"},
+            {"tiedScalarFields": "nonlocal damage: large"},
+            {"tiedScalarFields": "displacement: 1.0"},
+            {"tiedScalarFields": "rotation: 1.0"},
+            {"tiedScalarFields": "nonlocal damage: 1.0; nonlocal damage: 2.0"},
+            {"tiedScalarFields": "nonlocal damage: 0.0"},
+            {"tiedScalarFields": "nonlocal damage: 1.0", "scalarPenaltyFactor": 0.0},
+            {"tiedScalarFields": "nonlocal damage: 1.0", "contactType": "linear"},
         ):
             with self.subTest(options), self.assertRaises(ValueError):
                 self._tie(model, slaveSurface, masterSurface, **options)

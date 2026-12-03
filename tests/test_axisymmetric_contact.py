@@ -383,7 +383,7 @@ def test_a_node_within_the_round_off_of_the_axis_is_on_it():
 
 @pytest.mark.parametrize("interface", ["annulus", "cylinder"])
 def test_a_tied_nonlocal_field_crosses_the_ring_as_a_linear_field_and_a_uniform_flux(interface):
-    """The tie of the nonlocal field on the rings (``tiedFields``): a field linear along the interface (in r across an
+    """The tie of the nonlocal field on the rings (``tiedScalarFields``): a field linear along the interface (in r across an
     annulus, in z across a cylinder) crosses with no jump and no force, a uniform jump :math:`j` of the slave side gives
     the force :math:`\\kappa j` on the area of the ring, :math:`\\kappa = \\beta l^2 / h` with the size of the master
     faces, equal and opposite on the master; the tangent is the derivative of the residual contribution and the bound of
@@ -396,9 +396,8 @@ def test_a_tied_nonlocal_field_crosses_the_ring_as_a_linear_field_and_a_uniform_
         slaveSetName,
         masterSetName,
         contactType="tied",
-        tiedFields="displacement; nonlocal damage",
-        nonlocalRadius=radius,
-        nonlocalPenaltyFactor=factor,
+        tiedScalarFields=f"nonlocal damage: {radius**2}",
+        scalarPenaltyFactor=factor,
     )
     nNodes = len(constraint._nodes)
     field = slice(2 * nNodes, 3 * nNodes)
