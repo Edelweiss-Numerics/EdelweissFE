@@ -144,14 +144,46 @@ class StepAction(BodyLoadBase):
         self._journal = journal
         self._model = model
 
-        # A force has one entry per spatial dimension, a volumetric source (e.g. the heat source of a heat conduction
-        # element) one per transported field; the element checks the size it needs, see the Marmot element wrapper.
-        if len(forceVector) < 1:
-            raise Exception("BodyForce {:}: force vector has wrong dimension!".format(self._name))
+        self._requiredSize = self._requiredForceVectorSize(elSet, model.domainSize)
+        if len(forceVector) < self._requiredSize:
+            raise Exception(
+                "BodyForce {:}: force vector has wrong dimension! It has {:} entries, but the elements of its set "
+                "need {:}.".format(self._name, len(forceVector), self._requiredSize)
+            )
 
         self._forceAtStepStart = 0.0
 
         self.updateStepAction(forceVector=forceVector, f_t=f_t)
+
+    @staticmethod
+    def _requiredForceVectorSize(elSet, domainSize: int) -> int:
+        """The number of entries a force vector needs for the elements of a set.
+
+        A force on an element carrying a displacement field has one entry per spatial dimension, a volumetric source
+        on an element transporting scalar fields (e.g. the heat source of a heat conduction element) one per field of
+        its nodes. Elements that do not report their fields count as displacement elements.
+
+        Parameters
+        ----------
+        elSet
+            The element set the body force is applied to.
+        domainSize
+            The spatial dimension of the model.
+
+        Returns
+        -------
+        int
+            The largest size any element of the set needs; ``domainSize`` for an empty set.
+        """
+
+        required = 0
+        for el in elSet:
+            fields = getattr(el, "fields", None)
+            if not fields or "displacement" in fields[0]:
+                required = max(required, domainSize)
+            else:
+                required = max(required, len(fields[0]))
+        return required if required > 0 else domainSize
 
     @classmethod
     def fromStepActionDefinition(cls, name, definition, jobInfo, model, fieldOutputController, journal):

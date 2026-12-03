@@ -32,9 +32,10 @@ time increment of the step; a material with zero heat capacity gives steady stat
 - The initial temperature is set with ``setfield`` on a ``perNode`` field output of the result ``U`` in the first step.
 
 A zero time increment (such as the one a step begins with) lets no heat flow. Each element decides this by itself,
-so in one model either all heat conduction sections have a heat capacity (transient) or none (steady state), and no
-nodal heat fluxes are applied: an element without storage next to one with storage, or a nodal flux, would still let
-heat flow in the zero increment. The heat flow at prescribed temperatures
+so in one model either all heat conduction sections have a heat capacity (transient) or none (steady state): an element
+without storage next to one with storage would still let heat flow in the zero increment. A nodal heat flux
+(``nodeforces`` on the field ``temperature``) supplies nothing in a zero increment. The heat flow at prescribed
+temperatures
 is the result ``P`` of the field ``temperature``, in W (through the thickness of plane elements, over the full ring of
 axisymmetric ones).
 

@@ -28,6 +28,8 @@
 """The Marmot heat conduction elements (DC*T) through the element wrapper: field, loads and their residual and tangent
 convention (see ``test_residual_tangent_convention.py``)."""
 
+import types
+
 import numpy as np
 import pytest
 
@@ -98,12 +100,15 @@ def test_heat_surface_load_tangent_is_the_derivative_of_its_residual_contributio
         assert P.sum() > 0.0
 
 
-def test_heat_load_with_too_few_values_is_rejected():
+@pytest.mark.parametrize("loadType, nRequired", [("heat flux", 1), ("heat film", 2), ("heat radiation", 3)])
+@pytest.mark.parametrize("offset", [-1, 1])
+def test_heat_load_with_a_wrong_number_of_values_is_rejected(loadType, nRequired, offset):
+    """Too few values would be read past the end of the buffer; extra values (e.g. a film's ``'h, T_inf'`` given as a
+    ``heat flux``) would be ignored silently. Both are rejected."""
     element = _heatElement()
-    with pytest.raises(ValueError):
-        element.computeDistributedLoad(
-            "heat radiation", np.zeros(4), np.zeros(16), 1, np.array([1.0, 2.0]), np.zeros(4), 0.0, 1.0
-        )
+    load = np.ones(nRequired + offset)
+    with pytest.raises(ValueError, match=f"load has {nRequired + offset} entries, but {nRequired} are required"):
+        element.computeDistributedLoad(loadType, np.zeros(4), np.zeros(16), 1, load, np.zeros(4), 0.0, 1.0)
 
 
 def test_zero_time_increment_lets_no_heat_flow():
@@ -165,3 +170,73 @@ def test_point_heat_source_supplies_nothing_in_a_zero_time_increment(field, time
     timeStep = TimeStep(0, timeIncrement, timeIncrement, timeIncrement, timeIncrement, timeIncrement)
     _PointLoad(field).assembleLoad(P, None, None, None, timeStep, _OneDofLocations())
     assert P[0] == expected
+
+
+class _FakeElement:
+    def __init__(self, fields):
+        self.fields = fields
+
+
+class _Journal:
+    def __init__(self):
+        self.errors = []
+
+    def message(self, *args, **kwargs):
+        pass
+
+    def errorMessage(self, message, *args, **kwargs):
+        self.errors.append(message)
+
+
+@pytest.mark.parametrize(
+    "fields, forceVector, accepted",
+    [
+        ([["displacement"]] * 8, [0.0, 0.0, -9.81], True),
+        ([["displacement"]] * 8, [5.0], False),
+        ([["displacement", "nonlocal damage"]] * 8, [0.0, -9.81], False),
+        ([["temperature"]] * 8, [5.0], True),
+        ([["temperature", "relative humidity"]] * 8, [5.0], False),
+        ([["temperature", "relative humidity"]] * 8, [5.0, 0.0], True),
+    ],
+)
+def test_body_force_needs_one_entry_per_dimension_or_per_transported_field(fields, forceVector, accepted):
+    """A force on an element with a displacement field has one entry per spatial dimension, the volumetric source of
+    a transport element one per field: a vector too short for the elements of the set is rejected when the step
+    action is built, with a clear message, not deep in the assembly."""
+    from edelweissfe.stepactions.bodyforce import StepAction
+
+    elements = [_FakeElement(fields)]
+    model = types.SimpleNamespace(domainSize=3)
+    if accepted:
+        StepAction("bf", elements, np.array(forceVector), model, _Journal())
+    else:
+        with pytest.raises(Exception, match="force vector has wrong dimension"):
+            StepAction("bf", elements, np.array(forceVector), model, _Journal())
+
+
+def test_body_force_on_an_element_without_reported_fields_needs_one_entry_per_dimension():
+    from edelweissfe.stepactions.bodyforce import StepAction
+
+    assert StepAction._requiredForceVectorSize([object()], 2) == 2
+    assert StepAction._requiredForceVectorSize([], 3) == 3
+
+
+def test_body_force_on_the_heat_element_takes_one_heat_source():
+    from edelweissfe.stepactions.bodyforce import StepAction
+
+    element = _heatElement()
+    StepAction("bf", [element], np.array([5.0]), types.SimpleNamespace(domainSize=2), _Journal())
+
+
+def test_a_scalar_expression_on_a_vector_node_field_gives_the_intended_message():
+    """Node results are ``(nNodes, dim)``: the message reports the last axis rather than failing with an
+    ``IndexError``."""
+    from edelweissfe.stepactions.setfield import StepAction
+
+    action = StepAction.__new__(StepAction)
+    action.fieldOutput = types.SimpleNamespace(getLastResult=lambda: np.zeros((5, 2)))
+    action.value = types.SimpleNamespace(type="scalarExpression")
+    action._journal = _Journal()
+    with pytest.raises(Exception):
+        action._setFromAnalyticalField()
+    assert action._journal.errors == ["Cannot map scalar value to 2-dimensional result."]
