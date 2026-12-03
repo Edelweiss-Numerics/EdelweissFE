@@ -26,7 +26,7 @@
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
 """
-Embedding of reinforcement (bar) elements in host continuum elements.
+Embedding of reinforcement (bar, beam) elements in host continuum elements.
 
 :class:`HostElementLocator` finds the host element containing a point and its parametric coordinates there.
 :func:`findBarPartsInHosts` finds the parts of a bar element lying in individual host elements. Both

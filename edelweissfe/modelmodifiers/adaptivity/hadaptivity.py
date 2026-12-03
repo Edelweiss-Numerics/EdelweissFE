@@ -346,8 +346,10 @@ class ModelModifier(ModelModifierBase):
                     if refineNodes.intersection(element.nodes):
                         raise ValueError(
                             f"hAdaptivity modifier {name!r}: element {element.elNumber} of section {sectionName!r} "
-                            "is coupled to the nodes of refineable elements (e.g., an embedded bond element and its "
-                            "host); refining such hosts is not supported."
+                            "shares nodes with refineable elements (e.g., an embedded bond element and its host, or "
+                            "an element next to its host); refining such hosts is not supported, and neither are "
+                            "refineable neighbours of them, since the 2:1 balance may refine the hosts as well. "
+                            "Restrict 'refineElSet' to elements that share no node with these elements."
                         )
 
         # Which elements this instance owns; TopologyPipeline.checkModelModifierDomains rejects overlaps

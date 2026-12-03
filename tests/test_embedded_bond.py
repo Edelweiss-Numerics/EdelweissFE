@@ -701,6 +701,20 @@ def test_large_slip_equals_small_slip_for_small_slip(tmp_path):
     )
 
 
+@largeSlip
+def test_large_slip_bond_elements_are_drawn_as_their_host(tmp_path):
+    """a large-slip bond element (host nodes first, then the window) reports the shape of its host, so EnSight draws
+    it as its host element, on which its channel lies, not as a segment between two host nodes"""
+    model, _ = _run(tmp_path, _largeSlipPullOutDeck(_MC2010, "largeSlip=True\nmaxSlip=1.0", 0.02, 0.25), "F")
+    hostsByNodes = {tuple(el.nodes): el for el in model.elementSets["gen_all"]}
+    bondElements = list(model.elementSets["rebarBond_bond"])
+    assert bondElements
+    for bond in bondElements:
+        assert bond.elType.startswith("EBLS")
+        host = hostsByNodes[tuple(bond.visualizationNodes)]
+        assert bond.ensightType == host.ensightType == "quad4"
+
+
 def _completePullOut(tmp_path, **deckOptions):
     Kt = 10.0
     deck = _largeSlipPullOutDeck(

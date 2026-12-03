@@ -55,7 +55,9 @@ elements, i.e., the shapes of the Marmot continuum elements. Mesh refinement (``
 
 Output: a bond element is drawn as its bar (the first nodes of a Marmot bond element are the nodes of the bar
 element, followed by the host nodes, so the EnSight shape ``bar2``/``bar3`` takes the first 2 or 3 nodes). Without
-splitting, several bond elements cover parts of the same bar element and are each drawn as the whole bar.
+splitting, several bond elements cover parts of the same bar element and are each drawn as the whole bar. A large-slip
+bond element (``largeSlip=True``) lists the host nodes first, followed by the nodes of its window, and reports the
+shape of its host, so it is drawn as its host element, on which its channel lies.
 
 The generator needs the bar and host elements, so it must run after the manual mesh generation
 (``executeAfterManualGeneration=True``). It creates the element set ``<name>_bond`` and a section assigning the

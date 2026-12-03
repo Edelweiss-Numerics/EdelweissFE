@@ -116,7 +116,7 @@ Relevant module ``edelweissfe.generators.embeddedbond``
     :language: edelweiss
     :caption: Example (large slip, bar at 45 degrees to the mesh): ``testfiles/marmot/EmbeddedBondPullOutLargeSlipTilted2D/test.inp``
 
-**Verification.** Two checks a deck can be compared with (both in ``tests/test_embedded_bond.py``):
+**Verification.** Three checks a deck can be compared with (all in ``tests/test_embedded_bond.py``):
 
 - A linear bond law (:math:`K_t`) and an elastic bar (:math:`EA`, perimeter :math:`p`, bonded length :math:`L`)
   pulled out of a rigid host: :math:`F/u = EA\,\beta\tanh(\beta L)`, :math:`\beta = \sqrt{K_t\,p/EA}`. The bar
