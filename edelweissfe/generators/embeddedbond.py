@@ -274,6 +274,21 @@ class Generator(GeneratorBase):
                 f"{name}: element sets '{configuration.embeddedElSet}' and '{configuration.hostElSet}' must exist; "
                 "run this generator with executeAfterManualGeneration=True."
             )
+        if configuration.material not in model.materials:
+            raise ValueError(f"{name}: no *material with id '{configuration.material}' is defined.")
+        if not configuration.perimeter > 0.0:
+            raise ValueError(f"{name}: the perimeter must be positive, got {configuration.perimeter}.")
+        if configuration.nIntegrationPoints not in (0, 2, 3, 4, 5):
+            raise ValueError(
+                f"{name}: nIntegrationPoints must be 2 to 5 (or 0 for the default of the element), "
+                f"got {configuration.nIntegrationPoints}."
+            )
+        for kind, names, newName in (
+            ("element set", model.elementSets, f"{name}_bond"),
+            ("section", model.sections, f"{name}_section"),
+        ):
+            if newName in names:
+                raise ValueError(f"{name}: the {kind} '{newName}' already exists; give the generator another name.")
         material = model.materials[configuration.material]
         if not isinstance(material, dict):
             raise ValueError(f"{name}: the bond-slip law '{configuration.material}' must be a Marmot material.")
@@ -291,12 +306,22 @@ class Generator(GeneratorBase):
         if configuration.splitBars:
             remeshedBars = []
             replacedMidNodes = []
+            extendedNodeSets = set()
             for bar in barElements:
-                newBars = remeshBarAtHostCrossings(bar, locator, model)
+                newBars, extended = remeshBarAtHostCrossings(bar, locator, model)
                 remeshedBars += newBars
+                extendedNodeSets.update(extended)
                 if newBars != [bar] and len(bar.nodes) == 3:
                     replacedMidNodes.append(bar.nodes[2])
             barElements = remeshedBars
+            extendedNodeSets.discard("all")
+            if extendedNodeSets:
+                journal.message(
+                    "the new bar nodes were added to the node set(s) "
+                    + ", ".join(f"'{n}'" for n in sorted(extendedNodeSets))
+                    + "; replaced mid nodes of 3-node bars were removed from them",
+                    name,
+                )
             # the mid node of a replaced bar3 is not part of its new bars; remove it unless another element uses it
             usedNodes = {node for element in model.elements.values() for node in element.nodes}
             model.removeNodes([node.label for node in replacedMidNodes if node not in usedNodes])
@@ -394,13 +419,17 @@ class Generator(GeneratorBase):
 def remeshBarAtHostCrossings(bar, locator: HostElementLocator, model: FEModel) -> list:
     """Replace a bar element crossing host element boundaries by bar elements of the same type with nodes at the
     crossings, in the model and in all element sets containing it. The new nodes are added to the node set ``all``,
-    if the model has one. The mid node of a replaced 3-node bar is left in the model; the caller removes it once all
-    bars are re-meshed, if no other element uses it.
+    if the model has one, and to every node set holding the bar: both of its end nodes, or the mid node of a 3-node
+    bar. So a node set of all bar nodes, e.g., for a boundary condition or for output, still covers the whole bar.
+    The mid node of a replaced 3-node bar is left in the model; the caller removes it (from the model and all node
+    sets) once all bars are re-meshed, if no other element uses it.
 
     Returns
     -------
     list
         The new bar elements, or the bar element itself if it lies in one host element.
+    set
+        The names of the node sets the new nodes were added to.
     """
     barShape, coordinates = barGeometry(bar)
     parts, _ = findBarPartsInHosts(bar, locator)
@@ -412,14 +441,23 @@ def remeshBarAtHostCrossings(bar, locator: HostElementLocator, model: FEModel) -
             breakPoints.append(eta)
     breakPoints[-1] = 1.0
     if len(breakPoints) == 2:
-        return [bar]
+        return [bar], set()
+
+    # 'all' bundles the fields of its nodes; other node sets get the new nodes if they hold the bar
+    barNodeSets = {
+        setName: nodeSet
+        for setName, nodeSet in model.nodeSets.items()
+        if setName == "all"
+        or (bar.nodes[0] in nodeSet and bar.nodes[1] in nodeSet)
+        or (len(bar.nodes) == 3 and bar.nodes[2] in nodeSet)
+    }
 
     def newNode(eta):
         (label,) = model.topology.reserveNodeNumbers(1)
         node = Node(label, barPoint(barShape, coordinates, eta))
         model.createNode(node)
-        if "all" in model.nodeSets:  # the fields are bundled for the nodes of 'all'
-            model.nodeSets["all"].add(node)
+        for nodeSet in barNodeSets.values():
+            nodeSet.add(node)
         return node
 
     endNodes = [bar.nodes[0]] + [newNode(eta) for eta in breakPoints[1:-1]] + [bar.nodes[1]]
@@ -443,7 +481,7 @@ def remeshBarAtHostCrossings(bar, locator: HostElementLocator, model: FEModel) -
             elementSet.replaceMembers(members)
     model.removeElement(bar.elNumber)
 
-    return newBars
+    return newBars, set(barNodeSets)
 
 
 class _Bar:
