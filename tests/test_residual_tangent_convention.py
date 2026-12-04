@@ -652,7 +652,7 @@ elSet=block, normal='0.2, -0.3, 1.0'
     )
     constraint = model.constraints["theConstraint"]
     if driven:
-        constraint.drive(lambda stepProgress: 7.0 + 3.0 * stepProgress)
+        constraint.drive(lambda stepProgress: 7.0 + 3.0 * stepProgress, "preload")
     U = localVector(constraint, lambda node, field: _noise(node, field, 1e-2), scalarValues=[0.02])
     dU = 0.5 * U
     timeStep = TimeStep(1, 0.5, 0.5, 0.5, 0.5, 0.5)

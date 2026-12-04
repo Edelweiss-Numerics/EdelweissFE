@@ -87,7 +87,8 @@ class StepAction(StepActionBase):
 
     The target starts from the mean axial stress of the shaft at the start of the step, and the constraint is driven
     anew at the start of every increment, so that a step resumed from a checkpoint is driven as well. At the end of the
-    step, the constraint holds the shortening it reached.
+    step, the constraint holds the shortening it reached. One action drives a constraint in a step: the constraint
+    refuses a second.
 
     Parameters
     ----------
@@ -161,7 +162,7 @@ class StepAction(StepActionBase):
 
     def applyAtIncrementStart(self, model: FEModel, timeStep: TimeStep):
         if self.active:
-            self.constraint.drive(self.targetAt)
+            self.constraint.drive(self.targetAt, self.name)
 
     def applyAtStepEnd(self, model: FEModel):
         if self.active:

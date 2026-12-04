@@ -165,8 +165,10 @@ elSet=box_all, normal='1, 2, 2'
 @pytest.mark.parametrize(
     "material, options, message",
     [
-        ("steel", "elSet=box_all, normal='0, 0, 0'", "is not a direction"),
-        ("steel", "elSet=box_all, normal='0, 1'", "is not a direction"),
+        ("steel", "elSet=box_all, normal='0, 0, 0'", "normal '0, 0, 0' is not a finite, nonzero direction with 3"),
+        ("steel", "elSet=box_all, normal='0, 1'", "normal '0, 1' is not a finite, nonzero direction"),
+        ("steel", "elSet=box_all, normal='a, 1, 0'", "normal 'a, 1, 0' is not a finite, nonzero direction"),
+        ("steel", "elSet=box_all, normal='inf, 1, 0'", "normal 'inf, 1, 0' is not a finite, nonzero direction"),
         ("steel", "elSet=box_all, normal='0, 1, 0', stabilization=-0.1", "is not a non-negative factor"),
     ],
 )
@@ -183,16 +185,15 @@ def test_invalid_input_is_refused_at_setup(tmp_path, material, options, message)
 
 
 def test_a_shaft_of_a_material_that_is_not_linear_is_refused(tmp_path):
-    """The probe of the shaft, at the start of the first increment, finds that the plastic material does not respond
-    linearly."""
+    """The probe of the shaft, once the elements have their material, finds that the plastic material does not
+    respond linearly."""
 
-    model = _model(
-        tmp_path,
-        _CUBE.format(elType="C3D8", material="plastic")
-        + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
-    )
     with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): element 1 of the shaft does not respond linearly"):
-        model.constraints["bolt"].updateConnectivity(model)
+        _model(
+            tmp_path,
+            _CUBE.format(elType="C3D8", material="plastic")
+            + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
+        )
 
 
 def test_a_step_action_on_another_constraint_is_refused(tmp_path):
@@ -246,21 +247,74 @@ def test_an_element_of_edelweiss_locates_its_stress_and_strain(tmp_path):
         element.getStateVarSlice("dissipation")
 
 
-def test_the_probe_leaves_the_state_of_the_elements_as_it_was(tmp_path):
-    model = _model(
-        tmp_path,
-        _CUBE.format(elType="C3D20R", material="steel")
-        + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='1, 2, 2'\n",
-    )
+@pytest.mark.parametrize("provider", ["edelweiss", "marmot"])
+def test_the_probe_of_a_stressed_shaft_leaves_its_state_and_finds_the_same_response(tmp_path, provider):
+    """The probe measures differences from the stored state: a shaft that carries stress and energy gives the response
+    of the stress-free shaft, the energy of the unit eigenstrain included (Marmot), and keeps its state."""
+
+    if provider == "marmot":
+        pytest.importorskip("edelweissfe.elements.marmotelement.element")
+    deck = _CUBE.format(elType="C3D20R", material="steel")
+    if provider == "marmot":
+        deck = deck.replace(", provider=edelweiss", "").replace("elProvider=edelweiss", "elProvider=marmot")
+    model = _model(tmp_path, deck + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='1, 2, 2'\n")
+    constraint = model.constraints["bolt"]
+    stressFree = (constraint._h_L.copy(), constraint._c_LL, constraint.volume, constraint._responses[0])
+    assert (stressFree[3].energy is not None) == (provider == "marmot")
+
     element = next(iter(model.elementSets["box_all"]))
+    stressed = element.getStateVars().reshape((element.getNumberOfQuadraturePoints(), -1))
+    columns = [stressFree[3].stressColumns] + [[column] for column in stressFree[3].energyColumns]
+    for column in columns:
+        stressed[:, column] = np.random.default_rng(0).uniform(-500.0, 500.0, size=stressed[:, column].shape)
+    element.setStateVars(stressed.ravel())
     before = element.getStateVars()
 
-    model.constraints["bolt"].updateConnectivity(model)
+    constraint.initializeConstraint(model)
 
     np.testing.assert_array_equal(element.getStateVars(), before)
+    np.testing.assert_allclose(constraint._h_L, stressFree[0], rtol=1e-10, atol=1e-10 * np.abs(stressFree[0]).max())
+    np.testing.assert_allclose(constraint._c_LL, stressFree[1], rtol=1e-10)
+    np.testing.assert_allclose(constraint.volume, stressFree[2], rtol=1e-10)
+    np.testing.assert_allclose(constraint._responses[0].stress, stressFree[3].stress, rtol=1e-10, atol=1e-6)
+    if provider == "marmot":
+        np.testing.assert_allclose(constraint._responses[0].energy, stressFree[3].energy, rtol=1e-8)
     # the volume and the cross section of the unit cube, from the elements
-    np.testing.assert_allclose(model.constraints["bolt"].volume, 1.0, rtol=1e-12)
-    np.testing.assert_allclose(model.constraints["bolt"].area, 1.0 / model.constraints["bolt"].length, rtol=1e-12)
+    np.testing.assert_allclose(constraint.volume, 1.0, rtol=1e-12)
+    np.testing.assert_allclose(constraint.area, 1.0 / constraint.length, rtol=1e-12)
+
+
+_FRUSTUM = """
+*material, name=LinearElastic, id=steel, provider=edelweiss
+210000.0, 0.3
+*node
+1, 0.0, 0.0, 0.0
+2, 0.0, 0.0, 2.0
+3, 2.0, 0.0, 2.0
+4, 2.0, 0.0, 0.0
+5, 0.5, 1.0, 0.5
+6, 0.5, 1.0, 1.5
+7, 1.5, 1.0, 1.5
+8, 1.5, 1.0, 0.5
+*element, type=C3D8, provider=edelweiss
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*elSet, elSet=frustum
+1
+*section, name=s, material=steel, type=solid
+frustum
+*constraint, type=boltPreload, name=bolt
+elSet=frustum, normal='0, 1, 0'
+"""
+
+
+def test_the_elements_integrate_the_volume_of_the_shaft(tmp_path):
+    """A frustum of a pyramid, bases 2 x 2 and 1 x 1 at a height of 1: its volume (4 + 1 + 2) / 3, which the 2 x 2 x 2
+    Gauss rule of the element integrates exactly."""
+
+    constraint = _model(tmp_path, _FRUSTUM).constraints["bolt"]
+
+    np.testing.assert_allclose(constraint.volume, 7.0 / 3.0, rtol=1e-12)
+    np.testing.assert_allclose(constraint.area, 7.0 / 3.0, rtol=1e-12)
 
 
 def test_an_element_with_other_fields_is_refused(tmp_path):
@@ -279,7 +333,7 @@ def test_an_element_with_other_fields_is_refused(tmp_path):
     element = _GradientEnhancedElement(list(model.nodes.values())[:8])
     constraint = Constraint("bolt", model, [element], configuration=BoltPreloadSchema("shaft", "0,1,0"))
     with pytest.raises(ValueError, match="element 7 of the shaft has other fields than the displacements"):
-        constraint.updateConnectivity(model)
+        constraint.initializeConstraint(model)
 
 
 class _PermutedElement:
@@ -326,7 +380,8 @@ def test_the_probe_follows_the_order_of_the_dofs_of_an_element(tmp_path, permute
 
     U = localVector(plain, lambda node, field: np.sin(node.coordinates), scalarValues=[0.003])
     for constraint in (plain, presented):
-        constraint.drive(lambda stepProgress: 50.0)
+        constraint.initializeConstraint(model)
+        constraint.drive(lambda stepProgress: 50.0, "preload")
     P = [residualContributionAndTangent(constraint, U, U, _timeStep())[0] for constraint in (plain, presented)]
 
     np.testing.assert_allclose(P[1], P[0], rtol=1e-12, atol=1e-12 * np.abs(P[0]).max())
@@ -368,3 +423,127 @@ def test_the_strain_energy_of_the_elements_contains_that_of_the_eigenstrain(tmp_
     np.testing.assert_allclose(
         energies[-1], energyOf(PRELOAD + E_BOLT * share, -PRELOAD + E_SLEEVE * share), rtol=1e-10
     )
+
+
+class _TotalStrainElement(_PermutedElement):
+    """A stand-in for an element of a linear material that computes its stress from the strain alone, not from the
+    stored stress: it forgets the stress it is given."""
+
+    def __init__(self, element):
+        super().__init__(element, permuted=False)
+
+    def computeKernels(self, K, P, U, dU, time, dTime):
+        state = self.element.getStateVars().reshape((self.element.getNumberOfQuadraturePoints(), -1))
+        state[:, 0:6] = 0.0
+        self.element.setStateVars(state.ravel())
+        super().computeKernels(K, P, U, dU, time, dTime)
+
+
+def test_a_material_that_does_not_keep_a_stress_it_is_given_is_refused(tmp_path):
+    """It responds linearly, but would forget the eigenstress committed to it."""
+
+    from edelweissfe.constraints.boltpreload import BoltPreloadSchema, Constraint
+
+    model = _model(tmp_path, _CUBE.format(elType="C3D8", material="steel"))
+    element = next(iter(model.elementSets["box_all"]))
+    constraint = Constraint(
+        "bolt", model, [_TotalStrainElement(element)], configuration=BoltPreloadSchema("shaft", "0, 1, 0")
+    )
+    with pytest.raises(ValueError, match="element 1 of the shaft does not keep the stress it is given"):
+        constraint.initializeConstraint(model)
+
+
+def test_a_model_modifier_that_may_change_the_shaft_is_refused(tmp_path):
+    class _Refinement:
+        def declaredDomain(self, model):
+            return {1}
+
+    model = _model(
+        tmp_path,
+        _CUBE.format(elType="C3D8", material="steel")
+        + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
+    )
+    model.modelModifiers["amr"] = _Refinement()
+    with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): model modifier 'amr' may change element 1 of the"):
+        model.constraints["bolt"].initializeConstraint(model)
+
+
+def test_two_step_actions_driving_one_constraint_are_refused(tmp_path):
+    deck = _jointDeck("edelweiss").replace(
+        ">>boltpreload, name=preload, constraint=preload, stress=300.0",
+        ">>boltpreload, name=preload, constraint=preload, stress=300.0\n"
+        ">>boltpreload, name=again, constraint=preload, stress=200.0",
+    )
+    with pytest.raises(ValueError, match="'preload' \\(boltPreload\\) is driven by two step actions in one step"):
+        _run(tmp_path, deck)
+
+
+def test_a_resumed_run_continues_the_preload(tmp_path):
+    """Resumed from a checkpoint within the preload step and from one in the loaded step, the run ends as the run
+    without interruption: the shortening is a scalar variable, the eigenstress is in the restored state of the
+    elements, and the target starts from the stress the step action checkpointed."""
+
+    import h5py
+
+    deck = _jointDeck("edelweiss")
+    _, reference, _ = _run(tmp_path, deck)
+    head, preload, pull = deck.split("*step, solver=theSolver")
+    writer = (
+        f"\n*output, type=restart, name=writer\nwriteInterval=1, baseName={tmp_path / 'ckpt'}, numberOfFilesToKeep=10\n"
+    )
+    truncated = "*step, solver=theSolver" + pull.replace("maxNumInc=10", "maxNumInc=1")
+    _run(tmp_path, head + writer + "*step, solver=theSolver" + preload + truncated)
+
+    def timeOf(checkpoint):
+        with h5py.File(checkpoint, "r") as f:
+            return float(f.attrs["time"])
+
+    checkpoints = {timeOf(checkpoint): checkpoint for checkpoint in tmp_path.glob("ckpt_*.h5")}
+    for time in (0.5, 1.5):
+        _, resumed, _ = _run(tmp_path, head + f"\n*restart, readFrom={checkpoints[time]}\n" + deck[len(head) :])
+        for name in ("Sbolt", "Ssleeve", "shortening"):
+            np.testing.assert_allclose(resumed[name][-1], reference[name][-1], rtol=1e-12)
+
+
+def test_an_inverted_shaft_is_refused(tmp_path):
+    """The frustum with its bottom face numbered clockwise, seen from the top: the element integrates a negative
+    volume."""
+
+    inverted = _FRUSTUM.replace(
+        "2, 0.0, 0.0, 2.0\n3, 2.0, 0.0, 2.0\n4, 2.0, 0.0, 0.0", "2, 2.0, 0.0, 0.0\n3, 2.0, 0.0, 2.0\n4, 0.0, 0.0, 2.0"
+    )
+    inverted = inverted.replace(
+        "6, 0.5, 1.0, 1.5\n7, 1.5, 1.0, 1.5\n8, 1.5, 1.0, 0.5", "6, 1.5, 1.0, 0.5\n7, 1.5, 1.0, 1.5\n8, 0.5, 1.0, 1.5"
+    )
+    with pytest.raises(
+        ValueError, match="'bolt' \\(boltPreload\\): the elements of the shaft give it the volume -2.33"
+    ):
+        _model(tmp_path, inverted)
+
+
+def test_a_shaft_without_stiffness_is_refused(tmp_path):
+    with pytest.raises(
+        ValueError, match="'bolt' \\(boltPreload\\): element 1 of the shaft has no stiffness along the axis"
+    ):
+        _model(
+            tmp_path,
+            _CUBE.format(elType="C3D8", material="steel").replace(
+                "210000.0, 0.3\n*material, name=VonMises", "0.0, 0.3\n*material, name=VonMises"
+            )
+            + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
+        )
+
+
+def test_a_shaft_without_extent_along_its_axis_is_refused(tmp_path):
+    """A stand-in for a degenerate shaft, whose nodes lie in a plane normal to the axis."""
+
+    from edelweissfe.constraints.boltpreload import BoltPreloadSchema, Constraint
+
+    class _FlatElement:
+        def __init__(self, nodes):
+            self.nodes = nodes
+
+    model = _model(tmp_path, _CUBE.format(elType="C3D8", material="steel"))
+    bottom = [node for node in model.nodes.values() if node.coordinates[1] == 0.0]
+    with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): the shaft has no extent along its axis"):
+        Constraint("bolt", model, [_FlatElement(bottom)], configuration=BoltPreloadSchema("shaft", "0, 1, 0"))
