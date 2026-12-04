@@ -116,8 +116,8 @@ def _model(tmp_path, deck: str, domain: int = 3) -> FEModel:
 _CUBE = """
 *material, name=LinearElastic, id=steel, provider=edelweiss
 210000.0, 0.3
-*material, name=GCDP, id=plastic
-30000.0, 0.2
+*material, name=VonMises, id=plastic, provider=edelweiss
+210000.0, 0.3, 200.0, 1000.0, 0.0, 0.0
 *modelGenerator, generator=boxGen, name=box
 nX=1
 nY=1
@@ -167,7 +167,6 @@ elSet=box_all, normal='1, 2, 2'
     [
         ("steel", "elSet=box_all, normal='0, 0, 0'", "is not a direction"),
         ("steel", "elSet=box_all, normal='0, 1'", "is not a direction"),
-        ("plastic", "elSet=box_all, normal='0, 1, 0'", "is not of a linear elastic material"),
         ("steel", "elSet=box_all, normal='0, 1, 0', stabilization=-0.1", "is not a non-negative factor"),
     ],
 )
@@ -183,12 +182,17 @@ def test_invalid_input_is_refused_at_setup(tmp_path, material, options, message)
         )
 
 
-def test_a_shaft_outside_every_section_is_refused(tmp_path):
-    deck = _CUBE.format(elType="C3D8", material="steel").replace("box_all\n", "")
-    with pytest.raises(
-        ValueError, match="Constraint 'bolt' \\(boltPreload\\): element 1 of the shaft is in no section"
-    ):
-        _model(tmp_path, deck + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n")
+def test_a_shaft_of_a_material_that_is_not_linear_is_refused(tmp_path):
+    """The probe of the shaft, at the start of the first increment, finds that the plastic material does not respond
+    linearly."""
+
+    model = _model(
+        tmp_path,
+        _CUBE.format(elType="C3D8", material="plastic")
+        + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
+    )
+    with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): element 1 of the shaft does not respond linearly"):
+        model.constraints["bolt"].updateConnectivity(model)
 
 
 def test_a_step_action_on_another_constraint_is_refused(tmp_path):
@@ -242,26 +246,94 @@ def test_an_element_of_edelweiss_locates_its_stress_and_strain(tmp_path):
         element.getStateVarSlice("dissipation")
 
 
-def test_a_shaft_of_other_elements_than_hexahedra_is_refused(tmp_path):
-    """A stand-in tetrahedron, as EdelweissFE has no 3D elements other than hexahedra."""
+def test_the_probe_leaves_the_state_of_the_elements_as_it_was(tmp_path):
+    model = _model(
+        tmp_path,
+        _CUBE.format(elType="C3D20R", material="steel")
+        + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='1, 2, 2'\n",
+    )
+    element = next(iter(model.elementSets["box_all"]))
+    before = element.getStateVars()
+
+    model.constraints["bolt"].updateConnectivity(model)
+
+    np.testing.assert_array_equal(element.getStateVars(), before)
+    # the volume and the cross section of the unit cube, from the elements
+    np.testing.assert_allclose(model.constraints["bolt"].volume, 1.0, rtol=1e-12)
+    np.testing.assert_allclose(model.constraints["bolt"].area, 1.0 / model.constraints["bolt"].length, rtol=1e-12)
+
+
+def test_an_element_with_other_fields_is_refused(tmp_path):
+    """A stand-in for an element with a second field, e.g. the nonlocal damage of a gradient-enhanced element."""
 
     from edelweissfe.constraints.boltpreload import BoltPreloadSchema, Constraint
 
-    class _Tetrahedron:
-        elNumber, elType, ensightType = 7, "C3D10", "tetra10"
+    class _GradientEnhancedElement:
+        elNumber = 7
 
         def __init__(self, nodes):
             self.nodes = nodes
+            self.fields = [["displacement", "nonlocal damage"]] * len(nodes)
 
     model = _model(tmp_path, _CUBE.format(elType="C3D8", material="steel"))
-    tetrahedron = _Tetrahedron(list(model.nodes.values())[:10])
-    with pytest.raises(ValueError, match="element 7 \\(C3D10\\) of the shaft is not a hexahedron"):
-        Constraint("bolt", model, [tetrahedron], configuration=BoltPreloadSchema("shaft", "0,1,0"))
+    element = _GradientEnhancedElement(list(model.nodes.values())[:8])
+    constraint = Constraint("bolt", model, [element], configuration=BoltPreloadSchema("shaft", "0,1,0"))
+    with pytest.raises(ValueError, match="element 7 of the shaft has other fields than the displacements"):
+        constraint.updateConnectivity(model)
 
 
-@pytest.mark.parametrize("xi", [np.zeros((8, 3)), np.full((6, 3), 1.0 / np.sqrt(3.0))], ids=["offGrid", "notACube"])
-def test_quadrature_points_of_another_rule_are_refused(xi):
-    from edelweissfe.constraints.boltpreload import gaussWeightsOfHexahedron
+class _PermutedElement:
+    """A stand-in that presents a real element with its degrees of freedom in reversed order (``permuted``) or in the
+    nodewise order without a permutation; it maps its arguments and results to the element's order."""
 
-    with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): the .* quadrature points .* tensor-product Gauss"):
-        gaussWeightsOfHexahedron(xi, "bolt")
+    def __init__(self, element, permuted: bool):
+        self.element = element
+        self.nodes, self.fields, self.nDof, self.elNumber = element.nodes, element.fields, element.nDof, 1
+        self.dofIndicesPermutation = np.arange(element.nDof)[::-1] if permuted else None
+        self._order = np.arange(element.nDof) if self.dofIndicesPermutation is None else self.dofIndicesPermutation
+
+    def computeKernels(self, K, P, U, dU, time, dTime):
+        nodewiseU, nodewiseDU, nodewiseP = np.empty(self.nDof), np.empty(self.nDof), np.zeros(self.nDof)
+        nodewiseU[self._order], nodewiseDU[self._order] = U, dU
+        self.element.computeKernels(np.zeros(self.nDof**2), nodewiseP, nodewiseU, nodewiseDU, time, dTime)
+        P += nodewiseP[self._order]
+
+    def acceptLastState(self):
+        self.element.acceptLastState()
+
+    def getStateVars(self):
+        return self.element.getStateVars()
+
+    def setStateVars(self, values):
+        self.element.setStateVars(values)
+
+    def getStateVarSlice(self, name):
+        return self.element.getStateVarSlice(name)
+
+    def getNumberOfQuadraturePoints(self):
+        return self.element.getNumberOfQuadraturePoints()
+
+
+@pytest.mark.parametrize("permuted", [True, False])
+def test_the_probe_follows_the_order_of_the_dofs_of_an_element(tmp_path, permuted):
+    from edelweissfe.constraints.boltpreload import BoltPreloadSchema, Constraint
+
+    model = _model(tmp_path, _CUBE.format(elType="C3D20R", material="steel"))
+    element = next(iter(model.elementSets["box_all"]))
+    configuration = BoltPreloadSchema("shaft", "1, 2, 2")
+    plain = Constraint("plain", model, [element], configuration=configuration)
+    presented = Constraint("presented", model, [_PermutedElement(element, permuted)], configuration=configuration)
+
+    U = localVector(plain, lambda node, field: np.sin(node.coordinates), scalarValues=[0.003])
+    for constraint in (plain, presented):
+        constraint.drive(lambda stepProgress: 50.0)
+    P = [residualContributionAndTangent(constraint, U, U, _timeStep())[0] for constraint in (plain, presented)]
+
+    np.testing.assert_allclose(P[1], P[0], rtol=1e-12, atol=1e-12 * np.abs(P[0]).max())
+    np.testing.assert_allclose(presented.volume, plain.volume, rtol=1e-12)
+
+
+def _timeStep():
+    from edelweissfe.timesteppers.timestep import TimeStep
+
+    return TimeStep(1, 0.5, 0.5, 0.5, 0.5, 0.5)

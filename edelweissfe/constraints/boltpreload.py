@@ -56,6 +56,15 @@ is linear in the displacements :math:`\\boldsymbol{u}` of the shaft and in :math
 lateral surface is free of tractions, it is the axial force divided by the cross section :math:`A = V / L`, in every
 cross section.
 
+The constraint integrates nothing itself: the elements of the shaft compute :math:`\\boldsymbol{h}`, :math:`c` and
+:math:`V`, with their own formulation. Each is evaluated once, with the displacements :math:`\\boldsymbol{u}^* =
+(\\boldsymbol{n} \\cdot \\boldsymbol{x})\\, \\boldsymbol{n}`, the uniform strain :math:`\\boldsymbol{n} \\otimes
+\\boldsymbol{n}`: its internal forces are its share of :math:`\\boldsymbol{h}`, their product with
+:math:`\\boldsymbol{u}^*` its share of :math:`c`, and the stress of its quadrature points :math:`\\mathbb{C} :
+(\\boldsymbol{n} \\otimes \\boldsymbol{n})`, from which its volume follows. A second evaluation at twice the strain
+checks that the material is linear. The probe runs at the start of the first increment, before the elements are
+evaluated, and leaves their state as it was.
+
 While a ``>>boltpreload`` step action of the step drives the constraint, its equation is
 
 .. math::
@@ -90,9 +99,8 @@ next increment. The stress output of the shaft is then the true stress, whose me
 
 Requirements and limitations:
 
-* a 3D model; hexahedral elements (``hexa8``, ``hexa20``) whose material adds stress increments to its stored stress
-  (hypoelastic), linear elastic and isotropic: the ``linearelastic`` materials of Marmot and of EdelweissFE, with the
-  nominal properties of their sections;
+* a 3D model; elements with the displacements as their only field, of a linear elastic material that adds stress
+  increments to its stored stress (hypoelastic), e.g. the ``linearelastic`` materials of Marmot and of EdelweissFE;
 * small strains: the axis and :math:`\\mathbb{C}` are fixed, and the shaft starts free of stress, as
   :math:`\\boldsymbol{h}^T \\boldsymbol{u}` measures the material stress from the reference configuration;
 * the implicit solvers; neither the explicit solvers nor a refinement of the shaft (h-adaptivity) are supported;
@@ -105,23 +113,19 @@ from dataclasses import dataclass
 import numpy as np
 
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
-from edelweissfe.materials.linearelastic.linearelastic import LinearElasticMaterial
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.numerics.systemmatrixcontributor import localEntriesOfSubBlocks
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.timesteppers.timestep import TimeStep
-from edelweissfe.utils.isoparametricshapes import (
-    inverseMapping,
-    shapeFunctionsAndDerivatives,
-)
 from edelweissfe.utils.schema import buildSchemaFromOptions, schemaField
 
-#: The hexahedral shapes whose quadrature this constraint integrates with: tensor-product Gauss rules.
-_HEXAHEDRA = ("hexa8", "hexa20")
+#: The axial strain the elements of the shaft are probed with: large enough to leave the elastic range of a plastic or
+#: damaging material, whose response is then not linear.
+_PROBE_STRAIN = 1e-2
 
-#: The distance of a quadrature point from a point of the Gauss rule, in parametric coordinates, below which it is that
-#: point: far above the round-off of the inverse mapping, far below the spacing of the points.
-_GAUSS_POINT_TOLERANCE = 1e-6
+#: The relative deviation from a linear response at twice the probe strain above which a material is not linear: far
+#: above the round-off of an element evaluation.
+_LINEARITY_TOLERANCE = 1e-8
 
 
 @dataclass(frozen=True)
@@ -145,32 +149,6 @@ class BoltPreloadSchema:
     )
 
 
-def isotropicElasticStiffness(youngsModulus: float, poissonsRatio: float) -> np.ndarray:
-    """The stiffness of an isotropic linear elastic material in Voigt notation (11, 22, 33, 12, 13, 23), which maps the
-    engineering strain to the stress.
-
-    Parameters
-    ----------
-    youngsModulus
-        Young's modulus.
-    poissonsRatio
-        Poisson's ratio.
-
-    Returns
-    -------
-    np.ndarray
-        The 6 x 6 stiffness.
-    """
-
-    lame = youngsModulus * poissonsRatio / ((1.0 + poissonsRatio) * (1.0 - 2.0 * poissonsRatio))
-    shearModulus = youngsModulus / (2.0 * (1.0 + poissonsRatio))
-    C = np.zeros((6, 6))
-    C[:3, :3] = lame
-    C[np.arange(3), np.arange(3)] += 2.0 * shearModulus
-    C[np.arange(3, 6), np.arange(3, 6)] = shearModulus
-    return C
-
-
 def strainOfAxis(normal: np.ndarray) -> np.ndarray:
     """The engineering strain of :math:`\\boldsymbol{n} \\otimes \\boldsymbol{n}` in Voigt notation (11, 22, 33, 12,
     13, 23); its product with a stress vector is :math:`\\boldsymbol{n} \\cdot \\boldsymbol{\\sigma} \\cdot
@@ -189,39 +167,6 @@ def strainOfAxis(normal: np.ndarray) -> np.ndarray:
 
     n1, n2, n3 = normal
     return np.array([n1 * n1, n2 * n2, n3 * n3, 2.0 * n1 * n2, 2.0 * n1 * n3, 2.0 * n2 * n3])
-
-
-def gaussWeightsOfHexahedron(xi: np.ndarray, name: str) -> np.ndarray:
-    """The weights of the quadrature points of a hexahedron with a tensor-product Gauss rule, recognized by the
-    parametric coordinates of its points.
-
-    Parameters
-    ----------
-    xi
-        The parametric coordinates of the quadrature points, (nPoints, 3).
-    name
-        The name of the constraint, for the error message.
-
-    Returns
-    -------
-    np.ndarray
-        The weights.
-
-    Raises
-    ------
-    ValueError
-        If the points are not those of a tensor-product Gauss rule.
-    """
-
-    nPerDirection = round(len(xi) ** (1.0 / 3.0))
-    points, weights = np.polynomial.legendre.leggauss(nPerDirection)
-    distance = np.abs(xi[:, :, None] - points[None, None, :])
-    if nPerDirection**3 != len(xi) or np.any(distance.min(axis=2) > _GAUSS_POINT_TOLERANCE):
-        raise ValueError(
-            "Constraint '{:}' (boltPreload): the {:} quadrature points of an element of the shaft are not those of a "
-            "tensor-product Gauss rule.".format(name, len(xi))
-        )
-    return np.prod(weights[distance.argmin(axis=2)], axis=1)
 
 
 class Constraint(ConstraintBase):
@@ -291,26 +236,9 @@ class Constraint(ConstraintBase):
         #: The length of the shaft along its axis.
         self.length = axialCoordinates.max() - axialCoordinates.min()
 
-        materials = self._materialsOfTheShaft(model)
-        strain = strainOfAxis(self.normal)
-        h = np.zeros(self._nNodeDofs)
-        self.volume = 0.0
-        c = 0.0
-        #: Per element, the stress of a unit shortening per unit length, C : (n x n).
-        self._stressOfUnitEigenstrain = []
-        for element in self._elements:
-            stress = isotropicElasticStiffness(*materials[element]) @ strain
-            B, weights = self._strainOperatorAndWeights(element)
-            dofs = (3 * np.array([self._indexOfNode[node] for node in element.nodes])[:, None] + np.arange(3)).ravel()
-            h[dofs] += np.einsum("q,qij,i->j", weights, B, stress)
-            self.volume += weights.sum()
-            c += weights.sum() * (strain @ stress)
-            self._stressOfUnitEigenstrain.append(stress)
-
-        #: The cross section of the shaft, V / L.
-        self.area = self.volume / self.length
-        self._h_L = h / self.length
-        self._c_LL = c / self.length**2
+        # the response of the shaft to a unit eigenstrain, from the elements once they have their material (see
+        # _probeTheShaft)
+        self._probed = False
 
         # the target of the mean axial stress, as a function of the step progress, while a step action drives it;
         # None: the shortening is held
@@ -329,75 +257,94 @@ class Constraint(ConstraintBase):
         configuration = buildSchemaFromOptions(cls.schema, definition)
         return cls(name, model, model.elementSets[configuration.elSet], configuration=configuration)
 
-    def _materialsOfTheShaft(self, model: FEModel) -> dict:
-        """Young's modulus and Poisson's ratio of the section of every element of the shaft.
+    def _probeTheShaft(self):
+        """Let the elements of the shaft compute its response to a unit eigenstrain: evaluated with the displacements of
+        the uniform strain n x n, the internal forces of an element are its share of h, their product with these
+        displacements its share of c, and the stress of its quadrature points C : (n x n), from which its volume
+        follows. Each element is evaluated at twice the strain as well, to check that it responds linearly, and its
+        state is restored.
 
         Raises
         ------
         ValueError
-            If an element of the shaft is in no section, or its material is not linear elastic.
+            If an element of the shaft has other fields than the displacements, or does not respond linearly.
         """
 
-        sectionOfElement = {
-            element: section
-            for section in model.sections.values()
-            for elementSet in section.elSets
-            for element in elementSet
-        }
-        moduli = {}
+        strain = strainOfAxis(self.normal)
+        h = np.zeros(self._nNodeDofs)
+        self.volume = 0.0
+        c = 0.0
+        #: Per element and quadrature point, the stress of a unit shortening per unit length, C : (n x n).
+        self._stressOfUnitEigenstrain = []
+
         for element in self._elements:
-            if element.ensightType not in _HEXAHEDRA:
+            if any(fields != ["displacement"] for fields in element.fields):
                 raise ValueError(
-                    "Constraint '{:}' (boltPreload): element {:} ({:}) of the shaft is not a hexahedron.".format(
-                        self.name, element.elNumber, element.elType
-                    )
-                )
-            if element not in sectionOfElement:
-                raise ValueError(
-                    "Constraint '{:}' (boltPreload): element {:} of the shaft is in no section.".format(
+                    "Constraint '{:}' (boltPreload): element {:} of the shaft has other fields than the displacements.".format(
                         self.name, element.elNumber
                     )
                 )
-            material = sectionOfElement[element].material
-            if isinstance(material, dict) and material["name"].lower() == "linearelastic":
-                moduli[element] = (material["properties"][0], material["properties"][1])
-            elif isinstance(material, LinearElasticMaterial):
-                moduli[element] = (material.materialProperties[0], material.materialProperties[1])
-            else:
-                raise ValueError(
-                    "Constraint '{:}' (boltPreload): element {:} of the shaft is not of a linear elastic material, "
-                    "which the eigenstress needs.".format(self.name, element.elNumber)
-                )
-        return moduli
 
-    def _strainOperatorAndWeights(self, element) -> tuple[np.ndarray, np.ndarray]:
-        """The strain operator B (Voigt, engineering shear) and the weight times the Jacobian determinant at each
-        quadrature point of an element, at the points the element itself integrates at.
+            # the displacements of the unit strain, node after node, in the element's own order of its dofs
+            nodewise = np.concatenate(
+                [(np.asarray(node.coordinates) @ self.normal) * self.normal for node in element.nodes]
+            )
+            permutation = element.dofIndicesPermutation
+            local = nodewise if permutation is None else nodewise[permutation]
+
+            stateVars = element.getStateVars()
+            forces = []
+            for scale in (_PROBE_STRAIN, 2.0 * _PROBE_STRAIN):
+                P = np.zeros(element.nDof)
+                element.computeKernels(np.zeros(element.nDof**2), P, scale * local, scale * local, 0.0, 1.0)
+                forces.append(P / scale)
+            if np.abs(forces[1] - forces[0]).max() > _LINEARITY_TOLERANCE * np.abs(forces[0]).max():
+                raise ValueError(
+                    "Constraint '{:}' (boltPreload): element {:} of the shaft does not respond linearly; the eigenstrain "
+                    "needs a linear elastic material.".format(self.name, element.elNumber)
+                )
+
+            # the stress of the last evaluation, read from the state once accepted; the state is restored after
+            element.acceptLastState()
+            offset, size = element.getStateVarSlice("stress")
+            perPoint = element.getStateVars().reshape((element.getNumberOfQuadraturePoints(), -1))
+            stress = perPoint[:, offset : offset + size] / (2.0 * _PROBE_STRAIN)
+            element.setStateVars(stateVars)
+
+            nodewiseForces = forces[0].copy()
+            if permutation is not None:
+                nodewiseForces[permutation] = forces[0]
+            dofs = (3 * np.array([self._indexOfNode[node] for node in element.nodes])[:, None] + np.arange(3)).ravel()
+            h[dofs] += nodewiseForces
+            cOfElement = local @ forces[0]
+            c += cOfElement
+            self.volume += cOfElement / (stress @ strain).mean()
+            self._stressOfUnitEigenstrain.append(stress)
+
+        #: The cross section of the shaft, V / L.
+        self.area = self.volume / self.length
+        self._h_L = h / self.length
+        self._c_LL = c / self.length**2
+        self._probed = True
+
+    def updateConnectivity(self, model: FEModel) -> bool:
+        """Probe the shaft at the start of the first increment, when the elements have their material and their
+        accepted state, and are not evaluated yet (see :meth:`_probeTheShaft`); the nodes never change.
+
+        Parameters
+        ----------
+        model
+            The model.
 
         Returns
         -------
-        tuple[np.ndarray, np.ndarray]
-            B, (nPoints, 6, 3 nNodes), and the weights, (nPoints,).
+        bool
+            False: the nodes of the constraint never change.
         """
 
-        shape = element.ensightType
-        nodeCoordinates = np.array([node.coordinates for node in element.nodes])
-        points = np.atleast_2d(element.getCoordinatesAtQuadraturePoints())
-        xi = np.array([inverseMapping(shape, nodeCoordinates, point) for point in points])
-        gaussWeights = gaussWeightsOfHexahedron(xi, self.name)
-
-        nNodes = len(element.nodes)
-        B = np.zeros((len(points), 6, 3 * nNodes))
-        weights = np.zeros(len(points))
-        for q, xiOfPoint in enumerate(xi):
-            dN_dxi = shapeFunctionsAndDerivatives(shape, xiOfPoint)[1]
-            J = nodeCoordinates.T @ dN_dxi
-            dN_dx = dN_dxi @ np.linalg.inv(J)
-            weights[q] = gaussWeights[q] * np.linalg.det(J)
-            for a in range(nNodes):
-                d1, d2, d3 = dN_dx[a]
-                B[q, :, 3 * a : 3 * a + 3] = [[d1, 0, 0], [0, d2, 0], [0, 0, d3], [d2, d1, 0], [d3, 0, d1], [0, d3, d2]]
-        return B, weights
+        if not self._probed:
+            self._probeTheShaft()
+        return False
 
     @property
     def nodes(self) -> list:
@@ -466,6 +413,10 @@ class Constraint(ConstraintBase):
         return self._lastMeanAxialStress * self.area
 
     def computeKernels(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K: np.ndarray, timeStep: TimeStep):
+        # a solver has probed at the start of the increment; an evaluation outside of one probes first
+        if not self._probed:
+            self._probeTheShaft()
+
         n = self._nNodeDofs
         u, shortening, shorteningIncrement = U_np[:n], U_np[n], dU[n]
 
