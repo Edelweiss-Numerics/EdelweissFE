@@ -137,7 +137,10 @@ iterate (``setSystemState``: the reaction at the prescribed degrees of freedom a
 controller with ``receivesSystemState``), accepts an increment only once its equation holds as well
 (``isConstraintSatisfied``), lets it scale the linear prediction (``getExtrapolationFactor``), and tells it when it
 starts and ends controlling a step (``beginControl``, ``endControl``), during which the elements write the gradients of
-their dissipation in every evaluation.
+their dissipation in every evaluation. It needs a prediction (``needsPrediction``): from a zero prediction, an increment
+past a peak finds the elastic unloading branch, an equilibrium on which nothing dissipates. The solver therefore
+refuses a step it controls with ``extrapolation=off``, and keeps the prediction after a cutback and across a change of
+the connectivity alone, as ``extrapolateAcrossConnectivityChange`` does (see :ref:`prediction-of-an-increment`).
 
 Multi-point constraints, e.g. the hanging nodes of a refined mesh, enter the arc length method as in ``NIST``: the
 reference load is condensed like the out-of-balance force, and the slave degrees of freedom of both corrections,
@@ -247,6 +250,8 @@ and ``tests/test_nid_assemblies_agree.py`` compares the two to round-off.
 
 .. pprint:: solver:NIDParallel
 
+.. _prediction-of-an-increment:
+
 Prediction of an increment in the implicit solvers
 --------------------------------------------------
 
@@ -278,7 +283,8 @@ and around rebuilds of the discrete system, both off by default:
   last increments were accepted in -- the numbering is the same object for new locations, and a new numbering is
   compared by the digests of the two numberings, :attr:`~edelweissfe.numerics.dofnumbering.DofNumbering.digest`: the
   last accepted increments are vectors of the same degrees of freedom then. A change of the topology, e.g., a mesh
-  refinement, always starts from zero (see ``extrapolateAfterModelChange`` for the increment that follows it).
+  refinement, always starts from zero (see ``extrapolateAfterModelChange`` for the increment that follows it). An arc
+  length controller that needs a prediction, ``dissipationcontrol``, keeps it across such a change without the option.
 
 Both act on a prediction: a declaration of options -- the ``*solver`` datalines, or an ``>>options`` block -- that
 switches either on with ``extrapolation=off`` is refused.

@@ -130,7 +130,8 @@ class NISTSchema:
         description=(
             "Keep extrapolating across a rebuild of the discrete system caused by a change of the connectivity alone "
             "(e.g., a contact search), as long as the rebuilt system numbers the degrees of freedom as before. Off: "
-            "every rebuild starts the increment from a zero prediction."
+            "every rebuild starts the increment from a zero prediction, unless an arc length controller needs the "
+            "prediction (dissipationcontrol)."
         ),
         dtype=bool,
         default=False,
@@ -976,8 +977,8 @@ class NIST(NonlinearSolverBase):
         was given. The last accepted increments are vectors of the numbering they were solved in:
 
         * after a change of the mesh (e.g., a mesh refinement), they are never extrapolated;
-        * across any other change of the connectivity they are extrapolated only with the option
-          ``extrapolateAcrossConnectivityChange``;
+        * across any other change of the connectivity they are extrapolated only if
+          :meth:`extrapolatesAcrossConnectivityChange`;
         * and only if the numbering of the discrete system numbers the degrees of freedom as the last accepted
           increments are numbered, which the digests of the two numberings tell
           (:attr:`~edelweissfe.numerics.dofnumbering.DofNumbering.digest`; the one of the last accepted increments is
@@ -999,9 +1000,21 @@ class NIST(NonlinearSolverBase):
 
         if change == Change.MESH:
             return False
-        if change >= Change.LOCATIONS and not self.options["extrapolateAcrossConnectivityChange"]:
+        if change >= Change.LOCATIONS and not self.extrapolatesAcrossConnectivityChange():
             return False
         return self.dofNumberingOfLastIncrement == self.system.numbering.digest
+
+    def extrapolatesAcrossConnectivityChange(self) -> bool:
+        """Whether the prediction survives a change of the connectivity alone (e.g., a contact search that pairs
+        anew), on the same numbering; see :meth:`predictionSurvives`.
+
+        Returns
+        -------
+        bool
+            The option ``extrapolateAcrossConnectivityChange``.
+        """
+
+        return self.options["extrapolateAcrossConnectivityChange"]
 
     @performancetiming.timeit("accept increment")
     def acceptIncrement(self, step, model: FEModel, timeStep: TimeStep):
