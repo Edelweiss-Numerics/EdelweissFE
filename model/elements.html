@@ -97,6 +97,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.elements.marmotelement.element.MarmotElementWrapper.providesEnergyGradients"><code class="docutils literal notranslate"><span class="pre">MarmotElementWrapper.providesEnergyGradients</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#heat-conduction-elements">Heat conduction elements</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#provider-marmotsingleqpelement">Provider <code class="docutils literal notranslate"><span class="pre">marmotsingleqpelement</span></code></a><ul>
@@ -501,7 +502,8 @@ subtracted: only this load’s contribution changes sign, whatever <code class="
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>P</strong> – The residual, <code class="docutils literal notranslate"><span class="pre">nDof</span></code> entries, augmented.</p></li>
 <li><p><strong>K</strong> – The stiffness, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">*</span> <span class="pre">nDof</span></code> entries, augmented.</p></li>
-<li><p><strong>load</strong> – The force per unit volume, <code class="docutils literal notranslate"><span class="pre">nSpatialDimensions</span></code> entries.</p></li>
+<li><p><strong>load</strong> – The force per unit volume, <code class="docutils literal notranslate"><span class="pre">nSpatialDimensions</span></code> entries, or, for an element without displacements
+(e.g., heat conduction), the volumetric source, one entry per field of a node.</p></li>
 <li><p><strong>U</strong> – The current solution, <code class="docutils literal notranslate"><span class="pre">nDof</span></code> entries.</p></li>
 <li><p><strong>time</strong> – The total time at the end of the increment.</p></li>
 <li><p><strong>dTime</strong> – The time increment.</p></li>
@@ -563,7 +565,8 @@ subtracted: only this load’s contribution changes sign, whatever <code class="
 <li><p><strong>P</strong> – The residual, <code class="docutils literal notranslate"><span class="pre">nDof</span></code> entries, augmented.</p></li>
 <li><p><strong>K</strong> – The stiffness, <code class="docutils literal notranslate"><span class="pre">nDof</span> <span class="pre">*</span> <span class="pre">nDof</span></code> entries, augmented.</p></li>
 <li><p><strong>faceID</strong> – The face of the element the load acts on.</p></li>
-<li><p><strong>load</strong> – The load: one entry for a pressure, <code class="docutils literal notranslate"><span class="pre">nSpatialDimensions</span></code> entries for a surface traction.</p></li>
+<li><p><strong>load</strong> – The load: one entry for a pressure, <code class="docutils literal notranslate"><span class="pre">nSpatialDimensions</span></code> entries for a surface traction, and for the
+transport loads one (<code class="docutils literal notranslate"><span class="pre">heat</span> <span class="pre">flux</span></code>), two (<code class="docutils literal notranslate"><span class="pre">heat</span> <span class="pre">film</span></code>) or three (<code class="docutils literal notranslate"><span class="pre">heat</span> <span class="pre">radiation</span></code>) entries.</p></li>
 <li><p><strong>U</strong> – The current solution, <code class="docutils literal notranslate"><span class="pre">nDof</span></code> entries.</p></li>
 <li><p><strong>time</strong> – The total time at the end of the increment.</p></li>
 <li><p><strong>dTime</strong> – The time increment.</p></li>
@@ -827,6 +830,76 @@ persistent result views remain valid.</p>
 
 </dd></dl>
 
+<section id="heat-conduction-elements">
+<h3>Heat conduction elements<a class="headerlink" href="#heat-conduction-elements" title="Link to this heading"></a></h3>
+<p>Marmot’s transport elements <code class="docutils literal notranslate"><span class="pre">DC2D3T</span></code>, <code class="docutils literal notranslate"><span class="pre">DC2D4T</span></code>, <code class="docutils literal notranslate"><span class="pre">DC2D8T</span></code> (plane, <code class="docutils literal notranslate"><span class="pre">type=plane</span></code> section with a thickness),
+<code class="docutils literal notranslate"><span class="pre">DCAX4T</span></code>, <code class="docutils literal notranslate"><span class="pre">DCAX8T</span></code> (axisymmetric, <code class="docutils literal notranslate"><span class="pre">domain=axisymmetric</span></code>, <span class="math notranslate nohighlight">\(r = x\)</span>; a plane section, whose thickness they do
+not use) and <code class="docutils literal notranslate"><span class="pre">DC3D4T</span></code>, <code class="docutils literal notranslate"><span class="pre">DC3D8T</span></code>, <code class="docutils literal notranslate"><span class="pre">DC3D20T</span></code> (solid) carry the scalar field <code class="docutils literal notranslate"><span class="pre">temperature</span></code> and take a transport
+material such as <code class="docutils literal notranslate"><span class="pre">HeatConduction</span></code>. They integrate transient heat conduction with the backward Euler method over the
+time increment of the step; a material with zero heat capacity gives steady state conduction. Loads:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">distributedload</span></code> of <code class="docutils literal notranslate"><span class="pre">type=heat</span> <span class="pre">flux</span></code> (<code class="docutils literal notranslate"><span class="pre">magnitude=q</span></code>, into the body), <code class="docutils literal notranslate"><span class="pre">type=heat</span> <span class="pre">film</span></code>
+(<code class="docutils literal notranslate"><span class="pre">magnitude='h,</span> <span class="pre">T_inf'</span></code>, convection) and <code class="docutils literal notranslate"><span class="pre">type=heat</span> <span class="pre">radiation</span></code> (<code class="docutils literal notranslate"><span class="pre">magnitude='c,</span> <span class="pre">T_inf,</span> <span class="pre">T_0'</span></code>,
+<span class="math notranslate nohighlight">\(c = \varepsilon\sigma\)</span>, <span class="math notranslate nohighlight">\(T_0\)</span> the absolute zero of the temperature scale; <span class="math notranslate nohighlight">\(c \geq 0\)</span>,
+<span class="math notranslate nohighlight">\(T_\infty \geq T_0\)</span> and <span class="math notranslate nohighlight">\(T \geq T_0\)</span> are required). The amplitude scales all values: use <code class="docutils literal notranslate"><span class="pre">f(t)='1'</span></code>
+to apply them at once.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bodyforce</span></code> with <code class="docutils literal notranslate"><span class="pre">forceVector</span></code> the volumetric heat source.</p></li>
+<li><p>The initial temperature is set with <code class="docutils literal notranslate"><span class="pre">setfield</span></code> on a <code class="docutils literal notranslate"><span class="pre">perNode</span></code> field output of the result <code class="docutils literal notranslate"><span class="pre">U</span></code> in the first step.</p></li>
+</ul>
+<p>A zero time increment (such as the one a step begins with) lets no heat flow. Each element decides this by itself,
+so in one model either all heat conduction sections have a heat capacity (transient) or none (steady state): an element
+without storage next to one with storage would still let heat flow in the zero increment. A nodal heat flux
+(<code class="docutils literal notranslate"><span class="pre">nodeforces</span></code> on the field <code class="docutils literal notranslate"><span class="pre">temperature</span></code>) supplies nothing in a zero increment. The heat flow at prescribed
+temperatures
+is the result <code class="docutils literal notranslate"><span class="pre">P</span></code> of the field <code class="docutils literal notranslate"><span class="pre">temperature</span></code>, in W (through the thickness of plane elements, over the full ring of
+axisymmetric ones).</p>
+<div class="literal-block-wrapper docutils container" id="id3">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/HeatTransientDC2D4T/test.inp</span></code></span><a class="headerlink" href="#id3" title="Link to this code"></a></div>
+<div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** Transient heat conduction in a strip (DC2D4T): initially 20 degC, the left edge is held at 100 degC, the right edge</span>
+<span class="c c-Singleline">** loses heat to the surroundings at 20 degC by convection (film), and a uniform heat source acts in the strip.</span>
+<span class="c c-Singleline">** The conductivity and the heat capacity depend on the temperature.</span>
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">planeRectQuad</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
+<span class="nv">elType</span><span class="ow">=</span><span class="m">DC2D4T</span>
+<span class="nv">nX</span><span class="ow">=</span><span class="m">10</span>
+<span class="nv">nY</span><span class="ow">=</span><span class="m">2</span>
+<span class="nv">l</span><span class="ow">=</span><span class="m">0.2</span>
+<span class="nv">h</span><span class="ow">=</span><span class="m">0.04</span>
+
+<span class="c c-Singleline">** rho [kg/m3], c [J/(kg K)], k [W/(m K)], beta_k [1/K], beta_c [1/K], T_ref [degC]</span>
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">HeatConduction</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">concrete</span>
+2400.0, 900.0, 2.0, 0.002, 0.001, 20.0
+
+<span class="k">*section</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">section1</span>,<span class="nv"> thickness</span><span class="ow">=</span><span class="m">1.0</span>,<span class="nv"> material</span><span class="ow">=</span><span class="m">concrete</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">plane</span>
+all
+
+<span class="k">*job</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">heatjob</span>,<span class="nv"> domain</span><span class="ow">=</span><span class="m">2d</span>
+<span class="k">*solver</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">NIST</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">theSolver</span>
+
+<span class="k">*fieldOutput</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">all</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">heatflow</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_left</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">P</span>
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">flux</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">all</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">flux</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>
+
+<span class="k">*output</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">monitor</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">monitor</span>
+<span class="nv">fieldOutput </span><span class="ow">=</span><span class="m"> heatflow</span>,<span class="nv"> f(x) </span><span class="ow">=</span><span class="s"> 'sum ( x[:, 0])'</span>
+
+<span class="c c-Singleline">** 1 s: initial temperature, and the left edge heated to 100 degC</span>
+<span class="k">*step</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">theSolver</span>
+<span class="nv">maxInc</span><span class="ow">=</span><span class="m">1.0</span>,<span class="nv"> minInc</span><span class="ow">=</span><span class="m">1e-3</span>,<span class="nv"> maxNumInc</span><span class="ow">=</span><span class="m">10</span>,<span class="nv"> maxIter</span><span class="ow">=</span><span class="m">25</span>,<span class="nv"> stepLength</span><span class="ow">=</span><span class="m">1</span>
+&gt;&gt;setfield,<span class="nv"> name</span><span class="ow">=</span><span class="m">initial</span>,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">uniform</span>,<span class="nv"> value</span><span class="ow">=</span><span class="m">20.0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">hot</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_left</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">80.0</span>
+
+<span class="k">*step</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">theSolver</span>
+<span class="nv">startInc</span><span class="ow">=</span><span class="m">0.1</span>,<span class="nv"> maxInc</span><span class="ow">=</span><span class="m">0.1</span>,<span class="nv"> minInc</span><span class="ow">=</span><span class="m">1e-3</span>,<span class="nv"> maxNumInc</span><span class="ow">=</span><span class="m">100</span>,<span class="nv"> maxIter</span><span class="ow">=</span><span class="m">25</span>,<span class="nv"> stepLength</span><span class="ow">=</span><span class="m">2000</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">hot</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_left</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">0.0</span>
+&gt;&gt;distributedload,<span class="nv"> name</span><span class="ow">=</span><span class="m">film</span>,<span class="nv"> surface</span><span class="ow">=</span><span class="m">gen_right</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">heat film</span>,<span class="nv"> magnitude</span><span class="ow">=</span><span class="s">'10.0, 20.0'</span>,<span class="nv"> f(t)</span><span class="ow">=</span><span class="s">'1'</span>
+&gt;&gt;bodyforce,<span class="nv"> name</span><span class="ow">=</span><span class="m">source</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">all</span>,<span class="nv"> forceVector</span><span class="ow">=</span><span class="s">'500.0'</span>,<span class="nv"> f(t)</span><span class="ow">=</span><span class="s">'1'</span>
+</pre></div>
+</div>
+</div>
+<p>Worked examples with figures (fire exposure of a column section and of a cube, a pipe wall heated to steady state against
+its closed form) are in <code class="docutils literal notranslate"><span class="pre">examples/HeatTransfer</span></code>.</p>
+</section>
 </section>
 <section id="provider-marmotsingleqpelement">
 <h2>Provider <code class="docutils literal notranslate"><span class="pre">marmotsingleqpelement</span></code><a class="headerlink" href="#provider-marmotsingleqpelement" title="Link to this heading"></a></h2>
@@ -1361,8 +1434,8 @@ However, in some cases, the visualization nodes are different from the nodes of 
 
 </dd></dl>
 
-<div class="literal-block-wrapper docutils container" id="id3">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/QPMarmotMaterialHypoElastic/test.inp</span></code></span><a class="headerlink" href="#id3" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id4">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/QPMarmotMaterialHypoElastic/test.inp</span></code></span><a class="headerlink" href="#id4" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">myMaterial</span>
 <span class="c c-Singleline">**Isotropic</span>
 <span class="c c-Singleline">**E   | nu |</span>
@@ -2201,8 +2274,8 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <p>If R or E is not given by the user, we assume regular integration.</p>
 </div>
 <p>Example of the usage of a quadrilateral element with 4 nodes, regular integration and plane strain.</p>
-<div class="literal-block-wrapper docutils container" id="id4">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test4.inp</span></code></span><a class="headerlink" href="#id4" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id5">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test4.inp</span></code></span><a class="headerlink" href="#id5" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** cantilever beam, steel, l=10000mm, h=100mm, b=40mm, calculation in [N/mm²]</span>
 <span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 <span class="c c-Singleline">** elasticity module and poisson's ratio</span>
@@ -2252,8 +2325,8 @@ all
 </div>
 </div>
 <p>Example of the usage of a quadrilateral element with 8 nodes, regular integration and plane strain for the same example.</p>
-<div class="literal-block-wrapper docutils container" id="id5">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test8.inp</span></code></span><a class="headerlink" href="#id5" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id6">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test8.inp</span></code></span><a class="headerlink" href="#id6" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** cantilever beam, steel, l=10000mm, h=100mm, b=40mm, calculation in [N/mm²]</span>
 <span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 <span class="c c-Singleline">** elasticity module and poisson's ratio</span>
@@ -2303,8 +2376,8 @@ all
 </div>
 </div>
 <p>Example of the usage of a 3D hexahedron element with 8 nodes.</p>
-<div class="literal-block-wrapper docutils container" id="id6">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test3D.inp</span></code></span><a class="headerlink" href="#id6" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id7">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">examples/CantileverBeam/test3D.inp</span></code></span><a class="headerlink" href="#id7" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 <span class="c c-Singleline">**Isotropic material</span>
 <span class="c c-Singleline">**E    nu -&gt; elasticity module and poisson's ratio</span>

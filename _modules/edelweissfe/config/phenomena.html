@@ -193,6 +193,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="s2">"scalar"</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="s2">"scalar"</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="s2">"scalar"</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="s2">"scalar"</span><span class="p">,</span>
 <span class="p">}</span>
 
 
@@ -219,6 +220,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="s2">"non-mechanical"</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="s2">"non-mechanical"</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="s2">"non-mechanical"</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="s2">"non-mechanical"</span><span class="p">,</span>
 <span class="p">}</span>
 
 
@@ -239,6 +241,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="mf">1e-6</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1"># field                  correction tolerance relative to the largest increment of the field; 0: none</span>
@@ -255,6 +258,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1"># field                  flux residual tolerance relative to the spatial average flux</span>
@@ -271,6 +275,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1"># field                  relative flux residual tolerance from iteration iterationsForAlternativeTolerance on</span>
@@ -287,6 +292,7 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="mf">5e-3</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="mf">5e-3</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="mf">5e-3</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="mf">5e-3</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1"># field                  absolute flux residual tolerance; the scalar variables' flux residual tolerances above are</span>
@@ -304,6 +310,15 @@
     <span class="s2">"plastic multiplier"</span><span class="p">:</span> <span class="mf">1e-7</span><span class="p">,</span>
     <span class="s2">"pressure"</span><span class="p">:</span> <span class="mf">1e-7</span><span class="p">,</span>
     <span class="s2">"jacobi"</span><span class="p">:</span> <span class="mf">1e-7</span><span class="p">,</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="mf">1e-7</span><span class="p">,</span>
+<span class="p">}</span>
+
+<span class="c1"># fields whose fluxes are rates, i.e. amounts per unit of time (a heat flow in W, not a force): in a zero time</span>
+<span class="c1"># increment no time passes, so a load on such a field supplies nothing. The transport elements apply this rule to</span>
+<span class="c1"># their distributed and body loads themselves; the solver-level point loads (node forces) follow this set, see</span>
+<span class="c1"># :class:`~edelweissfe.stepactions.base.nodalloadbase.NodalLoadBase`.</span>
+<span class="n">rateFluxFields</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"temperature"</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1"># domain                 dimensions; an axisymmetric model is the section r-z of a body of revolution, see</span>

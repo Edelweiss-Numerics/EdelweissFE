@@ -168,6 +168,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.config.phenomena</span><span class="w"> </span><span class="kn">import</span> <span class="n">rateFluxFields</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.doflocations</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofLocations</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.systemmatrixassembly</span><span class="w"> </span><span class="kn">import</span> <span class="n">SystemMatrixBlocks</span>
@@ -219,6 +220,10 @@
 <span class="sd">        on the node set; a dead load, so without a tangent. See</span>
 <span class="sd">        :meth:`~edelweissfe.stepactions.base.loadbase.LoadBase.assembleLoad`.</span>
 
+<span class="sd">        Nothing is added in a zero time increment for a field whose fluxes are rates</span>
+<span class="sd">        (:data:`~edelweissfe.config.phenomena.rateFluxFields`, e.g. ``temperature``): no time passes, so a point</span>
+<span class="sd">        source supplies nothing, like the distributed and body loads of the transport elements.</span>
+
 <span class="sd">        Only the nodes of the set that are part of the discrete system are loaded (see</span>
 <span class="sd">        :meth:`~edelweissfe.numerics.dofnumbering.DofNumbering.locateFieldOnNodeSet`): every node of the set in a finite</span>
 <span class="sd">        element model, those in the active domain in a meshfree one.</span>
@@ -238,6 +243,13 @@
 <span class="sd">        locations</span>
 <span class="sd">            The locations of the entities in the discrete system, from which the load finds where it acts.</span>
 <span class="sd">        """</span>
+
+        <span class="c1"># A point load on a field whose flux is a rate (e.g. a heat source in W on 'temperature') supplies nothing while</span>
+        <span class="c1"># no time passes. In the zero increment at the beginning of a step, the transport elements balance the content</span>
+        <span class="c1"># increment only (nothing flows); a point load acting there would be balanced against the capacity alone and</span>
+        <span class="c1"># add the supply of one unit of time, at the beginning of every step.</span>
+        <span class="k">if</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">field</span> <span class="ow">in</span> <span class="n">rateFluxFields</span><span class="p">:</span>
+            <span class="k">return</span>
 
         <span class="n">dofIndices</span><span class="p">,</span> <span class="n">nodePositions</span> <span class="o">=</span> <span class="n">locations</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">locateFieldOnNodeSet</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">field</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodeSet</span><span class="p">)</span>
         <span class="c1"># one row of the load per node of the set: those of the nodes in the discrete system</span>

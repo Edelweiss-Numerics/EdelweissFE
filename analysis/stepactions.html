@@ -1612,6 +1612,9 @@ None for an explicit solver, which needs no tangent.</p></li>
 <dd><p>Subtract the current node loads from the residual contribution at the degrees of freedom of the field
 on the node set; a dead load, so without a tangent. See
 <a class="reference internal" href="#edelweissfe.stepactions.base.loadbase.LoadBase.assembleLoad" title="edelweissfe.stepactions.base.loadbase.LoadBase.assembleLoad"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLoad()</span></code></a>.</p>
+<p>Nothing is added in a zero time increment for a field whose fluxes are rates
+(<code class="xref py py-data docutils literal notranslate"><span class="pre">rateFluxFields</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">temperature</span></code>): no time passes, so a point
+source supplies nothing, like the distributed and body loads of the transport elements.</p>
 <p>Only the nodes of the set that are part of the discrete system are loaded (see
 <a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.dofnumbering.DofNumbering.locateFieldOnNodeSet" title="edelweissfe.numerics.dofnumbering.DofNumbering.locateFieldOnNodeSet"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locateFieldOnNodeSet()</span></code></a>): every node of the set in a finite
 element model, those in the active domain in a meshfree one.</p>

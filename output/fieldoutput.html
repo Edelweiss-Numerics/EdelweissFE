@@ -109,6 +109,8 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput"><code class="docutils literal notranslate"><span class="pre">NodeFieldOutput</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.getNodeCoordinates"><code class="docutils literal notranslate"><span class="pre">NodeFieldOutput.getNodeCoordinates()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.setResults"><code class="docutils literal notranslate"><span class="pre">NodeFieldOutput.setResults()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults"><code class="docutils literal notranslate"><span class="pre">NodeFieldOutput.updateResults()</span></code></a></li>
 </ul>
 </li>
@@ -958,34 +960,37 @@ It operates on NodeFields.</p>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getLastResult</span></code>()</p></td>
 <td><p>Get the last result, no matter if the history is stored or not.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.getNodeCoordinates" title="edelweissfe.utils.fieldoutput.NodeFieldOutput.getNodeCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getNodeCoordinates</span></code></a>()</p></td>
+<td><p>The coordinates of the nodes of this field output, in the order of its results.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getRestartData</span></code>()</p></td>
 <td><p>The history this field output carries from one increment to the next -- the times, the results (flattened, since refinement changes their shape), and how much of the export file belongs to the run.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultHistory</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getResultHistory</span></code>()</p></td>
 <td><p>Get the history.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getTimeHistory</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">getTimeHistory</span></code>()</p></td>
 <td><p>Get the time history.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">hasResult</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">hasResult</span></code>()</p></td>
 <td><p>Whether a result was computed yet: <code class="docutils literal notranslate"><span class="pre">False</span></code> before the first converged increment.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeJob</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeJob</span></code>()</p></td>
 <td><p>Initalize everything.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeStep</span></code>(step)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeStep</span></code>(step)</p></td>
 <td><p>Write the current (just-updated) result as the first row of this step.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setRestartData</span></code>(data)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setRestartData</span></code>(data)</p></td>
 <td><p>Restore the state <code class="xref py py-meth docutils literal notranslate"><span class="pre">getRestartData()</span></code> returned.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setResults</span></code>(values)</p></td>
-<td><p>Modifies a result at it's origin, if possible.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.setResults" title="edelweissfe.utils.fieldoutput.NodeFieldOutput.setResults"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setResults</span></code></a>(values)</p></td>
+<td><p>Set the solution <code class="docutils literal notranslate"><span class="pre">U</span></code> of the node field on the nodes of this field output, e.g. as the initial condition of a transient analysis (<code class="docutils literal notranslate"><span class="pre">setfield</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults" title="edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateResults</span></code></a>(model)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults" title="edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateResults</span></code></a>(model)</p></td>
 <td><p>Update the field output.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeLastResult</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeLastResult</span></code>()</p></td>
 <td><p>Update file output.</p></td>
 </tr>
 </tbody>
@@ -997,6 +1002,37 @@ It operates on NodeFields.</p>
 </tr>
 </tbody>
 </table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.utils.fieldoutput.NodeFieldOutput.getNodeCoordinates">
+<span class="sig-name descname"><span class="pre">getNodeCoordinates</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/fieldoutput.html#NodeFieldOutput.getNodeCoordinates"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.getNodeCoordinates" title="Link to this definition"></a></dt>
+<dd><p>The coordinates of the nodes of this field output, in the order of its results.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>One coordinate array per node.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.utils.fieldoutput.NodeFieldOutput.setResults">
+<span class="sig-name descname"><span class="pre">setResults</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/fieldoutput.html#NodeFieldOutput.setResults"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.setResults" title="Link to this definition"></a></dt>
+<dd><p>Set the solution <code class="docutils literal notranslate"><span class="pre">U</span></code> of the node field on the nodes of this field output, e.g. as the initial condition
+of a transient analysis (<code class="docutils literal notranslate"><span class="pre">setfield</span></code>).</p>
+<p>The solvers read the solution from the node fields when they build their discrete system, i.e. before the
+first increment: a value set at the beginning of the first step is its initial condition.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>values</strong> (<em>ndarray</em>) – The values, one row per node.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Exception</strong> – For modified results (<code class="docutils literal notranslate"><span class="pre">f(x)</span></code>), or for another entry than <code class="docutils literal notranslate"><span class="pre">U</span></code>.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults">
 <span class="sig-name descname"><span class="pre">updateResults</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/fieldoutput.html#NodeFieldOutput.updateResults"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.fieldoutput.NodeFieldOutput.updateResults" title="Link to this definition"></a></dt>
