@@ -104,7 +104,9 @@ Requirements and limitations:
 * small strains: the axis and :math:`\\mathbb{C}` are fixed, and the shaft starts free of stress, as
   :math:`\\boldsymbol{h}^T \\boldsymbol{u}` measures the material stress from the reference configuration;
 * the implicit solvers; neither the explicit solvers nor a refinement of the shaft (h-adaptivity) are supported;
-* the elastic strain energy the elements report does not contain the energy of the eigenstress.
+* the strain energy of the eigenstrain is added to the energies of elements that carry them (Marmot: ``elastic strain
+  energy``, ``total strain energy``), so that their output is the true strain energy of the shaft; the elements of
+  EdelweissFE carry no energy.
 """
 
 from collections.abc import Callable
@@ -126,6 +128,34 @@ _PROBE_STRAIN = 1e-2
 #: The relative deviation from a linear response at twice the probe strain above which a material is not linear: far
 #: above the round-off of an element evaluation.
 _LINEARITY_TOLERANCE = 1e-8
+
+#: The energies an element may carry per quadrature point, as the energy density times the volume of the point; the
+#: eigenstrain changes both by the same amount, as it dissipates nothing.
+_ENERGIES = ("elastic strain energy", "total strain energy")
+
+
+def _offsetsOfTheEnergies(element) -> list:
+    """The offsets of the energies an element carries within a per-quadrature-point block, see :data:`_ENERGIES`.
+
+    Parameters
+    ----------
+    element
+        The element.
+
+    Returns
+    -------
+    list
+        The offsets; empty for an element that carries none, e.g. an element of EdelweissFE.
+    """
+
+    offsets = []
+    for name in _ENERGIES:
+        try:
+            offsets.append(element.getStateVarSlice(name)[0])
+        except (ValueError, NotImplementedError):
+            # the element does not carry this state variable, or exposes no named state variables
+            continue
+    return offsets
 
 
 @dataclass(frozen=True)
@@ -276,6 +306,9 @@ class Constraint(ConstraintBase):
         c = 0.0
         #: Per element and quadrature point, the stress of a unit shortening per unit length, C : (n x n).
         self._stressOfUnitEigenstrain = []
+        #: Per element and quadrature point, the strain energy of a unit eigenstrain, in the element's own measure (the
+        #: energy density times the volume of the point); None for an element that carries no energy.
+        self._energyOfUnitEigenstrain = []
 
         for element in self._elements:
             if any(fields != ["displacement"] for fields in element.fields):
@@ -309,6 +342,8 @@ class Constraint(ConstraintBase):
             offset, size = element.getStateVarSlice("stress")
             perPoint = element.getStateVars().reshape((element.getNumberOfQuadraturePoints(), -1))
             stress = perPoint[:, offset : offset + size] / (2.0 * _PROBE_STRAIN)
+            energyOffsets = _offsetsOfTheEnergies(element)
+            energy = perPoint[:, energyOffsets[0]] / (2.0 * _PROBE_STRAIN) ** 2 if energyOffsets else None
             element.setStateVars(stateVars)
 
             nodewiseForces = forces[0].copy()
@@ -320,6 +355,7 @@ class Constraint(ConstraintBase):
             c += cOfElement
             self.volume += cOfElement / (stress @ strain).mean()
             self._stressOfUnitEigenstrain.append(stress)
+            self._energyOfUnitEigenstrain.append(energy)
 
         #: The cross section of the shaft, V / L.
         self.area = self.volume / self.length
@@ -445,18 +481,37 @@ class Constraint(ConstraintBase):
 
     def acceptLastState(self):
         """Add the eigenstress of the shortening of the accepted increment to the converged stress of every quadrature
-        point of the shaft; the elements have accepted their state before (see
-        :meth:`~edelweissfe.models.femodel.FEModel.advanceToTime`)."""
+        point of the shaft, and, in an element that carries them, its strain energy to the energies; the elements have
+        accepted their state before (see :meth:`~edelweissfe.models.femodel.FEModel.advanceToTime`).
+
+        At a point with the stress :math:`\\boldsymbol{\\sigma}`, the eigenstrain :math:`e = \\Delta s / L` changes the
+        strain energy by :math:`(e\\, \\boldsymbol{n} \\cdot \\boldsymbol{\\sigma} \\cdot \\boldsymbol{n} +
+        \\tfrac{1}{2} e^2\\, \\boldsymbol{n} \\cdot \\boldsymbol{\\sigma}^* \\cdot \\boldsymbol{n})\\, V_q`, with the
+        stress of a unit eigenstrain :math:`\\boldsymbol{\\sigma}^*` and the volume of the point :math:`V_q`. The probe
+        gave the energy of a unit eigenstrain, :math:`E^*_q = \\tfrac{1}{2}\\, \\boldsymbol{n} \\cdot
+        \\boldsymbol{\\sigma}^* \\cdot \\boldsymbol{n}\\, V_q`, in the element's own measure, so that the change is
+        :math:`(2 e\\, \\boldsymbol{n} \\cdot \\boldsymbol{\\sigma} \\cdot \\boldsymbol{n} / \\boldsymbol{n} \\cdot
+        \\boldsymbol{\\sigma}^* \\cdot \\boldsymbol{n} + e^2)\\, E^*_q`."""
 
         if self._lastShorteningIncrement == 0.0:
             return
 
         eigenstrain = self._lastShorteningIncrement / self.length
-        for element, stress in zip(self._elements, self._stressOfUnitEigenstrain):
+        strain = strainOfAxis(self.normal)
+        for element, stressOfUnit, energyOfUnit in zip(
+            self._elements, self._stressOfUnitEigenstrain, self._energyOfUnitEigenstrain
+        ):
             stateVars = element.getStateVars()
             offset, size = element.getStateVarSlice("stress")
             perPoint = stateVars.reshape((element.getNumberOfQuadraturePoints(), -1))
-            perPoint[:, offset : offset + size] += eigenstrain * stress
+            stress = perPoint[:, offset : offset + size]
+            if energyOfUnit is not None:
+                energy = (
+                    2.0 * eigenstrain * (stress @ strain) / (stressOfUnit @ strain) + eigenstrain**2
+                ) * energyOfUnit
+                for energyOffset in _offsetsOfTheEnergies(element):
+                    perPoint[:, energyOffset] += energy
+            stress += eigenstrain * stressOfUnit
             element.setStateVars(perPoint.ravel())
 
         self._lastShorteningIncrement = 0.0

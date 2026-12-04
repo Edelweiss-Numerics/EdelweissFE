@@ -337,3 +337,34 @@ def _timeStep():
     from edelweissfe.timesteppers.timestep import TimeStep
 
     return TimeStep(1, 0.5, 0.5, 0.5, 0.5, 0.5)
+
+
+@pytest.mark.parametrize("energy", ["elastic strain energy", "total strain energy"])
+def test_the_strain_energy_of_the_elements_contains_that_of_the_eigenstrain(tmp_path, energy):
+    """Marmot elements carry their strain energy: with the energy of the eigenstrain added, the energy of the joint is
+    that of its stresses, sigma^2 V / (2 E) per column, after the preload and loaded (without it, it would be zero after
+    the preload: the bolt is shortened by the sleeve while it carries tension)."""
+
+    pytest.importorskip("edelweissfe.elements.marmotelement.element")
+    outputs = "".join(
+        f">>perElement, name=W{part}, elSet={part}, result={energy}, quadraturePoint=0:8, f(x)='np.sum(x)', "
+        "saveHistory=True\n"
+        for part in ("bolt", "sleeve")
+    )
+    deck = _jointDeck("marmot").replace("\n*nSet, nSet=probe", outputs + "\n*nSet, nSet=probe")
+    path = tmp_path / "joint.inp"
+    path.write_text(deck)
+    _, fieldOutputController = finiteElementSimulation(parseInputFile(str(path)), verbose=False, suppressPlots=True)
+    outputsOf = fieldOutputController.fieldOutputs
+    energies = np.ravel(outputsOf["Wbolt"].getResultHistory()) + np.ravel(outputsOf["Wsleeve"].getResultHistory())
+    times = np.ravel(outputsOf["Wbolt"].getTimeHistory())
+
+    def energyOf(boltStress, sleeveStress):
+        return 0.5 * AREA * LENGTH * (boltStress**2 / E_BOLT + sleeveStress**2 / E_SLEEVE)
+
+    share = FORCE / (E_BOLT * AREA + E_SLEEVE * AREA)
+    endOfPreload = np.flatnonzero(np.isclose(times, 1.0))[-1]
+    np.testing.assert_allclose(energies[endOfPreload], energyOf(PRELOAD, -PRELOAD), rtol=1e-10)
+    np.testing.assert_allclose(
+        energies[-1], energyOf(PRELOAD + E_BOLT * share, -PRELOAD + E_SLEEVE * share), rtol=1e-10
+    )
