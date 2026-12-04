@@ -3,7 +3,9 @@
 ** the bottom, their top nodes moving together along the axis y. Step 1 preloads the bolt to a mean axial stress of
 ** 300; the sleeve then carries -300 (equal cross sections). Step 2 holds the shortening of the bolt and pulls the top
 ** with 13 x 100 = 1300 N: the bolt takes F E_b / (E_b A_b + E_c A_c) = 9.75 of it, the sleeve 3.25 (joint diagram).
-** tests/test_boltpreload.py checks these values, and the same joint with Marmot elements.
+** Within step 1, the stabilization of the preload (default) lets the stress lag the target by its force over the cross
+** section; it vanishes at the end of the step. tests/test_boltpreload.py checks these values, and the same joint with
+** Marmot elements.
 *material, name=LinearElastic, id=steel, provider=edelweiss
 210000.0, 0.0
 *material, name=LinearElastic, id=alu, provider=edelweiss
@@ -44,6 +46,7 @@ component=1
 >>perElement, name=Sbolt, elSet=bolt, result=stress, quadraturePoint=0:8, f(x)='np.mean(x[:,:,1])', saveHistory=True
 >>perElement, name=Ssleeve, elSet=sleeve, result=stress, quadraturePoint=0:8, f(x)='np.mean(x[:,:,1])', saveHistory=True
 >>fromExpression, name=shortening, nSet=probe, expression='model.constraints["preload"].shortening', f(x)='x[0, 0]', saveHistory=True
+>>fromExpression, name=stabilization, nSet=probe, expression='model.constraints["preload"].stabilizationForce', f(x)='x[0, 0]', saveHistory=True
 
 *nSet, nSet=probe
 1

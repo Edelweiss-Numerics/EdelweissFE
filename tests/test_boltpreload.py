@@ -27,6 +27,10 @@ E_BOLT, E_SLEEVE, AREA, LENGTH = 210000.0, 70000.0, 100.0, 10.0
 #: The preload and the external force on the top (13 top nodes times 100).
 PRELOAD, FORCE = 300.0, 1300.0
 
+#: The axial stiffness of the bolt column, E V / L^2 (Poisson's ratio zero), and the default factor of the
+#: stabilization of the preload relative to it.
+AXIAL_STIFFNESS, STABILIZATION = E_BOLT * AREA * LENGTH / LENGTH**2, 1e-2
+
 
 #: The bolted joint with hexa20 elements of EdelweissFE, also a regression deck.
 JOINT = Path(__file__).parents[1] / "testfiles" / "edelweiss-only" / "BoltPreload" / "test.inp"
@@ -48,7 +52,7 @@ def _run(tmp_path, deck: str):
     model, fieldOutputController = finiteElementSimulation(parseInputFile(str(path)), verbose=False, suppressPlots=True)
     histories = {
         name: np.ravel(fieldOutputController.fieldOutputs[name].getResultHistory())
-        for name in ("Sbolt", "Ssleeve", "shortening")
+        for name in ("Sbolt", "Ssleeve", "shortening", "stabilization")
     }
     times = np.ravel(fieldOutputController.fieldOutputs["Sbolt"].getTimeHistory())
     return model, histories, times
@@ -82,11 +86,23 @@ def test_a_preloaded_joint_follows_the_joint_diagram(tmp_path, providerAndElemen
     np.testing.assert_allclose(histories["shortening"][endOfPreload:], shortening, rtol=1e-12)
 
 
+def _assertStabilizedHalfway(histories, times, stepStart: float, target: float):
+    """Halfway through a preload step, the stress lags the target by the stabilization force over the cross section,
+    beta = epsilon (E V / L^2) (1 - p) times the shortening of the increment."""
+
+    halfway = np.flatnonzero(np.isclose(times, stepStart + 0.5))[0]
+    shorteningIncrement = histories["shortening"][halfway] - histories["shortening"][halfway - 1]
+    force = STABILIZATION * AXIAL_STIFFNESS * 0.5 * shorteningIncrement
+    assert abs(force) > 1e-3 * target * AREA, "the check is vacuous: the stabilization is negligible"
+    np.testing.assert_allclose(histories["stabilization"][halfway], force, rtol=1e-12)
+    np.testing.assert_allclose(histories["Sbolt"][halfway], target - force / AREA, rtol=1e-12)
+
+
 def test_the_target_follows_the_amplitude(tmp_path):
     _, histories, times = _run(tmp_path, _jointDeck("edelweiss", amplitude=", f(t)='t**2'"))
-    halfway = np.flatnonzero(np.isclose(times, 0.5))[0]
 
-    np.testing.assert_allclose(histories["Sbolt"][halfway], 0.25 * PRELOAD, rtol=1e-12)
+    _assertStabilizedHalfway(histories, times, 0.0, 0.25 * PRELOAD)
+    np.testing.assert_allclose(histories["Sbolt"][np.flatnonzero(np.isclose(times, 1.0))[-1]], PRELOAD, rtol=1e-12)
 
 
 def _model(tmp_path, deck: str, domain: int = 3) -> FEModel:
@@ -152,6 +168,7 @@ elSet=box_all, normal='1, 2, 2'
         ("steel", "elSet=box_all, normal='0, 0, 0'", "is not a direction"),
         ("steel", "elSet=box_all, normal='0, 1'", "is not a direction"),
         ("plastic", "elSet=box_all, normal='0, 1, 0'", "is not of a linear elastic material"),
+        ("steel", "elSet=box_all, normal='0, 1, 0', stabilization=-0.1", "is not a non-negative factor"),
     ],
 )
 def test_invalid_input_is_refused_at_setup(tmp_path, material, options, message):
@@ -210,10 +227,10 @@ def test_a_second_preload_starts_from_the_stress_at_the_start_of_its_step(tmp_pa
         ">>boltpreload, name=preload, constraint=preload, stress=400.0",
     )
     _, histories, times = _run(tmp_path, deck)
-    halfwayOfTheSecondStep = np.flatnonzero(np.isclose(times, 1.5))[0]
 
-    np.testing.assert_allclose(histories["Sbolt"][halfwayOfTheSecondStep], 350.0, rtol=1e-12)
+    _assertStabilizedHalfway(histories, times, 1.0, 350.0)
     np.testing.assert_allclose(histories["Sbolt"][-1], 400.0, rtol=1e-12)
+    np.testing.assert_allclose(histories["stabilization"][-1], 0.0, atol=1e-12)
 
 
 def test_an_element_of_edelweiss_locates_its_stress_and_strain(tmp_path):

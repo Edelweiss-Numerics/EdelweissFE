@@ -638,7 +638,8 @@ surface=bottom, normalModulus=50.0, tangentialModulus=20.0, triangulation={trian
 def test_bolt_preload_of_a_tilted_hexahedron(tmp_path, elType, driven):
     """The preload of a shaft with an oblique axis, driven towards a target of its mean axial stress and held: the
     eigenstress of the shortening of the increment is self-equilibrated, and the row of the shortening holds the force
-    of the shaft minus the target times its cross section (driven), or the shortening of the increment (held)."""
+    of the shaft minus the target times its cross section plus the stabilization (driven), or the shortening of the
+    increment (held)."""
 
     model = _buildModel(
         tmp_path,
@@ -668,7 +669,10 @@ elSet=block, normal='0.2, -0.3, 1.0'
     # evaluated once more at U: the finite differences left the state of a perturbed evaluation
     P, K = residualContributionAndTangent(constraint, U, dU, timeStep)
     if driven:
-        np.testing.assert_allclose(P[-1], constraint.area * (constraint.meanAxialStress - 8.5), rtol=1e-12)
+        np.testing.assert_allclose(
+            P[-1], constraint.area * (constraint.meanAxialStress - 8.5) + constraint.stabilizationForce, rtol=1e-12
+        )
+        assert constraint.stabilizationForce != 0.0
     else:
         np.testing.assert_allclose(P[-1], K[-1, -1] * dU[-1], rtol=1e-12)
 

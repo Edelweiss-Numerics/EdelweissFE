@@ -60,9 +60,16 @@ While a ``>>boltpreload`` step action of the step drives the constraint, its equ
 
 .. math::
 
-    A\\, \\bar{\\sigma} - A\\, \\sigma_\\mathrm{target}(t) = 0 ,
+    A\\, \\bar{\\sigma} - A\\, \\sigma_\\mathrm{target}(t) + \\beta\\, \\Delta s = 0 ,
 
-a force, with the target reached over the step by an amplitude. In the other steps, the shortening is held, :math:`\\Delta
+a force, with the target reached over the step by an amplitude. The last term stabilizes the preload of a bolt that does
+not bear yet, e.g. a bolt head with a clearance to its seat: then the shaft shortens freely, the mean axial stress does
+not depend on the shortening, and the equation alone would leave the shortening undetermined. With the term, the
+shortening of an increment :math:`\\Delta s` is determined, and the bolt is drawn in increment by increment until it
+bears. Its factor, :math:`\\beta = \\epsilon_s\\, (c / L^2)\\, (1 - p)` with the option ``stabilization``
+:math:`\\epsilon_s` (relative to the axial stiffness :math:`c / L^2` of the shaft) and the step progress :math:`p`,
+vanishes at the end of the step, where the target is met exactly; within the step, the mean axial stress lags the target
+by :math:`\\beta\\, \\Delta s / A`. In the other steps, the shortening is held, :math:`\\Delta
 s = 0`, so that the force of the bolt changes with the external load, as in a bolted joint. The eigenstress of the
 shortening exerts the nodal forces :math:`\\boldsymbol{h}\\, s / L` on the shaft. The tangent couples the displacements of
 the shaft with the shortening only, and is symmetric while the target is driven.
@@ -129,6 +136,12 @@ class BoltPreloadSchema:
         dtype=str,
         default=None,
         required=True,
+    )
+    stabilization: float = schemaField(
+        description="The stabilization of a preload of a bolt that does not bear yet, relative to the axial stiffness "
+        "of the shaft; vanishes at the end of the preload step. 0: none.",
+        dtype=float,
+        default=1e-2,
     )
 
 
@@ -258,6 +271,13 @@ class Constraint(ConstraintBase):
             )
         #: The unit axis of the bolt.
         self.normal = normal / np.linalg.norm(normal)
+        if not configuration.stabilization >= 0.0:
+            raise ValueError(
+                "Constraint '{:}' (boltPreload): stabilization={:} is not a non-negative factor.".format(
+                    name, configuration.stabilization
+                )
+            )
+        self._stabilization = configuration.stabilization
 
         self._elements = list(shaft)
         self._nodes = list(dict.fromkeys(node for element in self._elements for node in element.nodes))
@@ -298,6 +318,7 @@ class Constraint(ConstraintBase):
         self._lastShortening = 0.0
         self._lastShorteningIncrement = 0.0
         self._lastMeanAxialStress = 0.0
+        self._lastStabilizationForce = 0.0
 
     @classmethod
     def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal=None) -> "Constraint":
@@ -432,6 +453,13 @@ class Constraint(ConstraintBase):
         return self._lastMeanAxialStress
 
     @property
+    def stabilizationForce(self) -> float:
+        """The force of the stabilization at the last evaluation, :math:`\\beta\\, \\Delta s`; zero while the
+        shortening is held, and at the end of the preload step."""
+
+        return self._lastStabilizationForce
+
+    @property
     def axialForce(self) -> float:
         """The mean axial stress times the cross section V / L, the force of a prismatic shaft."""
 
@@ -448,16 +476,21 @@ class Constraint(ConstraintBase):
         P[:n] += self._h_L * shorteningIncrement
         K[:n] += self._h_L
 
+        stabilizationForce = 0.0
         if self._targetAt is not None:
-            P[n] += meanAxialForce - self.area * self._targetAt(timeStep.stepProgress)
+            stabilization = self._stabilization * self._c_LL * (1.0 - timeStep.stepProgress)
+            stabilizationForce = stabilization * shorteningIncrement
+            P[n] += meanAxialForce - self.area * self._targetAt(timeStep.stepProgress) + stabilizationForce
             K[n : 2 * n] += self._h_L
+            K[2 * n] += self._c_LL + stabilization
         else:
             P[n] += self._c_LL * shorteningIncrement
-        K[2 * n] += self._c_LL
+            K[2 * n] += self._c_LL
 
         self._lastShortening = shortening
         self._lastShorteningIncrement = shorteningIncrement
         self._lastMeanAxialStress = meanAxialForce / self.area
+        self._lastStabilizationForce = stabilizationForce
 
     def acceptLastState(self):
         """Add the eigenstress of the shortening of the accepted increment to the converged stress of every quadrature
