@@ -37,6 +37,7 @@ from edelweissfe.constraints.amrtransparencyprobe import (
     Constraint as AmrTransparencyProbe,
 )
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
+from edelweissfe.constraints.boltpreload import Constraint as BoltPreload
 from edelweissfe.constraints.nodetodeformablesurfacepenalty import (
     Constraint as NodeToDeformableSurfacePenalty,
 )
@@ -243,9 +244,10 @@ def test_only_a_constraint_that_searches_as_the_bodies_move_says_so():
 
 def _registeredConstraintClasses() -> list[type]:
     """The constraints of EdelweissFE that derive from ``ConstraintBase``, which is where ``updateConnectivity`` is
-    declared: the linear multi-point constraints do not have it. The probe of the transparency of the adaptive refinement
-    is the one constraint that has work in ``updateConnectivity`` and none as the bodies move: it checks its references
-    once the topology version advanced, which only a change of the mesh does."""
+    declared: the linear multi-point constraints do not have it. Two constraints have work in ``updateConnectivity`` and
+    none as the bodies move: the probe of the transparency of the adaptive refinement checks its references once the
+    topology version advanced, which only a change of the mesh does, and the bolt preload probes its shaft once, before
+    the elements are evaluated in the first increment."""
 
     classes = [registry.lookup("constraint", name)[0] for name in registry.availableNames("constraint")]
     return [
@@ -253,7 +255,7 @@ def _registeredConstraintClasses() -> list[type]:
         for constraintClass in classes
         if constraintClass.__module__.startswith("edelweissfe.")
         and issubclass(constraintClass, ConstraintBase)
-        and constraintClass is not AmrTransparencyProbe
+        and constraintClass not in (AmrTransparencyProbe, BoltPreload)
     ]
 
 
