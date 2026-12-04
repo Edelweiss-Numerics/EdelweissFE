@@ -199,6 +199,23 @@ Module ``edelweissfe.constraints.elasticbedding``
     :language: edelweiss
     :caption: Example (a block tilted on a tensionless bedding): ``testfiles/edelweiss-only/ElasticBeddingTensionless/test.inp``
 
+``boltpreload`` - Preload of a bolt without a cut
+-------------------------------------------------
+
+Module ``edelweissfe.constraints.boltpreload``
+
+.. automodule:: edelweissfe.constraints.boltpreload
+    :members: __doc__
+
+.. pprint:: constraint:boltpreload
+    :caption: Options:
+
+The step action ``boltpreload`` drives it (see :doc:`/analysis/stepactions`).
+
+.. literalinclude:: ../../../testfiles/edelweiss-only/BoltPreload/test.inp
+    :language: edelweiss
+    :caption: Example (a bolted joint with an exact solution): ``testfiles/edelweiss-only/BoltPreload/test.inp``
+
 ``nodetorigidsurfacepenalty`` - Preventing nodes from penetrating a defined rigid boundary
 -----------------------------------------------------------------------------------------------
 
