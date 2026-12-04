@@ -50,14 +50,14 @@ class ForcesOnlyExplicitEvaluation:
     drift between the implicit and the explicit path. :meth:`computeKernels` must therefore skip
     every tangent contribution when ``K`` is None.
 
-    Only the forces are evaluated without the tangent: ``NED`` still asks for the tangent once per
-    increment, for the bound of its critical time step
-    (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`). So the
-    three contacts that use this mixin -- ``nodeToDeformableSurfacePenalty``, ``surfaceToDeformableSurfacePenalty`` and
-    ``surfaceToDiscreteRigidBodyPenalty`` -- build their tangent once per increment under ``NED``, in the scratch above,
-    kept per location of the constraint (with an index list of its entries of the same size), until the follow-up
-    contact changes bound them from the springs of their force (:mod:`~edelweissfe.constraints.base.penaltysprings`).
-    The mixin still saves the tangent of the forces: one tangent per increment instead of two.
+    Only the forces are evaluated without the tangent: ``NED`` also asks once per increment for the bound of the
+    stiffness, for its critical time step
+    (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`). A constraint
+    that uses this mixin and keeps the default bound builds its tangent for it once per increment under ``NED``, in the
+    scratch above, kept per location of the constraint (with an index list of its entries of the same size); the mixin
+    still saves the tangent of the forces, one tangent per increment instead of two. A constraint that bounds its
+    stiffness from the springs of its force (:mod:`~edelweissfe.constraints.base.penaltysprings`), as the contacts do,
+    builds no tangent at all in an explicit run.
     """
 
     def computeKernelsExplicit(
