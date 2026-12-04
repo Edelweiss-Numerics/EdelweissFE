@@ -102,6 +102,32 @@ class PenaltySprings:
     #: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.
     energies: np.ndarray
 
+    @classmethod
+    def linear(
+        cls, points: np.ndarray, directions: np.ndarray, stiffness: np.ndarray, stretches: np.ndarray
+    ) -> "PenaltySprings":
+        """Linear springs: the force :math:`f = k\\, s`, the stiffness :math:`k`, the energy
+        :math:`\\tfrac{1}{2} k\\, s^2`.
+
+        Parameters
+        ----------
+        points
+            The located points with a spring.
+        directions
+            The direction of each spring, (len(points), nDim).
+        stiffness
+            The stiffness :math:`k` of each spring.
+        stretches
+            The stretch :math:`s` of each spring.
+
+        Returns
+        -------
+        PenaltySprings
+            The springs.
+        """
+
+        return cls(points, directions, stiffness * stretches, stiffness, 0.5 * stiffness * stretches**2)
+
 
 class SpringGradientOnSharedNodes:
     """The part of the gradients of springs on nodes they share: :math:`a_{p,(n,j)} = C_{pn}\\, d_{pj}`, with a matrix

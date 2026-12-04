@@ -84,6 +84,7 @@ from edelweissfe.utils.facetcontactgeometry import (
     facetNormalAndMeasure,
     line2GapGradientHessian,
     line2Projection,
+    tangentDirections,
     tria3GapGradientHessian,
     tria3Projection,
 )
@@ -112,30 +113,6 @@ class _ContactOfSlave:
     normalForce: float | None
     #: The stiffness of the normal force, :math:`\mathrm{d}f/\mathrm{d}g`.
     stiffness: float
-
-
-def _tangentDirections(normal: np.ndarray, first: np.ndarray | None = None) -> np.ndarray:
-    """An orthonormal basis of the plane normal to a unit normal: one direction in 2D, two in 3D.
-
-    Parameters
-    ----------
-    normal
-        The unit normal.
-    first
-        A unit direction in the plane to start the basis with (3D); None for any.
-
-    Returns
-    -------
-    numpy.ndarray
-        The directions, one per row.
-    """
-
-    if len(normal) == 2:
-        return np.array([[-normal[1], normal[0]]])
-    if first is None:
-        first = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
-        first /= np.linalg.norm(first)
-    return np.array([first, np.cross(normal, first)])
 
 
 @dataclass(frozen=True)
@@ -1037,7 +1014,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             springs = [(contact.normal, contact.stiffness)]
             if self.mu > 0.0:
                 kTangent = self.tangentPenalty * self.tributaryAreas[s]
-                springs += [(t, kTangent) for t in _tangentDirections(contact.normal, slipDirection)]
+                springs += [(t, kTangent) for t in tangentDirections(contact.normal, slipDirection)]
             for direction, k in springs:
                 nodeCoefficients.append(contact.nodeCoefficients)
                 directions.append(direction)

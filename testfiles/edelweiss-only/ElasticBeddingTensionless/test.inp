@@ -1,0 +1,30 @@
+** A plane block resting on a tensionless elastic bedding along its bottom, its only support. Downward forces on
+** the top and an upward force at the top right corner put the resultant outside the middle third of the base: the
+** left part of the bottom is pressed into the bedding, the right part lifts off. Horizontal forces engage the shear
+** bedding.
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+100.0, 0.3
+
+*section, name=section1, thickness=2.0, material=linearelastic, type=plane
+gen_all
+
+*job, name=bedding, domain=2d
+*solver, solver=NIST, name=theSolver
+
+*fieldOutput
+>>perNode, elSet=gen_all, field=displacement, result=U, name=displacement
+
+*modelGenerator, generator=planeRectQuad, name=gen
+x0=0, l=4.0, y0=0, h=1.0, elType=CPE4, elProvider=edelweiss, nX=8, nY=2
+
+*output, type=ensight, name=bedding
+>>configuration, overwrite=yes
+>>perNode, fieldOutput=displacement
+
+*constraint, type=elasticBedding, name=subgrade
+surface=gen_bottom, normalModulus=10.0, tangentialModulus=2.0, tension=False
+
+*step, solver=theSolver
+maxInc=0.25, minInc=1e-5, maxNumInc=100, maxIter=25
+>>nodeforces, name=down, nSet=gen_top, field=displacement, 1=0.2, 2=-1.0
+>>nodeforces, name=up, nSet=gen_rightTop, field=displacement, 2=3.0

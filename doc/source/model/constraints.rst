@@ -148,6 +148,57 @@ Module ``edelweissfe.constraints.directionalspringpenalty``
     :language: edelweiss
     :caption: Example: ``testfiles/marmot/DirectionalSpringPenaltyConstraint/test.inp``
 
+``elasticbedding`` - Elastic bedding (Winkler foundation) of a surface
+------------------------------------------------------------------------
+
+Holds a ``*surface`` of the body to the fixed ground with springs per unit area: a normal spring with the bedding
+modulus :math:`k_n` (``normalModulus``, the modulus of subgrade reaction) and, optionally, tangential springs with the
+shear bedding modulus :math:`k_t` (``tangentialModulus``). Unlike ``directionalspringpenalty``, which gives every node of
+a node set the same stiffness along one axis, the stiffness follows from the area each point of the surface stands for,
+and acts along the normal of the surface.
+
+The constraint generates the contact facets of the surface itself, as the ``surfaceElementGenerator`` would, into the
+sets ``<name>_facets`` and ``<name>_nodes``, and regenerates them when an adaptive refinement changes the surface. The
+springs sit at the contact points of the facets (:ref:`contact-points`): by default their quadrature points, which
+distribute the pressure with the shape functions of the parent faces, or the nodes with their tributary areas
+(``contactPoints=nodes``). In a plane model the area includes the thickness of the section, in an axisymmetric model
+the circumference (:ref:`contact-out-of-plane`), so the moduli are always per unit area of the surface of the body.
+
+A point :math:`p` with the area :math:`A_p` and the outward normal :math:`\boldsymbol{n}_p` moves by
+:math:`\boldsymbol{u}_p` from where it rests in the reference configuration. The bedding exerts the traction
+
+.. math::
+    \boldsymbol{t}_p = -k_n\, (\boldsymbol{n}_p \cdot \boldsymbol{u}_p)\, \boldsymbol{n}_p
+        - k_t\, (\boldsymbol{I} - \boldsymbol{n}_p \otimes \boldsymbol{n}_p)\, \boldsymbol{u}_p
+
+on the body, over the area :math:`A_p`. With ``tension=False`` the bedding carries no tension: a point acts only while
+it is pressed into the bedding, :math:`\boldsymbol{n}_p \cdot \boldsymbol{u}_p \geq 0`, and lifts off freely
+otherwise, its tangential springs included. At rest every point touches the bedding, so a body supported by the bedding
+alone is held from the first iteration.
+
+The normal is that of the surface in the reference configuration: at a quadrature point the normal of its facet, at a
+node the direction of the angle-weighted pseudonormal of the facets around it. ``normal='0, -1, 0'`` gives all springs
+a fixed direction instead, which must point out of the surface at every point.
+
+Where bedded faces meet at an angle of more than 30 degrees (a footing bedded on its base and its sides), a node on
+the edge would need one normal per face: with ``contactPoints=nodes`` the constraint refuses it. Keep the default
+quadrature points there, which each take the normal of their own facet, or bed each face with a constraint of its own.
+
+Limitations: small displacements (the normals do not rotate with the surface) and no history (a tangential spring
+measures the displacement from the reference configuration, also after a point lifted off and touched down elsewhere).
+
+Module ``edelweissfe.constraints.elasticbedding``
+
+.. automodule:: edelweissfe.constraints.elasticbedding
+    :members: __doc__
+
+.. pprint:: constraint:elasticbedding
+    :caption: Options:
+
+.. literalinclude:: ../../../testfiles/edelweiss-only/ElasticBeddingTensionless/test.inp
+    :language: edelweiss
+    :caption: Example (a block tilted on a tensionless bedding): ``testfiles/edelweiss-only/ElasticBeddingTensionless/test.inp``
+
 ``nodetorigidsurfacepenalty`` - Preventing nodes from penetrating a defined rigid boundary
 -----------------------------------------------------------------------------------------------
 
