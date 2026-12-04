@@ -337,6 +337,20 @@ class ModelModifier(ModelModifierBase):
                 f"hAdaptivity modifier {name!r} refines {nNodesOfFamily}-node elements in a {model.domainSize}D "
                 f"model, but the refineable set holds elements with another node count, e.g. {wrongFamily[:5]}"
             )
+        refineNodes = {node for element in refineElements for node in element.nodes}
+        for sectionName, section in model.sections.items():
+            if section.supportsHostRefinement:
+                continue
+            for elementSet in section.elSets:
+                for element in elementSet:
+                    if refineNodes.intersection(element.nodes):
+                        raise ValueError(
+                            f"hAdaptivity modifier {name!r}: element {element.elNumber} of section {sectionName!r} "
+                            "shares nodes with refineable elements (e.g., an embedded bond element and its host, or "
+                            "an element next to its host); refining such hosts is not supported, and neither are "
+                            "refineable neighbours of them, since the 2:1 balance may refine the hosts as well. "
+                            "Restrict 'refineElSet' to elements that share no node with these elements."
+                        )
 
         # Which elements this instance owns; TopologyPipeline.checkModelModifierDomains rejects overlaps
         # with other modifiers, since each maintains its own mirror and edits the model directly.
