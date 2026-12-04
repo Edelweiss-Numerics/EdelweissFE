@@ -478,6 +478,16 @@ def test_two_step_actions_driving_one_constraint_are_refused(tmp_path):
         _run(tmp_path, deck)
 
 
+def test_without_stabilization_the_target_is_met_in_every_increment(tmp_path):
+    _, histories, times = _run(
+        tmp_path, _jointDeck("edelweiss").replace("normal='0, 2, 0'", "normal='0, 2, 0', stabilization=0")
+    )
+
+    halfway = np.flatnonzero(np.isclose(times, 0.5))[0]
+    np.testing.assert_allclose(histories["Sbolt"][halfway], 0.5 * PRELOAD, rtol=1e-12)
+    np.testing.assert_array_equal(histories["stabilization"], 0.0)
+
+
 def test_a_resumed_run_continues_the_preload(tmp_path):
     """Resumed from a checkpoint within the preload step and from one in the loaded step, the run ends as the run
     without interruption: the shortening is a scalar variable, the eigenstress is in the restored state of the
@@ -503,6 +513,80 @@ def test_a_resumed_run_continues_the_preload(tmp_path):
         _, resumed, _ = _run(tmp_path, head + f"\n*restart, readFrom={checkpoints[time]}\n" + deck[len(head) :])
         for name in ("Sbolt", "Ssleeve", "shortening"):
             np.testing.assert_allclose(resumed[name][-1], reference[name][-1], rtol=1e-12)
+
+
+#: A bolt column alone, fixed at its bottom, whose head (the top nodes) has a clearance to its seat, a rigid plane
+#: below it: the shaft shortens freely until the head reaches the seat. Hexa8 elements: under the penalty springs of
+#: the seat, one per node, the corner nodes of a hexa20 face, whose share of a uniform pressure is negative, would lift
+#: off and on again.
+_CLEARANCE, _GAP = (
+    """
+*material, name=LinearElastic, id=steel, provider=edelweiss
+210000.0, 0.0
+*modelGenerator, generator=boxGen, name=box
+nX=1
+nY=2
+nZ=1
+lX=10
+lY=10.0
+lZ=10
+elProvider=edelweiss
+elType=C3D8
+*section, name=boltSection, material=steel, type=solid
+box_all
+*constraint, type=boltPreload, name=preload
+elSet=box_all, normal='0, 1, 0'{stabilization}
+*constraint, type=nodeToRigidSurfacePenalty, name=seat
+nSet=box_top, field=displacement, component=1, penalty=1e7, value=-0.3, direction=-1.0
+*job, name=clearance, domain=3d
+*solver, solver=NIST, name=theSolver
+*fieldOutput
+>>perElement, name=Sbolt, elSet=box_all, result=stress, quadraturePoint=0:8, f(x)='np.mean(x[:,:,1])', saveHistory=True
+>>perNode, name=head, nSet=box_top, field=displacement, result=U, f(x)='np.mean(x[:,1])', saveHistory=True
+>>fromExpression, name=shortening, nSet=probe, expression='model.constraints["preload"].shortening', f(x)='x[0, 0]', saveHistory=True
+*nSet, nSet=probe
+1
+*step, solver=theSolver
+maxInc=0.1, minInc=1e-6, maxNumInc=100, maxIter=15, stepLength=1
+>>dirichlet, name=fix, nSet=box_bottom, field=displacement, 1=0, 2=0, 3=0
+>>boltpreload, name=preload, constraint=preload, stress=300.0
+""",
+    0.3,
+)
+
+
+def _runClearance(tmp_path, stabilization: str):
+    path = tmp_path / "clearance.inp"
+    path.write_text(_CLEARANCE.format(stabilization=stabilization))
+    _, fieldOutputController = finiteElementSimulation(parseInputFile(str(path)), verbose=False, suppressPlots=True)
+    outputs = fieldOutputController.fieldOutputs
+    histories = {name: np.ravel(outputs[name].getResultHistory()) for name in ("Sbolt", "head", "shortening")}
+    return histories, np.ravel(outputs["Sbolt"].getTimeHistory())
+
+
+def test_a_bolt_with_a_clearance_is_drawn_in_until_it_bears(tmp_path):
+    """Before the head reaches its seat, the mean axial stress does not depend on the shortening, and the equation of
+    the preload alone leaves the shortening undetermined: without the stabilization not even the first increment
+    converges. With it, the stabilization balances the target, beta (s - s_n) = A sigma_target, so that the free shaft
+    is drawn in; once it bears, the target is met at the end of the step."""
+
+    histories, times = _runClearance(tmp_path, "")
+
+    # the first increment, free: the shaft is stress-free, and its head moves down by the shortening
+    first = np.flatnonzero(np.isclose(times, 0.1))[0]
+    shortening = histories["shortening"][first]
+    np.testing.assert_allclose(shortening, 0.1 * PRELOAD * LENGTH / (STABILIZATION * E_BOLT * 0.9), rtol=1e-10)
+    assert shortening < _GAP
+    np.testing.assert_allclose(histories["head"][first], -shortening, rtol=1e-10)
+    np.testing.assert_allclose(histories["Sbolt"][first], 0.0, atol=1e-8 * PRELOAD)
+
+    # it bears, and meets the target
+    np.testing.assert_allclose(times[-1], 1.0)
+    assert histories["shortening"][-1] > _GAP
+    np.testing.assert_allclose(histories["Sbolt"][-1], PRELOAD, rtol=1e-10)
+
+    _, times = _runClearance(tmp_path, ", stabilization=0")
+    np.testing.assert_array_equal(times, 0.0)
 
 
 def test_an_inverted_shaft_is_refused(tmp_path):
