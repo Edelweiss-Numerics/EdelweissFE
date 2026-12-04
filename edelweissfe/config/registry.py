@@ -181,6 +181,7 @@ _addBuiltins(
     "Constraint",
     [
         "amrtransparencyprobe",
+        "boltpreload",
         "directionalspringpenalty",
         "elasticbedding",
         "embeddedregion",
@@ -205,6 +206,7 @@ _addBuiltins(
     "StepAction",
     [
         "bodyforce",
+        "boltpreload",
         "changematerialproperty",
         "dirichlet",
         "dissipationcontrol",

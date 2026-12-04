@@ -413,7 +413,7 @@ class FEModel:
     def prepareYourself(self, journal: Journal):
         """Prepare the model for a simulation.
         Creates the variables, bundles the fields,
-        and initializes elements.
+        initializes elements, then the constraints.
 
 
         Parameters
@@ -427,7 +427,15 @@ class FEModel:
         self.topology.checkModelModifierDomains()
         self._prepareVariablesAndFields(journal)
         self._prepareElements(journal)
+        self._initializeConstraints()
         self.topology.recordSetupFingerprint()
+
+    def _initializeConstraints(self):
+        """Let every constraint set up what needs the elements with their material, once they have it (see
+        :meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.initializeConstraint`)."""
+
+        for constraint in self.constraints.values():
+            constraint.initializeConstraint(self)
 
     def thicknessOf(self, element) -> float:
         """The thickness of a plane model at one of its elements: the thickness of the plane section the element
