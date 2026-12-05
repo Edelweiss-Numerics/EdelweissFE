@@ -27,8 +27,12 @@
 matrix: from dense blocks and from blocks with entries of their own, from several worker threads, with blocks scaled
 by a factor, with whole matrices added during the assembly, and after an abandoned assembly; a matrix copied onto
 their sparsity pattern holds its values there; the constraints with entries of their own list them in their local
-numbering; and the worker loop deals out its chunks as documented."""
+numbering; and the worker loop deals out its chunks as documented, and leaves nothing of a failed chunk alive behind
+the exception it raises."""
 
+import gc
+import threading
+import weakref
 from types import SimpleNamespace
 
 import numpy as np
@@ -48,7 +52,10 @@ from edelweissfe.constraints.surfacetodeformablesurfacepenalty import (
 from edelweissfe.constraints.surfacetodiscreterigidbodypenalty import (
     Constraint as SurfaceToDiscreteRigidBodyPenalty,
 )
-from edelweissfe.numerics.parallelizationutilities import mapChunksOnWorkers
+from edelweissfe.numerics.parallelizationutilities import (
+    mapChunksOnWorkers,
+    mapTasksInParallel,
+)
 from edelweissfe.numerics.systemmatrixassembly import (
     DirectCSRSystemMatrixAssembly,
     VIJSystemMatrixAssembly,
@@ -462,6 +469,104 @@ def test_the_first_failing_chunk_raises():
     with pytest.raises(ValueError) as error:
         mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2)
     assert error.value.args[0] == 36
+
+
+class _WhatAFailedAttemptHolds:
+    """Stands for what the frames of a failed attempt at an increment hold: the system matrix, the vectors."""
+
+
+def _workThatFails(failureOfChunk, heldByTheFrames: list):
+    """A chunk's work whose frame holds a :class:`_WhatAFailedAttemptHolds`, known to ``heldByTheFrames`` by a weak
+    reference, and which raises ``failureOfChunk(firstItem)(firstItem)`` if ``failureOfChunk`` returns an exception
+    class.
+
+    The exception is raised as it is made, not first kept in a variable: a frame that holds its own exception is a
+    cycle of its own -- the exception's traceback holds the frame."""
+
+    def work(worker, chunk):
+        whatTheFrameHolds = _WhatAFailedAttemptHolds()
+        heldByTheFrames.append(weakref.ref(whatTheFrameHolds))
+        failure = failureOfChunk(chunk[0])
+        if failure is not None:
+            raise failure(chunk[0])
+
+    return work
+
+
+def _stillAliveAfter(run, heldByTheFrames: list, numThreads: int = 4) -> list:
+    """Call ``run()`` with Python's cyclic garbage collector off, and return what the frames of the work held that is
+    still alive afterwards -- which only a cycle can keep alive.
+
+    Under free threading, an object that one thread made and another let go of last is freed by the thread that made
+    it, the next time that thread runs (biased reference counting). So before looking, every thread of the pool runs
+    once more: a barrier holds each of the ``numThreads`` tasks until all of them are running, each on a thread of its
+    own."""
+
+    collectorWasOn = gc.isenabled()
+    gc.disable()
+    try:
+        run()
+        everyThreadOfThePool = threading.Barrier(numThreads, timeout=60)
+        mapTasksInParallel(lambda _: everyThreadOfThePool.wait(), range(numThreads), numThreads)
+        return [held for held in heldByTheFrames if held() is not None]
+    finally:
+        if collectorWasOn:
+            gc.enable()
+
+
+@pytest.mark.parametrize(
+    "mapOnThePool",
+    [
+        lambda work: mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2),
+        lambda work: mapTasksInParallel(lambda chunk: work(None, chunk), [(i,) for i in range(100)], numThreads=4),
+    ],
+    ids=["mapChunksOnWorkers", "mapTasksInParallel"],
+)
+def test_a_failure_leaves_no_cycle_behind(mapOnThePool):
+    """Once the exception of a failing chunk is handled, nothing keeps alive what the frames of the chunk held.
+
+    The traceback holds the frames of the worker, up to the frames of the pool: none of them may hold the exception, or
+    the cycle keeps all of it alive until Python's cyclic garbage collector runs -- for a solver, the arrays of every
+    failed attempt at an increment. (``pytest.raises`` keeps the exception, hence the plain ``try``.)"""
+
+    heldByTheFrames = []
+    work = _workThatFails(lambda firstItem: ValueError if firstItem >= 30 else None, heldByTheFrames)
+
+    def run():
+        try:
+            mapOnThePool(work)
+        except ValueError:
+            pass
+
+    assert _stillAliveAfter(run, heldByTheFrames) == []
+
+
+class _NotAnException(BaseException):
+    """A failure that is not an ``Exception`` (as ``SystemExit`` is not)."""
+
+
+def test_a_failure_that_is_not_an_exception_takes_its_turn_like_any_other():
+    """A ``BaseException`` of a later chunk neither hides the exception of an earlier chunk nor stays behind it."""
+
+    def failureOfChunk(firstItem):
+        if firstItem >= 60:
+            return _NotAnException
+        if firstItem >= 30:
+            return ValueError
+        return None
+
+    heldByTheFrames = []
+    work = _workThatFails(failureOfChunk, heldByTheFrames)
+    firstFailingChunk = []
+
+    def run():
+        try:
+            mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2)
+        except ValueError as error:
+            firstFailingChunk.append(error.args[0])
+
+    assert _stillAliveAfter(run, heldByTheFrames) == []
+    assert firstFailingChunk == [36]
 
 
 def test_an_error_in_the_view_of_an_entity_is_not_taken_for_an_array_index():
