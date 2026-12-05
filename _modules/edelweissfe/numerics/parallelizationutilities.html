@@ -340,6 +340,37 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_raiseTheFirstFailure</span><span class="p">(</span><span class="n">failures</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raise the exception of the failure with the lowest number -- the one a serial loop meets first -- and empty</span>
+<span class="sd">    ``failures``.</span>
+
+<span class="sd">    An exception carries its traceback, the traceback holds the frames the exception passed through, and each of these</span>
+<span class="sd">    frames holds the frame that called it. The traceback of an exception that a worker caught thus reaches every frame</span>
+<span class="sd">    of the worker's thread, up to the frames of the pool. Whatever these frames hold that holds the exception closes a</span>
+<span class="sd">    reference cycle: the exception holds the frames, the frames hold the exception. Reference counting never frees a</span>
+<span class="sd">    cycle, only Python's cyclic garbage collector does, at a time of its own choosing; until then the frames keep alive</span>
+<span class="sd">    everything they referenced -- in a solver, the arrays of a whole failed attempt at an increment, for every cutback</span>
+<span class="sd">    anew.</span>
+
+<span class="sd">    So a worker does not return its failure: what a call returns stays in the frames of the pool, and in the future of</span>
+<span class="sd">    the call. It puts the failure into a dictionary of the function that hands out the work -- which the frames of the</span>
+<span class="sd">    worker hold as well, through the closure -- and the calling thread empties the dictionary here, before the</span>
+<span class="sd">    exception is raised.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    failures</span>
+<span class="sd">        The exceptions, by the number of the task or chunk that raised them; emptied.</span>
+<span class="sd">    """</span>
+
+    <span class="n">exception</span> <span class="o">=</span> <span class="n">failures</span><span class="p">[</span><span class="nb">min</span><span class="p">(</span><span class="n">failures</span><span class="p">)]</span>
+    <span class="n">failures</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">exception</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">del</span> <span class="n">exception</span>
+
+
 <div class="viewcode-block" id="mapTasksInParallel">
 <a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapTasksInParallel">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">mapTasksInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -377,38 +408,41 @@
     <span class="n">numThreads</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">numThreads</span><span class="p">)</span>
     <span class="n">tasks</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">tasks</span><span class="p">)</span>
     <span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)</span>
+    <span class="n">failures</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">numbersOfTheTasksLeft</span> <span class="o">=</span> <span class="n">queue</span><span class="o">.</span><span class="n">SimpleQueue</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">taskNumber</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)):</span>
         <span class="n">numbersOfTheTasksLeft</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">taskNumber</span><span class="p">)</span>
     <span class="n">aCallFailed</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">takeTasksUntilNoneIsLeft</span><span class="p">():</span>
-<span class="w">        </span><span class="sd">"""Call ``work`` for the next task that is left, until none is left or a call failed; return the number and</span>
-<span class="sd">        the exception of the task that failed here, or None."""</span>
+<span class="w">        </span><span class="sd">"""Call ``work`` for the next task that is left, until none is left or a call failed; a failure goes to</span>
+<span class="sd">        ``failures``, under the number of its task (see :func:`_raiseTheFirstFailure`)."""</span>
         <span class="k">while</span> <span class="ow">not</span> <span class="n">aCallFailed</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">taskNumber</span> <span class="o">=</span> <span class="n">numbersOfTheTasksLeft</span><span class="o">.</span><span class="n">get_nowait</span><span class="p">()</span>
             <span class="k">except</span> <span class="n">queue</span><span class="o">.</span><span class="n">Empty</span><span class="p">:</span>
-                <span class="k">return</span> <span class="kc">None</span>
+                <span class="k">return</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">results</span><span class="p">[</span><span class="n">taskNumber</span><span class="p">]</span> <span class="o">=</span> <span class="n">work</span><span class="p">(</span><span class="n">tasks</span><span class="p">[</span><span class="n">taskNumber</span><span class="p">])</span>
-            <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>  <span class="c1"># returned and raised in the calling thread, as a serial loop would</span>
+            <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>  <span class="c1"># raised in the calling thread, as a serial loop would</span>
+                <span class="n">failures</span><span class="p">[</span><span class="n">taskNumber</span><span class="p">]</span> <span class="o">=</span> <span class="n">exception</span>
                 <span class="n">aCallFailed</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
-                <span class="k">return</span> <span class="n">taskNumber</span><span class="p">,</span> <span class="n">exception</span>
-        <span class="k">return</span> <span class="kc">None</span>
+                <span class="k">return</span>
 
     <span class="n">pool</span> <span class="o">=</span> <span class="n">getThreadPool</span><span class="p">(</span><span class="n">numThreads</span><span class="p">)</span>
     <span class="n">calls</span> <span class="o">=</span> <span class="p">[</span><span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">takeTasksUntilNoneIsLeft</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">numThreads</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tasks</span><span class="p">)))]</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">failures</span> <span class="o">=</span> <span class="p">[</span><span class="n">failure</span> <span class="k">for</span> <span class="n">failure</span> <span class="ow">in</span> <span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">result</span><span class="p">()</span> <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">calls</span><span class="p">)</span> <span class="k">if</span> <span class="n">failure</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">calls</span><span class="p">:</span>
+            <span class="n">call</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
     <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>  <span class="c1"># also a KeyboardInterrupt while waiting must not leave workers running behind it</span>
         <span class="n">aCallFailed</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
         <span class="n">concurrent</span><span class="o">.</span><span class="n">futures</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">calls</span><span class="p">)</span>
+        <span class="n">failures</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>  <span class="c1"># a failure of a worker would stay behind this exception (see _raiseTheFirstFailure)</span>
         <span class="k">raise</span>
 
     <span class="k">if</span> <span class="n">failures</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="nb">min</span><span class="p">(</span><span class="n">failures</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">failure</span><span class="p">:</span> <span class="n">failure</span><span class="p">[</span><span class="mi">0</span><span class="p">])[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">_raiseTheFirstFailure</span><span class="p">(</span><span class="n">failures</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">results</span></div>
 
@@ -503,20 +537,26 @@
     <span class="n">chunkSize</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)</span> <span class="o">//</span> <span class="p">(</span><span class="n">numberOfWorkers</span> <span class="o">*</span> <span class="n">chunksPerWorker</span><span class="p">))</span>
     <span class="n">chunks</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">chunked_iterable</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">chunkSize</span><span class="p">))</span>
     <span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">)</span>
+    <span class="n">failures</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">workOfWorker</span><span class="p">(</span><span class="n">worker</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Call ``work`` for the chunks of this worker, in order, until one fails; a failure goes to ``failures``,</span>
+<span class="sd">        under the number of its chunk (see :func:`_raiseTheFirstFailure`)."""</span>
         <span class="k">for</span> <span class="n">chunkNumber</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">worker</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">),</span> <span class="n">numberOfWorkers</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">results</span><span class="p">[</span><span class="n">chunkNumber</span><span class="p">]</span> <span class="o">=</span> <span class="n">work</span><span class="p">(</span><span class="n">worker</span><span class="p">,</span> <span class="n">chunks</span><span class="p">[</span><span class="n">chunkNumber</span><span class="p">])</span>
-            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">chunkNumber</span><span class="p">,</span> <span class="n">e</span>
-        <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">exception</span><span class="p">:</span>  <span class="c1"># raised in the calling thread, as a serial loop would</span>
+                <span class="n">failures</span><span class="p">[</span><span class="n">chunkNumber</span><span class="p">]</span> <span class="o">=</span> <span class="n">exception</span>
+                <span class="k">return</span>
 
-    <span class="n">failures</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">failure</span> <span class="k">for</span> <span class="n">failure</span> <span class="ow">in</span> <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">workOfWorker</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="n">numberOfWorkers</span><span class="p">),</span> <span class="n">numberOfWorkers</span><span class="p">)</span> <span class="k">if</span> <span class="n">failure</span>
-    <span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">workOfWorker</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="n">numberOfWorkers</span><span class="p">),</span> <span class="n">numberOfWorkers</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>  <span class="c1"># e.g. a KeyboardInterrupt while waiting for the workers</span>
+        <span class="n">failures</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>  <span class="c1"># a failure of a worker would stay behind this exception (see _raiseTheFirstFailure)</span>
+        <span class="k">raise</span>
+
     <span class="k">if</span> <span class="n">failures</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="nb">min</span><span class="p">(</span><span class="n">failures</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">failure</span><span class="p">:</span> <span class="n">failure</span><span class="p">[</span><span class="mi">0</span><span class="p">])[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">_raiseTheFirstFailure</span><span class="p">(</span><span class="n">failures</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">results</span></div>
 
