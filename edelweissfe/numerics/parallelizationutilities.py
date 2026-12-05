@@ -181,7 +181,7 @@ def chunked_iterable(iterable, size):
         yield chunk
 
 
-def _raiseTheFirstFailure(failures: list):
+def _raiseTheFirstFailure(failures: dict):
     """Raise the exception of the failure with the lowest number -- the one a serial loop meets first -- and empty
     ``failures``.
 
@@ -194,16 +194,17 @@ def _raiseTheFirstFailure(failures: list):
     anew.
 
     So a worker does not return its failure: what a call returns stays in the frames of the pool, and in the future of
-    the call. It puts the failure into a list of the function that hands out the work -- which the frames of the worker
-    hold as well, through the closure -- and the calling thread empties this list here, before the exception is raised.
+    the call. It puts the failure into a dictionary of the function that hands out the work -- which the frames of the
+    worker hold as well, through the closure -- and the calling thread empties the dictionary here, before the
+    exception is raised.
 
     Parameters
     ----------
     failures
-        The failures, as ``(number, exception)``; emptied.
+        The exceptions, by the number of the task or chunk that raised them; emptied.
     """
 
-    exception = min(failures, key=lambda failure: failure[0])[1]
+    exception = failures[min(failures)]
     failures.clear()
     try:
         raise exception
@@ -246,7 +247,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     numThreads = max(1, numThreads)
     tasks = list(tasks)
     results = [None] * len(tasks)
-    failures = []
+    failures = {}
     numbersOfTheTasksLeft = queue.SimpleQueue()
     for taskNumber in range(len(tasks)):
         numbersOfTheTasksLeft.put(taskNumber)
@@ -254,7 +255,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
 
     def takeTasksUntilNoneIsLeft():
         """Call ``work`` for the next task that is left, until none is left or a call failed; a failure goes to
-        ``failures``, with the number of its task (see :func:`_raiseTheFirstFailure`)."""
+        ``failures``, under the number of its task (see :func:`_raiseTheFirstFailure`)."""
         while not aCallFailed.is_set():
             try:
                 taskNumber = numbersOfTheTasksLeft.get_nowait()
@@ -263,7 +264,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
             try:
                 results[taskNumber] = work(tasks[taskNumber])
             except BaseException as exception:  # raised in the calling thread, as a serial loop would
-                failures.append((taskNumber, exception))
+                failures[taskNumber] = exception
                 aCallFailed.set()
                 return
 
@@ -369,19 +370,24 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
     chunkSize = max(1, len(items) // (numberOfWorkers * chunksPerWorker))
     chunks = list(chunked_iterable(items, chunkSize))
     results = [None] * len(chunks)
-    failures = []
+    failures = {}
 
     def workOfWorker(worker):
         """Call ``work`` for the chunks of this worker, in order, until one fails; a failure goes to ``failures``,
-        with the number of its chunk (see :func:`_raiseTheFirstFailure`)."""
+        under the number of its chunk (see :func:`_raiseTheFirstFailure`)."""
         for chunkNumber in range(worker, len(chunks), numberOfWorkers):
             try:
                 results[chunkNumber] = work(worker, chunks[chunkNumber])
             except BaseException as exception:  # raised in the calling thread, as a serial loop would
-                failures.append((chunkNumber, exception))
+                failures[chunkNumber] = exception
                 return
 
-    mapTasksInParallel(workOfWorker, range(numberOfWorkers), numberOfWorkers)
+    try:
+        mapTasksInParallel(workOfWorker, range(numberOfWorkers), numberOfWorkers)
+    except BaseException:  # e.g. a KeyboardInterrupt while waiting for the workers
+        failures.clear()  # a failure of a worker would stay behind this exception (see _raiseTheFirstFailure)
+        raise
+
     if failures:
         _raiseTheFirstFailure(failures)
 

@@ -31,7 +31,10 @@ numbering; and the worker loop deals out its chunks as documented, and leaves no
 the exception it raises."""
 
 import gc
+import signal
+import sys
 import threading
+import time
 import weakref
 from types import SimpleNamespace
 
@@ -471,44 +474,59 @@ def test_the_first_failing_chunk_raises():
     assert error.value.args[0] == 36
 
 
-class _WhatAFailedAttemptHolds:
-    """Stands for what the frames of a failed attempt at an increment hold: the system matrix, the vectors."""
+class _FailureOfAChunk(ValueError):
+    """A ``ValueError`` that, unlike a ``ValueError`` itself, can be referenced weakly."""
 
 
-def _workThatFails(failureOfChunk, heldByTheFrames: list):
-    """A chunk's work whose frame holds a :class:`_WhatAFailedAttemptHolds`, known to ``heldByTheFrames`` by a weak
-    reference, and which raises ``failureOfChunk(firstItem)(firstItem)`` if ``failureOfChunk`` returns an exception
-    class.
+class _NotAnException(BaseException):
+    """A failure that is not an ``Exception`` (as ``SystemExit`` is not)."""
+
+
+def _knownWeakly(failure: BaseException, failuresMade: list) -> BaseException:
+    """Let ``failuresMade`` know of ``failure`` by a weak reference, and return it."""
+
+    failuresMade.append(weakref.ref(failure))
+    return failure
+
+
+def _workThatFails(failureOfChunk, failuresMade: list):
+    """A chunk's work that raises ``failureOfChunk(firstItem)(firstItem)`` if ``failureOfChunk`` returns an exception
+    class, and lets ``failuresMade`` know of every failure it raises.
 
     The exception is raised as it is made, not first kept in a variable: a frame that holds its own exception is a
     cycle of its own -- the exception's traceback holds the frame."""
 
     def work(worker, chunk):
-        whatTheFrameHolds = _WhatAFailedAttemptHolds()
-        heldByTheFrames.append(weakref.ref(whatTheFrameHolds))
         failure = failureOfChunk(chunk[0])
         if failure is not None:
-            raise failure(chunk[0])
+            raise _knownWeakly(failure(chunk[0]), failuresMade)
 
     return work
 
 
-def _stillAliveAfter(run, heldByTheFrames: list, numThreads: int = 4) -> list:
-    """Call ``run()`` with Python's cyclic garbage collector off, and return what the frames of the work held that is
-    still alive afterwards -- which only a cycle can keep alive.
+def _whatHoldsTheFailuresAfter(run, failuresMade: list) -> list:
+    """Call ``run()`` with Python's cyclic garbage collector off, and return what holds one of the failures afterwards.
 
-    Under free threading, an object that one thread made and another let go of last is freed by the thread that made
-    it, the next time that thread runs (biased reference counting). So before looking, every thread of the pool runs
-    once more: a barrier holds each of the ``numThreads`` tasks until all of them are running, each on a thread of its
-    own."""
+    The traceback of a failure holds the frames of the worker, up to the frames of the pool; if any of them holds the
+    failure, it is a cycle, and the cycle keeps all of it alive until the cyclic garbage collector runs -- for a solver,
+    the arrays of every failed attempt at an increment. Once handled, nothing may hold a failure, the failures that
+    were not raised included.
+
+    The test looks at what holds a failure, not at whether it is freed yet: under free threading, an object that one
+    thread made and another let go of last is freed by the thread that made it, the next time that thread runs (biased
+    reference counting), and when a thread of the pool runs next is not up to the test."""
 
     collectorWasOn = gc.isenabled()
     gc.disable()
     try:
         run()
-        everyThreadOfThePool = threading.Barrier(numThreads, timeout=60)
-        mapTasksInParallel(lambda _: everyThreadOfThePool.wait(), range(numThreads), numThreads)
-        return [held for held in heldByTheFrames if held() is not None]
+        holders = []
+        for failureMade in failuresMade:
+            failure = failureMade()
+            if failure is not None:
+                holders += gc.get_referrers(failure)
+            failure = None
+        return holders
     finally:
         if collectorWasOn:
             gc.enable()
@@ -523,14 +541,11 @@ def _stillAliveAfter(run, heldByTheFrames: list, numThreads: int = 4) -> list:
     ids=["mapChunksOnWorkers", "mapTasksInParallel"],
 )
 def test_a_failure_leaves_no_cycle_behind(mapOnThePool):
-    """Once the exception of a failing chunk is handled, nothing keeps alive what the frames of the chunk held.
+    """Once the exception of a failing chunk is handled, nothing holds it, or any other failure of a chunk.
+    (``pytest.raises`` keeps the exception, hence the plain ``try``.)"""
 
-    The traceback holds the frames of the worker, up to the frames of the pool: none of them may hold the exception, or
-    the cycle keeps all of it alive until Python's cyclic garbage collector runs -- for a solver, the arrays of every
-    failed attempt at an increment. (``pytest.raises`` keeps the exception, hence the plain ``try``.)"""
-
-    heldByTheFrames = []
-    work = _workThatFails(lambda firstItem: ValueError if firstItem >= 30 else None, heldByTheFrames)
+    failuresMade = []
+    work = _workThatFails(lambda firstItem: _FailureOfAChunk if firstItem >= 30 else None, failuresMade)
 
     def run():
         try:
@@ -538,11 +553,8 @@ def test_a_failure_leaves_no_cycle_behind(mapOnThePool):
         except ValueError:
             pass
 
-    assert _stillAliveAfter(run, heldByTheFrames) == []
-
-
-class _NotAnException(BaseException):
-    """A failure that is not an ``Exception`` (as ``SystemExit`` is not)."""
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
+    assert failuresMade
 
 
 def test_a_failure_that_is_not_an_exception_takes_its_turn_like_any_other():
@@ -552,11 +564,11 @@ def test_a_failure_that_is_not_an_exception_takes_its_turn_like_any_other():
         if firstItem >= 60:
             return _NotAnException
         if firstItem >= 30:
-            return ValueError
+            return _FailureOfAChunk
         return None
 
-    heldByTheFrames = []
-    work = _workThatFails(failureOfChunk, heldByTheFrames)
+    failuresMade = []
+    work = _workThatFails(failureOfChunk, failuresMade)
     firstFailingChunk = []
 
     def run():
@@ -565,8 +577,47 @@ def test_a_failure_that_is_not_an_exception_takes_its_turn_like_any_other():
         except ValueError as error:
             firstFailingChunk.append(error.args[0])
 
-    assert _stillAliveAfter(run, heldByTheFrames) == []
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
     assert firstFailingChunk == [36]
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="a signal interrupts the wait of the calling thread reliably on Linux"
+)
+def test_an_interrupt_while_waiting_for_the_workers_leaves_no_cycle_behind():
+    """A ``KeyboardInterrupt`` that reaches the calling thread while it waits for the workers, after a chunk has
+    failed, leaves nothing behind that holds the failure either."""
+
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("only the main thread receives signals")
+
+    failuresMade = []
+    failingWork = _workThatFails(lambda firstItem: _FailureOfAChunk if firstItem == 0 else None, failuresMade)
+    theCallingThreadIsInterrupted = threading.Event()
+
+    def interrupt(signalNumber, frame):
+        theCallingThreadIsInterrupted.set()
+        raise KeyboardInterrupt
+
+    def work(worker, chunk):
+        if worker == 1:  # while worker 0 fails, worker 1 keeps the calling thread waiting until it is interrupted
+            time.sleep(0.1)
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+            assert theCallingThreadIsInterrupted.wait(timeout=10)
+        failingWork(worker, chunk)
+
+    def run():
+        handlerBefore = signal.signal(signal.SIGINT, interrupt)
+        try:
+            mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            signal.signal(signal.SIGINT, handlerBefore)
+
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
+    assert theCallingThreadIsInterrupted.is_set()
+    assert len(failuresMade) == 1
 
 
 def test_an_error_in_the_view_of_an_entity_is_not_taken_for_an_array_index():
