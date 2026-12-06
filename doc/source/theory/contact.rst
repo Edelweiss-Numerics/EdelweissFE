@@ -1137,8 +1137,19 @@ point (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGrad
 - where it lies on a seam of a *smooth* surface (the facets of a curved face meet at small angles), or on
   the boundary of a master surface that ends, the facet's normal again, and the distance along it: the corners
   of a smooth tiling are artefacts, and beyond its boundary a surface does not say what lies, so the plane of its
-  last facet goes on. A crease that ends on the boundary goes on along its last edge: the vertex where it ends
-  is a crease, with the pseudonormal of that edge.
+  last facet goes on -- for a short way, a tenth of the size of that facet
+  (:data:`~edelweissfe.utils.facetcontactgeometry.extensionBeyondTheBoundary`). A crease that ends on the boundary
+  goes on along its last edge: the vertex where it ends is a crease, with the pseudonormal of that edge.
+
+**Beyond the boundary of the master.** The short way the plane of the last facet goes on keeps the contact of a point
+that rests on the boundary of the master, or slides a little past it. A point farther out has no master under it, and
+is not paired (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheBoundary`). If the plane went
+on for good, the gap of such a point would be that to a surface that is not there, and the force of its spring would
+act on the nodes of the boundary with a lever as long as the point is far. A plate that slides off the edge of a
+block, or over a hole in it, would press on the rim of the block with every point that has left it; and since the
+pairing freezes the plane of the last facet anew in every update, a rim that tilts hands the springs a new gap each
+time -- energy the contact creates, not one it stores. Where the slave surface reaches beyond the master by design, the
+part of the body under it belongs to the master surface, or to a contact of its own.
 
 Measured along a facet normal, a point *beside* a crest -- beyond the edge of the crest's flat, below its
 plane, but outside the tooth -- has a negative gap and is pushed into the concrete by a crest that is not

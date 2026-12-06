@@ -366,7 +366,7 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
     def test_reprojection_within_one_parent_face_leaves_the_gap_unchanged(self):
         """Sliding the slave tangentially reassigns points among the facets tiling one parent face,
-        and the gap field is unchanged to the last bit.
+        and the gap field is unchanged to the last bit; the points it carries off the master are not paired.
 
         This is the benign half of the reassignment behaviour, and it is worth pinning because the
         mapping it exercises -- clamped facet barycentrics through ``vertexParametricCoords`` into
@@ -384,7 +384,15 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             constraint, model, field, slaveNodes, np.array([0.31, 0.0, 0.17])
         )
 
-        reassigned = [p for p in range(constraint.nPoints) if before[p] != after[p]]
+        # The slide carries some points off the master face, x, z in [0, 2], farther than it goes on beyond its
+        # boundary: they have no master under them, and are not paired.
+        slid = constraint.slave.currentPointCoordinates(model)
+        offTheMaster = [p for p in range(constraint.nPoints) if after[p] < 0]
+        self.assertTrue(offTheMaster, "the slide must carry points off the master, or this half is vacuous")
+        for p in offTheMaster:
+            self.assertTrue(max(slid[p, 0], slid[p, 2]) > _SIDE, "only a point beyond the master is left unpaired")
+
+        reassigned = [p for p in range(constraint.nPoints) if before[p] != after[p] and after[p] >= 0]
         self.assertTrue(reassigned, "the slide must actually reassign facets or the test is vacuous")
         for p in reassigned:
             self.assertEqual(
@@ -393,8 +401,11 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
                 "a single-element master offers only one parent face to reassign within",
             )
 
+        overTheMaster = [p for p in range(constraint.nPoints) if after[p] >= 0]
         np.testing.assert_array_equal(
-            gapsAfter, gapsBefore, err_msg="re-projecting within one parent face must not move the gap"
+            gapsAfter[overTheMaster],
+            gapsBefore[overTheMaster],
+            err_msg="re-projecting within one parent face must not move the gap",
         )
 
     def test_reprojection_across_parent_faces_leaves_the_gap_unchanged(self):

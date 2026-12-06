@@ -1415,7 +1415,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Called once per increment by the solver, before the discrete system is (re)built. The
         candidate search runs on the *flat* master facets, which keeps it robust; what is frozen from it is the
         parametric location of the closest point within the facet's *parent* face, from which the parent-face
-        shape functions -- the ones that may go negative at a corner -- are evaluated.
+        shape functions -- the ones that may go negative at a corner -- are evaluated. A point beyond the boundary of
+        the master, farther than the master goes on there
+        (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheBoundary`), has no master under it and
+        is not paired.
 
         Parameters
         ----------
@@ -1514,9 +1517,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 features,
             )
 
+        # A point farther beyond the boundary of a master surface that ends than the surface goes on there has no
+        # master under it: it is free, however its gap to the plane of the last facet reads.
+        overTheMaster = reached.copy()
+        overTheMaster[reached] = ~self._masterFacets.beyondTheBoundary(
+            coordinatesOfPoint[reached], closestFacet[reached], weights[reached], coordinatesOfFacet, normalOfFacet
+        )
+        penetrating &= overTheMaster
+
         state = np.full(self.nPoints, ContactState.FREE, dtype=np.int8)
         # (a point searched at any depth that is outside the master body is free beyond the search distance)
-        state[reached & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
+        state[overTheMaster & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
         state[penetrating & wasSeen] = ContactState.IN_CONTACT
         state[penetrating & ~wasSeen] = ContactState.FOUND_INSIDE
         # a point found inside that no facet reaches any more has gone deeper, not out
