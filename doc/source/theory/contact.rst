@@ -913,7 +913,9 @@ contact is paired anew in every update with its closest facet, however deep it i
 facet, from one face of the master onto the next and around a re-entrant corner -- but never across a *convex crease*
 (below): the closest facet of a point that has entered near a convex corner of the master may be on its side, and of a
 point deep inside a thin master on its far side, and either would push the point out of the wrong side. A point that
-leaves the master body is released at once, and is free if it is then beyond the search distance. A point that was out
+leaves the master body is released at once, and is free if it is then beyond the search distance; one that slides
+beyond the boundary of the master is released too, and since no master body lies there, it enters contact when it comes
+back over the master (:ref:`contact-corners`). A point that was out
 of reach at the previous update and is now inside has tunnelled through the search distance between two updates; it is
 *found inside*, gets no force, and is reported, and it counts as found inside until it is seen outside again, also while
 it is deeper inside than the search distance. The search distance must therefore exceed the distance a point travels

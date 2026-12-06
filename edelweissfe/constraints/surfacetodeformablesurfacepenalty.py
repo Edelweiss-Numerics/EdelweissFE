@@ -170,6 +170,11 @@ class ContactState(IntEnum):
     #: The point is paired once, with a material point of the master surface, for good: it is tied to it (a law that
     #: pairs once, :attr:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pairsOnce`: the tie).
     TIED = 4
+    #: The closest point of the master lies on its boundary, and the point lies beyond it, farther than the master
+    #: goes on there (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheBoundary`): it has no
+    #: master under it and is not paired. Beyond its boundary there is no master body, so the point counts as seen
+    #: outside of it: back over the master, it enters contact.
+    BEYOND_THE_MASTER = 5
 
 
 @dataclass(frozen=True)
@@ -1472,9 +1477,14 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             np.ones(self.nPoints, dtype=bool) if self.searchDistance is None else distance <= self.searchDistance
         )
         reached = (closestFacet >= 0) & (searchedAtAnyDepth | withinTheSearchDistance)
-        # Seen outside of the master body before: approaching or in contact at the previous update, or, at the first
-        # update, where the bodies are as the model gives them, within the search distance.
-        wasSeen = wasInContact | (previousState == ContactState.APPROACHING) | (firstSearch & withinTheSearchDistance)
+        # Seen outside of the master body before: approaching, in contact or beyond the master at the previous update,
+        # or, at the first update, where the bodies are as the model gives them, within the search distance.
+        wasSeen = (
+            wasInContact
+            | (previousState == ContactState.APPROACHING)
+            | (previousState == ContactState.BEYOND_THE_MASTER)
+            | (firstSearch & withinTheSearchDistance)
+        )
 
         # The gap to the closest facet tells inside from outside, also at the edges and the vertices of a master that
         # is not convex.
@@ -1528,6 +1538,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         state = np.full(self.nPoints, ContactState.FREE, dtype=np.int8)
         # (a point searched at any depth that is outside the master body is free beyond the search distance)
         state[overTheMaster & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
+        state[reached & ~overTheMaster] = ContactState.BEYOND_THE_MASTER
         state[penetrating & wasSeen] = ContactState.IN_CONTACT
         state[penetrating & ~wasSeen] = ContactState.FOUND_INSIDE
         # a point found inside that no facet reaches any more has gone deeper, not out

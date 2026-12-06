@@ -408,6 +408,25 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             err_msg="re-projecting within one parent face must not move the gap",
         )
 
+    def test_a_point_beyond_the_master_is_released_and_enters_contact_back_over_it(self):
+        """A point that slides off the master, farther than it goes on beyond its boundary, is beyond the master: not
+        paired. Back over the master, below its surface, it enters contact -- no master body lies beyond the boundary,
+        so it has been outside of it -- rather than being found inside without a force."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        self.assertTrue((constraint.stateOfPoints == ContactState.IN_CONTACT).all())
+
+        _, slidOff, _, _ = self._slideAndReproject(constraint, model, field, slaveNodes, np.array([0.31, 0.0, 0.17]))
+        beyond = constraint.stateOfPoints == ContactState.BEYOND_THE_MASTER
+        self.assertTrue(beyond.any(), "the slide must carry points off the master, or the test is vacuous")
+        np.testing.assert_array_equal(np.array(slidOff)[beyond], -1)
+
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
+        self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
+
     def test_reprojection_across_parent_faces_leaves_the_gap_unchanged(self):
         """A point sliding from one master element's parent face onto the next one's reproduces the
         same gap exactly.

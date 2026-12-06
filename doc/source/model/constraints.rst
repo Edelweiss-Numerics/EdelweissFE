@@ -265,7 +265,9 @@ The constraint is one contact for every kind of contact point (:ref:`contact-one
 quadrature points of the slave facets (``contactPoints=quadraturePoints``, the default) and the slave
 nodes, each standing for its tributary area (``contactPoints=nodes``). Points that approach the master within
 ``searchDistance`` are paired with it; a point found inside without having been seen approaching gets no force, is
-reported, and counts as found inside until it is seen outside again. A point in contact slides from facet to facet,
+reported, and counts as found inside until it is seen outside again. A point beyond the boundary of the master,
+farther than a tenth of the size of its last facet, has no master under it and is not paired; back over the master, it
+enters contact (:ref:`contact-corners`). A point in contact slides from facet to facet,
 but not across a convex crease; in every update it walks over the master until its facet no longer changes, so that
 an update repeated at the same configuration, as a resumed run repeats one, pairs it the same. The master may have
 corners: at its creases -- a crest, a re-entrant root -- the gap is the distance to the crease, signed by its
