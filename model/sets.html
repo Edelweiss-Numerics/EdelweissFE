@@ -56,20 +56,23 @@
 <li class="toctree-l1"><a class="reference internal" href="mesh.html">Creating finite element meshes</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generators.html">Generators</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Sets</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#edelweissfe.sets.orderedset.ImmutableOrderedSet"><code class="docutils literal notranslate"><span class="pre">ImmutableOrderedSet</span></code></a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.ImmutableOrderedSet.add"><code class="docutils literal notranslate"><span class="pre">ImmutableOrderedSet.add()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#surfaces">Surfaces</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.ImmutableOrderedSet"><code class="docutils literal notranslate"><span class="pre">ImmutableOrderedSet</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.orderedset.ImmutableOrderedSet.add"><code class="docutils literal notranslate"><span class="pre">ImmutableOrderedSet.add()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet"><code class="docutils literal notranslate"><span class="pre">OrderedSet</span></code></a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.add"><code class="docutils literal notranslate"><span class="pre">OrderedSet.add()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.checkObjectType"><code class="docutils literal notranslate"><span class="pre">OrderedSet.checkObjectType()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.forceIter"><code class="docutils literal notranslate"><span class="pre">OrderedSet.forceIter()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.replaceMembers"><code class="docutils literal notranslate"><span class="pre">OrderedSet.replaceMembers()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet"><code class="docutils literal notranslate"><span class="pre">OrderedSet</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.add"><code class="docutils literal notranslate"><span class="pre">OrderedSet.add()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.checkObjectType"><code class="docutils literal notranslate"><span class="pre">OrderedSet.checkObjectType()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.forceIter"><code class="docutils literal notranslate"><span class="pre">OrderedSet.forceIter()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.orderedset.OrderedSet.replaceMembers"><code class="docutils literal notranslate"><span class="pre">OrderedSet.replaceMembers()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="#edelweissfe.sets.nodeset.NodeSet"><code class="docutils literal notranslate"><span class="pre">NodeSet</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="#edelweissfe.sets.elementset.ElementSet"><code class="docutils literal notranslate"><span class="pre">ElementSet</span></code></a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.elementset.ElementSet.replaceMembers"><code class="docutils literal notranslate"><span class="pre">ElementSet.replaceMembers()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.nodeset.NodeSet"><code class="docutils literal notranslate"><span class="pre">NodeSet</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.sets.elementset.ElementSet"><code class="docutils literal notranslate"><span class="pre">ElementSet</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.sets.elementset.ElementSet.replaceMembers"><code class="docutils literal notranslate"><span class="pre">ElementSet.replaceMembers()</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -163,6 +166,13 @@ Since for the usage of nodesets or elementsets
 in the outputmanagers or constraints
 the ordering of the respective objects is of importance
 they are based on a custom ordered set object.</p>
+<section id="surfaces">
+<h2>Surfaces<a class="headerlink" href="#surfaces" title="Link to this heading"></a></h2>
+<p>An element-based surface (<code class="docutils literal notranslate"><span class="pre">*surface,</span> <span class="pre">type=element</span></code>) is a set of element faces: each dataline names
+an element set and a face number (e.g. <code class="docutils literal notranslate"><span class="pre">S2</span></code>). As in Abaqus, several datalines may name the same face
+number for different element sets, for example the faces S2 of the nose and of the shank of a
+projectile meshed as two parts. The surface then takes the union of these element sets for that face
+number, and the model holds this union as the element set <code class="docutils literal notranslate"><span class="pre">&lt;surface</span> <span class="pre">name&gt;_S&lt;face</span> <span class="pre">number&gt;</span></code>.</p>
 <p>Relevant modules:</p>
 <blockquote>
 <div><ul class="simple">
@@ -496,6 +506,7 @@ membership changes.</p>
 
 </dd></dl>
 
+</section>
 </section>
 
 
