@@ -64,9 +64,14 @@ from edelweissfe.constraints.base.frozencontactsearch import (
     unpackAssignment,
     unpackPerPointArrays,
 )
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw
+from edelweissfe.constraints.base.penaltylaw import (
+    CoulombFrictionPenaltyLaw,
+    penaltyLaw,
+)
 from edelweissfe.constraints.base.penaltysprings import (
+    PenaltySprings,
     SpringGradientOnOwnNodes,
+    addBoundOfAbsoluteCouplingOfSprings,
     addBoundOfAbsoluteStiffnessOfSprings,
     smallestGapsWithin,
 )
@@ -84,7 +89,6 @@ from edelweissfe.utils.facetcontactgeometry import (
     facetNormalAndMeasure,
     line2GapGradientHessian,
     line2Projection,
-    tangentDirections,
     tria3GapGradientHessian,
     tria3Projection,
 )
@@ -317,7 +321,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     radial-return corrector in the frozen tangent frame: the tangential force history (promoted
     on increment acceptance via :meth:`acceptLastState`, rotated into the new tangent plane on
     reassignment) plus the tangential penalty stiffness times the incremental relative slip forms
-    the stick predictor, capped at ``mu * N`` on the friction cone. The consistent tangent is
+    the stick predictor, capped at ``mu * N`` on the friction cone. Coulomb's rule is the one of the friction law of
+    the surface contacts, whose tangential springs it takes
+    (:meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`). The consistent
+    tangent is
     symmetric in stick and nonsymmetric on slip (normal-tangential coupling). Combine with
     ``type=quadratic`` (see the ``mu`` option documentation). Rotating the history is only
     admissible as long as the frozen tangent plane changes continuously between the increments;
@@ -421,6 +428,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "The tangential penalty must be positive when mu > 0: a non-positive tangentPenalty "
                 "silently disables the frictional stick response."
             )
+        #: Coulomb's rule, the one of the friction law of the surface contacts (its tangential springs); None without
+        #: friction.
+        self.friction = (
+            CoulombFrictionPenaltyLaw(self.law, self.mu, self.tangentPenalty / self.penalty) if self.mu > 0.0 else None
+        )
 
         self.augmentedLagrange = configuration.augmentedLagrange
         if self.augmentedLagrange and self.sliding != "small":
@@ -862,22 +874,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 if H is not None:
                     KLocal += f_n * H
 
-            if self.mu > 0.0:
-                PFriction, KFriction = self._computeFriction(
-                    s,
-                    contact.nodeCoefficients,
-                    contact.normal,
-                    f_n,
-                    stiffness,
-                    w,
-                    dU,
-                    pIdcs,
-                    fIdcs,
-                    computeTangent=(KLocal is not None),
-                )
-                PLocal += PFriction
-                if KLocal is not None:
-                    KLocal += KFriction
+            if self.friction is not None:
+                self._addFriction(s, contact, dU, pIdcs, fIdcs, PLocal, KLocal)
 
             globalIdcs = pIdcs + fIdcs
             P[globalIdcs] += PLocal
@@ -961,31 +959,32 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Every slave node in contact (:meth:`_contactOfSlave`, as for the force) has a spring along the normal: it acts
         with the vector :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes \\bar{n}`, the gradient of its gap over the slave
         node and the nodes of its facet, with the stiffness :math:`k_p = \\mathrm{d}f/\\mathrm{d}g` the law gives it.
-        With friction, it has a spring of the tangential penalty :math:`k_T` along every direction :math:`t` of the
-        tangent plane, :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes t`: together, the tangent of sticking. The bound
-        of the springs is the one of every penalty spring
+        With friction, it has the tangential springs of Coulomb's rule (:meth:`_tangentialSpringsOfSlave`), along the
+        direction :math:`\\boldsymbol{s}` of its tangential stretch and, in 3D, the direction :math:`\\boldsymbol{q}`
+        of the tangent plane normal to it, :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes \\boldsymbol{s}`, each with the
+        stiffness of sticking, :math:`k_T`, which a slipping node can reach again within the increment
+        (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound`): it bounds the slip
+        tangent's own springs, zero along :math:`\\boldsymbol{s}` and :math:`\\mu |f_n| / |\\boldsymbol{d}_t| \\le k_T`
+        along :math:`\\boldsymbol{q}`. The bound of the springs is the one of every penalty spring
         (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings`). Two parts of the
-        tangent are not springs; they are added by their absolute row sums, from what the force computes:
+        tangent are not springs of their own stretch:
 
         * the geometric stiffness of finite sliding, :math:`f_n \\boldsymbol{H}`, the normal force times the second
-          derivative of the gap (against the spring, of the order of the penetration over the size of a facet);
-        * while the node slips in the direction :math:`\\boldsymbol{e}_s`, the coupling of the tangential to the normal
-          force, :math:`\\mu k_p\\, (\\bar{c} \\otimes \\boldsymbol{e}_s) \\otimes \\boldsymbol{a}_p`, which is not
+          derivative of the gap (against the spring, of the order of the penetration over the size of a facet), added
+          by its absolute row sums;
+        * while the node slips, the coupling of the tangential to the normal force,
+          :math:`-\\mu k_p\\, (\\bar{c} \\otimes \\boldsymbol{s}) \\otimes \\boldsymbol{a}_p`, which is not
           symmetric: in every row the larger of its absolute row sums and of their mean with its absolute column sums,
-          as the default bound of a tangent (the elements' argument needs the symmetric part). While the node slips,
-          its tangential springs are taken along :math:`\\boldsymbol{e}_s` and along the direction :math:`q` of the
-          tangent plane normal to it. The slip tangent's own spring along :math:`q`, :math:`\\mu |f_n| k_T /
-          |\\boldsymbol{t}^\\mathrm{trial}| \\le k_T`, lies under the :math:`k_T` spring along :math:`q`, and the
-          :math:`k_T` spring along :math:`\\boldsymbol{e}_s` is a surplus that keeps the bound safe.
+          as the default bound of a tangent (the elements' argument needs the symmetric part;
+          :func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
 
         At the state, the bound holds what the default bound of the tangent gives, since the absolute value of a sum is
         at most the sum of the absolute values: it is at least that, and above it where
         :math:`k_p \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p`, :math:`f_n \\boldsymbol{H}` and the coupling cancel in
-        part, and by the spring along :math:`\\boldsymbol{e}_s` of a slipping node, which its tangent does not have;
-        without friction and with small sliding, it is them. Over the next increment, every slave node in contact
-        within it enters as it is where its gap is the smallest
-        (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient, the Hessian and the slip of now (a
-        node open now enters sticking).
+        part, and by the stick stiffness of a slipping node, which its tangent does not have; without friction and with
+        small sliding, it is them. Over the next increment, every slave node in contact within it enters as it is where
+        its gap is the smallest (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient and the
+        Hessian of now, and the springs the law gives it there (a node open now enters sticking).
 
         Each slave node acts on its own copy of the nodes of its facet in the block (:meth:`localEntriesOfBlock`), and
         ``NED`` adds the copies after the bound, so the tangent, too, would bound it over the next increment. The bound
@@ -995,14 +994,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         (:class:`~edelweissfe.constraints.base.forcesonlyexplicitevaluation.ForcesOnlyExplicitEvaluation`).
         """
 
-        nodeCoefficients, directions, stiffness, dofs = [], [], [], []
+        springs, couplings = [], []
         for s, pIdcs, fIdcs in self._slavesWithAFacet():
             contact = self._contactOfSlave(s, U_np, pIdcs, fIdcs)
             if contact is None:
                 continue
-            slipDirection = None
-            if self.mu > 0.0 and contact.normalForce is not None:
-                _, slipDirection = self._stickPredictor(s, contact.normal, contact.normalForce, dU, pIdcs, fIdcs)
             if nextIncrement is not None:
                 contact = self._contactAtTheSmallestGapWithinTheNextIncrement(
                     s, contact, U_np, dU, pIdcs, fIdcs, nextIncrement, timeStep
@@ -1011,31 +1007,43 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 continue
 
             rows = pIdcs + fIdcs
-            springs = [(contact.normal, contact.stiffness)]
-            if self.mu > 0.0:
-                kTangent = self.tangentPenalty * self.tributaryAreas[s]
-                springs += [(t, kTangent) for t in tangentDirections(contact.normal, slipDirection)]
-            for direction, k in springs:
-                nodeCoefficients.append(contact.nodeCoefficients)
-                directions.append(direction)
-                stiffness.append(k)
-                dofs.append(np.reshape(rows, (-1, self.nDim)))
+            dofsOfTheNodes = np.reshape(rows, (-1, self.nDim))
+            springs.append((contact.nodeCoefficients, contact.normal, contact.stiffness, dofsOfTheNodes))
+            if self.friction is not None:
+                for tangential in self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs):
+                    direction = tangential.directions[0]
+                    springs.append(
+                        (contact.nodeCoefficients, direction, tangential.stiffnessOfTheBound[0], dofsOfTheNodes)
+                    )
+                    if tangential.couplingStiffness is not None:
+                        couplings.append(
+                            (
+                                contact.nodeCoefficients,
+                                direction,
+                                tangential.coupledDirections[0],
+                                tangential.couplingStiffness[0],
+                                dofsOfTheNodes,
+                            )
+                        )
 
             if contact.hessian is not None:
                 bound[rows] += np.abs(contact.normalForce * contact.hessian) @ weights[rows]
-            if slipDirection is not None:
-                # The coupling mu k u (x) a_p is not symmetric: in every row the larger of the row sums of its absolute
-                # value and of their mean with its column sums, as the default bound of a tangent.
-                coupling = self.mu * abs(contact.stiffness)
-                absoluteU = np.abs(np.kron(contact.nodeCoefficients, slipDirection))
-                absoluteGradient = np.abs(contact.gradient)
-                rowsOfTheCoupling = coupling * absoluteU * (absoluteGradient @ weights[rows])
-                columnsOfTheCoupling = coupling * absoluteGradient * (absoluteU @ weights[rows])
-                bound[rows] += np.maximum(rowsOfTheCoupling, 0.5 * (rowsOfTheCoupling + columnsOfTheCoupling))
 
-        if stiffness:
-            gradient = [SpringGradientOnOwnNodes(np.array(nodeCoefficients), np.array(directions), np.array(dofs))]
-            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, np.array(stiffness), gradient)
+        if springs:
+            nodeCoefficients, directions, stiffness, dofs = (np.array(part) for part in zip(*springs))
+            gradient = [SpringGradientOnOwnNodes(nodeCoefficients, directions, dofs)]
+            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, stiffness, gradient)
+        if couplings:
+            nodeCoefficients, directions, coupledDirections, couplingStiffness, dofs = (
+                np.array(part) for part in zip(*couplings)
+            )
+            addBoundOfAbsoluteCouplingOfSprings(
+                bound,
+                weights,
+                couplingStiffness,
+                [SpringGradientOnOwnNodes(nodeCoefficients, directions, dofs)],
+                [SpringGradientOnOwnNodes(nodeCoefficients, coupledDirections, dofs)],
+            )
 
     def getNormalPressures(self) -> np.ndarray:
         """The current per-slave normal contact pressures (positive in compression), ordered like
@@ -1068,77 +1076,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         return self._gapCurrent.copy()
 
-    def _computeFriction(
-        self,
-        s: int,
-        c: np.ndarray,
-        nBar: np.ndarray,
-        f_n: float,
-        stiffness: float,
-        w: np.ndarray,
-        dU: np.ndarray,
-        pIdcs: list,
-        fIdcs: list,
-        computeTangent: bool = True,
-    ) -> tuple[np.ndarray, np.ndarray | None]:
-        """Coulomb friction in the frozen small-sliding frame: elastic (stick) predictor from the
-        converged tangential force and the incremental tangential relative displacement, radial
-        return onto the friction cone ``|f_T| <= mu * N`` on slip.
-
-        Returns the local residual contribution ``P = -G.T f_T``, the negative of the friction force on
-        the nodes, and its tangent ``K = dP_dU`` (nonsymmetric on slip), in the same
-        ``[slave, facet nodes]`` block layout as the normal contact contribution.
-
-        The incremental relative displacement maps through the constant matrix
-        ``G = kron(c, I)`` (``u_rel = xs - sum_a NBar_a xa``), so ``G.T M G = kron(outer(c, c), M)``
-        and ``G.T v = kron(c, v)`` -- the same structure that gives ``w = kron(c, nBar)``.
-        """
-
-        nDim = self.nDim
-        projectorOntoTangentPlane = np.eye(nDim) - np.outer(nBar, nBar)
-        kTangent = self.tangentPenalty * self.tributaryAreas[s]
-        slipLimit = self.mu * -f_n
-        stickForce, slipDirection = self._stickPredictor(s, nBar, f_n, dU, pIdcs, fIdcs)
-
-        if slipDirection is None:
-            tangentialForce = stickForce
-            # d(stickForce)_d(dURelative) = -kTangent * projector; K = -G.T dfT_dU G
-            KFriction = np.kron(np.outer(c, c), kTangent * projectorOntoTangentPlane) if computeTangent else None
-        else:
-            stickForceMagnitude = np.linalg.norm(stickForce)
-            tangentialForce = slipLimit * slipDirection
-            if computeTangent:
-                # dfT_dU = slipDirection * mu * dN_dU + slipLimit * dSlipDirection_dU, with
-                # dN_dU = -stiffness * w and dSlipDirection_dU built from the stick predictor;
-                # the first term makes KFriction nonsymmetric (normal-tangential coupling).
-                KFriction = self.mu * stiffness * np.outer(np.kron(c, slipDirection), w)
-                KFriction += np.kron(
-                    np.outer(c, c),
-                    (slipLimit * kTangent / stickForceMagnitude)
-                    * ((np.eye(nDim) - np.outer(slipDirection, slipDirection)) @ projectorOntoTangentPlane),
-                )
-            else:
-                KFriction = None
-
-        self._tangentialForceCurrent[s] = tangentialForce
-        # the friction force on the slave is f_T and on the facet nodes -NBar_a f_T, i.e. G.T f_T
-        PFriction = -np.kron(c, tangentialForce)
-        return PFriction, KFriction
-
-    def _stickPredictor(
-        self, s: int, nBar: np.ndarray, f_n: float, dU: np.ndarray, pIdcs: list, fIdcs: list
-    ) -> tuple[np.ndarray, np.ndarray | None]:
-        """The tangential force of a slave node in contact if it sticks (the elastic predictor from the converged
-        tangential force and the increment of the relative displacement), and the direction it slips in.
+    def _tangentialSpringsOfSlave(
+        self, s: int, contact: "_ContactOfSlave", dU: np.ndarray, pIdcs: list, fIdcs: list
+    ) -> list[PenaltySprings]:
+        """The tangential springs of a slave node in contact: Coulomb's rule of the friction law
+        (:meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`), in the frozen
+        small-sliding frame. The history here is the converged tangential force :math:`\\boldsymbol{t}_T`; the
+        displacement of the node from its stick point is its elastic stretch, :math:`-\\boldsymbol{t}_T / (k_t A)`,
+        plus the relative displacement of the increment, :math:`\\Delta \\boldsymbol{u}_{rel} = \\Delta
+        \\boldsymbol{u}_s - \\sum_a \\bar{N}_a \\Delta \\boldsymbol{u}_a`: the springs give the elastic predictor
+        :math:`\\boldsymbol{t}_T - k_t A\\, \\bar{\\boldsymbol{P}} \\Delta \\boldsymbol{u}_{rel}` and its return to
+        the cone :math:`\\mu N`, with the normal force of the contact (the law's and the multiplier's).
 
         Parameters
         ----------
         s
             The slave.
-        nBar
-            The unit normal of its facet.
-        f_n
-            The normal force, negative in contact.
+        contact
+            Its contact (:meth:`_contactOfSlave`), with a normal force.
         dU
             The increment of the constraint's block.
         pIdcs
@@ -1148,23 +1103,73 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         Returns
         -------
-        tuple[numpy.ndarray, numpy.ndarray | None]
-            The stick predictor; and the unit direction of the slip, None while the predictor lies within the friction
-            cone :math:`|f_T| \\le \\mu N` (the node sticks).
+        list[PenaltySprings]
+            The springs, each set with one spring, at the point 0.
         """
 
-        nDim = self.nDim
-        weights = self._frozenWeights[s]
-        projectorOntoTangentPlane = np.eye(nDim) - np.outer(nBar, nBar)
         kTangent = self.tangentPenalty * self.tributaryAreas[s]
+        weights = self._frozenWeights[s]
+        dURelative = dU[pIdcs] - weights @ dU[fIdcs].reshape((len(weights), self.nDim))
+        elasticStretch = -self._tangentialForceConverged[s] / kTangent if kTangent > 0.0 else 0.0
+        springs, _ = self.friction.tangentialSprings(
+            np.zeros(1, dtype=np.intp),
+            np.array([kTangent]),
+            np.array([contact.normalForce]),
+            np.array([contact.stiffness]),
+            contact.normal[None, :],
+            (elasticStretch + dURelative)[None, :],
+        )
+        return springs
 
-        dURelative = dU[pIdcs] - weights @ dU[fIdcs].reshape((len(weights), nDim))
-        stickForce = self._tangentialForceConverged[s] - kTangent * (projectorOntoTangentPlane @ dURelative)
+    def _addFriction(
+        self,
+        s: int,
+        contact: "_ContactOfSlave",
+        dU: np.ndarray,
+        pIdcs: list,
+        fIdcs: list,
+        PLocal: np.ndarray,
+        KLocal: np.ndarray | None,
+    ):
+        """Add the residual contribution of the friction of a slave node in contact, and its tangent unless ``KLocal``
+        is None, in the ``[slave, facet nodes]`` layout of the normal contact: each tangential spring
+        (:meth:`_tangentialSpringsOfSlave`) acts along its direction :math:`\\boldsymbol{e}` with
+        :math:`\\boldsymbol{w} = \\bar{c} \\otimes \\boldsymbol{e}`, the residual :math:`f \\boldsymbol{w}`, the
+        tangent :math:`k\\, \\boldsymbol{w} \\otimes \\boldsymbol{w}`, and, while the node slips, the coupling to the
+        normal force :math:`k^c\\, \\boldsymbol{w} \\otimes (\\bar{c} \\otimes \\bar{\\boldsymbol{n}})`, which is
+        not symmetric (see the theory, :ref:`friction-tangent`). The tangential force on the slave node,
+        :math:`-\\sum f \\boldsymbol{e}`, is kept for the history.
 
-        stickForceMagnitude = np.linalg.norm(stickForce)
-        if stickForceMagnitude <= self.mu * -f_n:
-            return stickForce, None
-        return stickForce, stickForce / stickForceMagnitude
+        Parameters
+        ----------
+        s
+            The slave.
+        contact
+            Its contact (:meth:`_contactOfSlave`), with a normal force.
+        dU
+            The increment of the constraint's block.
+        pIdcs
+            The degrees of freedom of the slave in the block.
+        fIdcs
+            Those of the nodes of its facet.
+        PLocal
+            The residual contribution of the slave; augmented.
+        KLocal
+            Its tangent; augmented. None on the explicit path.
+        """
+
+        c = contact.nodeCoefficients
+        tangentialForce = np.zeros(self.nDim)
+        for springs in self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs):
+            direction, force = springs.directions[0], springs.forces[0]
+            w = np.kron(c, direction)
+            PLocal += force * w
+            tangentialForce -= force * direction
+            if KLocal is not None:
+                KLocal += springs.stiffness[0] * np.outer(w, w)
+                if springs.couplingStiffness is not None:
+                    KLocal += springs.couplingStiffness[0] * np.outer(w, np.kron(c, springs.coupledDirections[0]))
+        self._tangentialForceCurrent[s] = tangentialForce
 
     def acceptLastState(self):
         """Promote the tangential forces of the last (converged) Newton iterate to the frictional

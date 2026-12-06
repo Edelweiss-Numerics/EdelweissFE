@@ -56,13 +56,14 @@ alone would achieve nothing: the flat facets' own linear shape functions are non
 distributing with those would leave the corners lifting off exactly as before. The parent-face
 basis (:mod:`~edelweissfe.utils.parentfacegeometry`) is the load-bearing half of the formulation.
 
-Scope of this implementation: frictionless normal penalty contact under ``sliding=small``, for both the implicit
-and the explicit solver path. The springs come from an exchangeable law
-(:mod:`~edelweissfe.constraints.base.penaltylaw`), which owns what differs between laws -- its springs, and whether it
-pairs the points once or anew in every search; the constraint owns everything the laws share. Coulomb friction and
-augmented Lagrange are *not* implemented (the node-based constraint has both); friction enters as a law with a
-per-point history (the module documentation of :mod:`~edelweissfe.constraints.base.penaltylaw` says what it
-implements). With the law ``type=tied`` the same constraint *ties* its points to the master surface instead, in every
+Scope of this implementation: normal penalty contact under ``sliding=small``, frictionless or with Coulomb friction
+(``mu``), for both the implicit and the explicit solver path. The springs come from an exchangeable law
+(:mod:`~edelweissfe.constraints.base.penaltylaw`), which owns what differs between laws -- its springs, whether it
+pairs the points once or anew in every search, and whether it keeps a stick point of every point; the constraint owns
+everything the laws share. Friction is such a law, with the stick points as its history, which the constraint moves
+when an increment is accepted and carries to the new master points when it pairs the points anew
+(:ref:`contact-friction`). Augmented Lagrange is *not* implemented (the node-based constraint has it). With the law
+``type=tied`` the same constraint *ties* its points to the master surface instead, in every
 direction, with the gap or overlap at the pairing as the state at rest -- e.g. two independently meshed bodies, see
 :ref:`contact-tie`. ``sliding=finite`` is rejected rather than approximated, see :class:`Constraint`.
 
@@ -92,11 +93,16 @@ from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
     ForcesOnlyExplicitEvaluation,
 )
 from edelweissfe.constraints.base.frozencontactsearch import FrozenContactSearch
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw, penaltyLawsAndTheTie
+from edelweissfe.constraints.base.penaltylaw import (
+    CoulombFrictionPenaltyLaw,
+    penaltyLaw,
+    penaltyLawsAndTheTie,
+)
 from edelweissfe.constraints.base.penaltysprings import (
     PenaltySprings,
     SpringGradientOnOwnNodes,
     SpringGradientOnSharedNodes,
+    addBoundOfAbsoluteCouplingOfSprings,
     addBoundOfAbsoluteStiffnessOfSprings,
     smallestGapsWithin,
 )
@@ -116,6 +122,7 @@ from edelweissfe.utils.facetcontactgeometry import (
     closestFacetCandidates,
     closestFacets,
     facetNormalAndMeasure,
+    rowDot,
 )
 from edelweissfe.utils.meshtools import currentNodeCoordinates, currentNodeDisplacements
 from edelweissfe.utils.parentfacegeometry import parentFaceShapeFunctions
@@ -300,6 +307,20 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         default="linear",
         optionName="type",
     )
+    mu: float = schemaField(
+        description="The Coulomb friction coefficient: a point in contact sticks where it is, held by tangential "
+        "springs, until their force reaches mu times its normal force, and slips on that cone; its stick point is "
+        "carried along as it slides over the master, and over the increments (see the theory, Coulomb friction with "
+        "large sliding). 0: frictionless. Not with type=tied, which never slides.",
+        dtype=float,
+        default=0.0,
+    )
+    tangentPenalty: float | None = schemaField(
+        description="With mu > 0: the tangential penalty stiffness per unit area of the springs that hold a point "
+        "where it sticks. Defaults to the normal penalty.",
+        dtype=float,
+        default=None,
+    )
 
 
 class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
@@ -392,6 +413,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
 
         self.law = penaltyLaw(configuration.contactType, penaltyLawsAndTheTie)
+        if configuration.mu < 0.0:
+            raise ValueError(f"Constraint '{name}': the friction coefficient mu must not be negative.")
+        if configuration.mu > 0.0:
+            if self.law.pairsOnce:
+                raise ValueError(
+                    f"Constraint '{name}': a law that pairs once (type={self.law.name}) never slides; mu is for "
+                    "contact."
+                )
+            tangentPenalty = self.penalty if configuration.tangentPenalty is None else configuration.tangentPenalty
+            self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty / self.penalty)
 
         self.sliding = configuration.sliding.lower()
         if self.sliding != "small":
@@ -433,6 +464,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         refusePointsMadeForAnotherKindOfModel(contactPoints, model, name)
         self.slave = contactPoints
+        # The energy friction has dissipated up to the last accepted state (see dissipatedEnergy).
+        self._dissipatedEnergy = 0.0
         self._buildMaster(masterSurface)
         self._resetContactPoints()
         self._resetPairing()
@@ -541,8 +574,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         # Where each point rests relative to the master point it is paired with: zero for a law that pairs anew in
         # every search (the point rests on its master point), the vector from its master point to it at the pairing
-        # for a law that pairs once.
+        # for a law that pairs once, its stick point for a law that keeps one (friction).
         self._restingOffset = np.zeros((nPoints, self.nDim))
+        # Whether the frozen projections are on the master as it is: not after a new mesh, until the next update pairs
+        # the points; until then, no stick point is carried to a new master point (see _carryTheStickPoints).
+        self._projectionsOnTheMaster = False
 
         # The gap of every point at the last evaluation, as the law sees it, for output.
         self._gapCurrent = np.zeros(nPoints)
@@ -634,6 +670,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # For a law that pairs once: the displacements from rest of the located points at the last evaluation, which
         # acceptLastState promotes; none yet at these points.
         self._displacementsFromRestOfLocatedAtTheLastEvaluation = None
+        # For a law that keeps stick points: the slips of the located points at the last evaluation, which
+        # acceptLastState adds to their stick points; none yet at these points.
+        self._slipsOfLocatedAtTheLastEvaluation = None
         self._blockSizes = None
         # The springs of the last evaluation, at these located points: what the outputs report.
         self._springs = []
@@ -683,7 +722,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         (:meth:`_displacementsFromRestOfLocatedPoints`), the springs the law puts there
         (:meth:`_springsOfLocatedPoints`: the contact's one along :math:`\\bar{n}` at every closed point, the tie's one
         along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`).
-        The springs are kept for the outputs, and for a law that pairs once the displacements from rest, which
+        The springs are kept for the outputs, for a law that pairs once the displacements from rest, and for a law
+        that keeps stick points the slips (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.slips`), which
         :meth:`acceptLastState` promotes if this is the evaluation at the accepted configuration.
         """
 
@@ -700,21 +740,31 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # What the outputs report.
         self._springs = springs
         self._gapCurrent[located] = gaps
+        # What the acceptance of the increment promotes, if this is the evaluation at the accepted configuration.
         if self.law.pairsOnce:
-            # What the acceptance of the increment promotes, if this is the evaluation at the accepted configuration.
             self._displacementsFromRestOfLocatedAtTheLastEvaluation = displacementsFromRest
+        if self.law.keepsStickPoints:
+            self._slipsOfLocatedAtTheLastEvaluation = self.law.slips(
+                self.penalty * self._areasOfLocated, gaps, self._normalsOfLocated, displacementsFromRest
+            )
 
     def acceptLastState(self):
-        """For a law that pairs once, promote the displacements from rest of the last evaluation, the one at the
-        accepted configuration (see
-        :meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.acceptLastState`), to the state of the
-        points, which a checkpoint holds and a new mesh hands on (see :ref:`contact-tie`). An
-        iterate, or an increment that is cut back, is never handed on."""
+        """Promote what the last evaluation, the one at the accepted configuration (see
+        :meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.acceptLastState`), changed of the state of
+        the points, which a checkpoint holds. For a law that pairs once, the displacements from rest, which a new mesh
+        hands on (see :ref:`contact-tie`). For a law that keeps stick points, the slips: they move the stick points,
+        and the work of the springs on them is dissipated (:attr:`dissipatedEnergy`, see :ref:`contact-friction`). An
+        iterate, or an increment that is cut back, is never promoted."""
 
         if self._displacementsFromRestOfLocatedAtTheLastEvaluation is not None:
             self._displacementsFromRestAtTheLastAcceptedState[self._locatedPoints] = (
                 self._displacementsFromRestOfLocatedAtTheLastEvaluation
             )
+        if self._slipsOfLocatedAtTheLastEvaluation is not None:
+            slips, self._slipsOfLocatedAtTheLastEvaluation = self._slipsOfLocatedAtTheLastEvaluation, None
+            self._dissipatedEnergy += float(rowDot(self._springForcesOfLocatedPoints(), slips).sum())
+            self._restingOffset[self._locatedPoints] += slips
+            self._restingOffsetOfLocated = self._restingOffset[self._locatedPoints]
 
     def _displacementsFromRestOfLocatedPoints(self, U_np: np.ndarray, dU: np.ndarray) -> np.ndarray:
         """The displacements of the located points from where they rest,
@@ -863,7 +913,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         The residual contribution is the negative of the force on the nodes, :math:`f\\, w` with
         :math:`w = [c, -N^m] \\otimes \\bar{n}`: the contact points distribute their part with their interpolation
         vectors, the master facets theirs with their parent face shape functions. The tangent is
-        :math:`\\mathrm{d}f/\\mathrm{d}g \\; w \\otimes w`.
+        :math:`\\mathrm{d}f/\\mathrm{d}g \\; w \\otimes w`, and for springs whose force depends on another stretch
+        of their point as well (a friction spring that slips, whose force depends on the gap), plus
+        :math:`k^c\\, w \\otimes w^c` with the gradient :math:`w^c` of that stretch
+        (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness`).
 
         Parameters
         ----------
@@ -885,10 +938,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         if K is not None:
             # The tangent is only requested by the implicit path: one dense block per located point.
+            masterShapeFunctions = -self._masterShapeFunctionsOfLocated[points]
             for i, k in enumerate(points):
                 c = self.slave.interpolationOfLocatedPoint(k)[1]
                 w = np.concatenate(((c[:, None] * directions[i][None, :]).ravel(), wMaster[i]))
                 K.blocks[k] += stiffness[i] * np.outer(w, w)
+                if springs.couplingStiffness is not None:
+                    coupled = springs.coupledDirections[i]
+                    wCoupled = np.concatenate(
+                        ((c[:, None] * coupled[None, :]).ravel(), (masterShapeFunctions[i][:, None] * coupled).ravel())
+                    )
+                    K.blocks[k] += springs.couplingStiffness[i] * np.outer(w, wCoupled)
 
     def _sumOverTheSprings(self, termOfSprings) -> np.ndarray:
         """The sum of a vector over the springs of the last evaluation; zero without a spring.
@@ -1005,6 +1065,21 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """
 
         return float(sum(springs.energies.sum() for springs in self._springs))
+
+    @property
+    def dissipatedEnergy(self) -> float:
+        """The energy friction has dissipated up to the last accepted state: the work of the springs on the slips of
+        their stick points, :math:`\\sum \\mu |f_n|\\, \\Delta s` over the accepted increments
+        (:ref:`contact-friction`); zero without friction. With the energy stored in the springs
+        (:attr:`penaltyEnergy`), it closes the energy balance of the contact.
+
+        Returns
+        -------
+        float
+            The energy.
+        """
+
+        return self._dissipatedEnergy
 
     @property
     def deepestPenetration(self) -> float:
@@ -1126,6 +1201,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             # nodes change as it moves.
             return self._assignMasterFacets(self._assignedFacetIdx)
 
+        # For a law that keeps stick points: where the master points of the points paired so far are now, from which
+        # their stick points are carried to the master points they are paired with anew.
+        masterPointsBefore = self._masterPointsInTheConfigurationOf(model) if self.law.keepsStickPoints else None
+
         coordinatesOfPoint = self.slave.currentPointCoordinates(model)
         coordinatesOfFacet, normalOfFacet, features = self._masterFacetsInTheConfigurationOf(model)
         facetCoords = list(coordinatesOfFacet)
@@ -1216,6 +1295,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         pairedFacet = newAssignment[paired]
         self._freezeProjections(paired, pairedFacet, weights[paired], dGap_dPoint[paired])
         hasChanged = self._assignMasterFacets(newAssignment)
+        if masterPointsBefore is not None:
+            self._carryTheStickPoints(*masterPointsBefore, model)
 
         offsetsTheInitialOverlap = self.adjustsTheInitialOverlap or self.initialOverlapRampTime > 0.0
         if firstSearch and self._initialOverlapTime is None and offsetsTheInitialOverlap:
@@ -1342,6 +1423,62 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         if len(facets):
             self._frozenMasterShapeFunctions[paired] = parentFaceShapeFunctions(self._masterParentFaceType, parametric)
             self._frozenNormals[paired] = dGap_dPoint
+        self._projectionsOnTheMaster = True
+
+    def _masterPointsInTheConfigurationOf(self, model: FEModel) -> tuple[np.ndarray, np.ndarray]:
+        """Where the master points of the paired points are in the configuration of the model: the frozen parent face
+        shape functions times the current coordinates of the parent face nodes. Without frozen projections on the
+        master as it is (after a new mesh, before the next update), no point counts as paired.
+
+        Parameters
+        ----------
+        model
+            The model, whose node field ``displacement`` places the master surface.
+
+        Returns
+        -------
+        tuple[numpy.ndarray, numpy.ndarray]
+            Which points are paired, a mask over all points; and their master points, (nPoints, nDim), zero for the
+            others.
+        """
+
+        paired = (self._assignedFacetIdx >= 0) & self._projectionsOnTheMaster
+        points = np.flatnonzero(paired)
+        facets = self._assignedFacetIdx[points]
+        parentFaceNodes = [node for facet in facets for node in self.facetElements[facet].parentFaceNodes]
+        coordinates = self._masterParentRefCoords[facets] + currentNodeDisplacements(
+            parentFaceNodes, model, self.nDim
+        ).reshape((len(points), self.nMasterParentNodes, self.nDim))
+        masterPoints = np.zeros((self.nPoints, self.nDim))
+        masterPoints[points] = np.einsum("ai,aij->aj", self._frozenMasterShapeFunctions[points], coordinates)
+        return paired, masterPoints
+
+    def _carryTheStickPoints(self, pairedBefore: np.ndarray, masterPointsBefore: np.ndarray, model: FEModel):
+        """Carry the stick points of a law that keeps them to the master points the points are paired with now (see
+        :ref:`contact-friction`): a point paired before and now keeps its stick point where it is, so its resting
+        offset is shifted by the move of its master point, :math:`\\boldsymbol{r}_0 \\leftarrow \\boldsymbol{r}_0 +
+        \\boldsymbol{x}^m_\\mathrm{before} - \\boldsymbol{x}^m`, both in the configuration of the model, and laid into
+        the tangent plane of its new normal :math:`\\bar{\\boldsymbol{n}}`. So the tangential part of its displacement
+        from rest is carried over (turned into the new tangent plane), and its gap is the one of the new pairing. A
+        point paired anew rests on its master point.
+
+        Parameters
+        ----------
+        pairedBefore
+            Which points were paired before, a mask over all points (:meth:`_masterPointsInTheConfigurationOf`).
+        masterPointsBefore
+            Their master points before, in the configuration of the model, (nPoints, nDim).
+        model
+            The model, whose node field ``displacement`` places the master surface.
+        """
+
+        paired, masterPoints = self._masterPointsInTheConfigurationOf(model)
+        carried = paired & pairedBefore
+        moved = self._restingOffset[carried] + masterPointsBefore[carried] - masterPoints[carried]
+        normals = self._frozenNormals[carried]
+        self._restingOffset[:] = 0.0
+        self._restingOffset[carried] = moved - rowDot(normals, moved)[:, None] * normals
+        self._restingOffsetOfLocated = self._restingOffset[self._locatedPoints]
 
     def _tieAtTheFirstUpdate(self, model: FEModel) -> bool:
         """The first pairing of a law that pairs once (see :ref:`contact-tie`): every contact point
@@ -1643,6 +1780,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             "initialOverlap": self._initialOverlap,
             "restingOffset": self._restingOffset,
             "displacementsFromRestAtTheLastAcceptedState": self._displacementsFromRestAtTheLastAcceptedState,
+            "dissipatedEnergy": np.array([self._dissipatedEnergy]),
             # Empty before the first search.
             "initialOverlapTime": np.array([] if self._initialOverlapTime is None else [self._initialOverlapTime]),
         }
@@ -1654,6 +1792,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             self._frozenMasterShapeFunctions.shape
         )
         self._frozenNormals = np.array(projection["normals"]).reshape(self._frozenNormals.shape)
+        self._projectionsOnTheMaster = True
         self._initialOverlap = np.array(projection["initialOverlap"]).reshape(self._initialOverlap.shape)
         self._restingOffset = np.array(projection["restingOffset"]).reshape(self._restingOffset.shape)
         # The state of the points the run goes on from: a new mesh hands it on, not what was evaluated since (a
@@ -1662,6 +1801,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             projection["displacementsFromRestAtTheLastAcceptedState"]
         ).reshape(self._displacementsFromRestAtTheLastAcceptedState.shape)
         self._displacementsFromRestOfLocatedAtTheLastEvaluation = None
+        self._slipsOfLocatedAtTheLastEvaluation = None
+        self._dissipatedEnergy = float(np.asarray(projection["dissipatedEnergy"]).ravel()[0])
         self._tieHandedOver = None
         initialOverlapTime = np.asarray(projection["initialOverlapTime"]).ravel()
         self._initialOverlapTime = float(initialOverlapTime[0]) if len(initialOverlapTime) else None
@@ -1742,6 +1883,14 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         whereTheirFacetsLay = self._referenceCoordinatesOfMasterNodes[
             self._masterNodesOfFacet[self._assignedFacetIdx[keptPairedPoints]]
         ].mean(axis=1)
+
+        if self.law.keepsStickPoints and self._restingOffset.any():
+            self.journal.message(
+                f"contact '{self.name}': the stick points of the friction law are not handed on to a new mesh; the "
+                "points rest on their master points of the next update.",
+                self.identification,
+                level=1,
+            )
 
         self._buildMaster(model.elementSets[self._masterSurfaceSetName])
         if pairedFromScratch:
@@ -1881,12 +2030,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         gap of each point within it: a point that could close within it has its spring. A spring :math:`p` acts with the
         vector :math:`\\boldsymbol{a}_p = [c, -N^m] \\otimes \\bar{n}_p`, the gradient of its gap, along its direction
         :math:`\\bar{n}_p`, with the stiffness :math:`k_p = \\mathrm{d}f/\\mathrm{d}g` its law gives it (the one of the
-        tangent); the bound is the one of every penalty spring
+        tangent, or the larger one it can reach within the increment: the stick stiffness of a friction spring that
+        slips, :attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound`); the bound is
+        the one of every penalty spring
         (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings`), with the contact
         points' interpolation over their slave nodes, which they may share (the points of a kind of another library,
         such as the faces of particles), and the parent face nodes of each point's master facet, a copy of its own per
         point. The points of finite elements have a copy of their own of their slave nodes as well.
-        The tie's springs along different axes act on different components of the nodes.
+        The tie's springs along different axes act on different components of the nodes. The coupling of a friction
+        spring that slips to the gap is not symmetric; it is bounded as the default bound of a tangent bounds it
+        (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
         """
 
         located = self._locatedPoints
@@ -1908,12 +2061,23 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         dofsOfMasterNodesOfLocated = nSlaveDof + np.arange(len(located) * self.nMasterParentNodes * self.nDim).reshape(
             (len(located), self.nMasterParentNodes, self.nDim)
         )
-        for spring in springs:
-            points = spring.points
-            gradient = [
-                SpringGradientOnSharedNodes(slaveInterpolationOfLocated[points], spring.directions, dofsOfSlaveNodes),
+
+        def gradientAlong(points: np.ndarray, directions: np.ndarray) -> list:
+            return [
+                SpringGradientOnSharedNodes(slaveInterpolationOfLocated[points], directions, dofsOfSlaveNodes),
                 SpringGradientOnOwnNodes(
-                    -self._masterShapeFunctionsOfLocated[points], spring.directions, dofsOfMasterNodesOfLocated[points]
+                    -self._masterShapeFunctionsOfLocated[points], directions, dofsOfMasterNodesOfLocated[points]
                 ),
             ]
-            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffness, gradient)
+
+        for spring in springs:
+            gradient = gradientAlong(spring.points, spring.directions)
+            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffnessOfTheBound, gradient)
+            if spring.couplingStiffness is not None:
+                addBoundOfAbsoluteCouplingOfSprings(
+                    bound,
+                    weights,
+                    spring.couplingStiffness,
+                    gradient,
+                    gradientAlong(spring.points, spring.coupledDirections),
+                )

@@ -109,7 +109,9 @@ spring :math:`p` measures a stretch :math:`g_p`, e.g. the gap of a contact point
 degrees of freedom is the gradient of the stretch, :math:`\boldsymbol{a}_p = \partial g_p / \partial \boldsymbol{u}`,
 and a spring of stiffness :math:`k_p` adds :math:`k_p\,\boldsymbol{a}_p\boldsymbol{a}_p^T` to the stiffness of the
 nodes it couples. For a contact point, :math:`k_p` is what the contact law gives the point at its gap: the penalty
-times the area :math:`A_p` of the point for the linear law, zero while the gap is open.
+times the area :math:`A_p` of the point for the linear law, zero while the gap is open. With Coulomb friction
+(:ref:`contact-friction`) a closed point has tangential springs too, taken with the stiffness of sticking also while it
+slips, since it may stick again within the next increment.
 
 Such a constraint owns no degrees of freedom: it couples those of the parts, and has no critical time step of its own
 to take the minimum with -- the spring *adds* to the frequencies of the nodes it couples. A mass :math:`m` on a spring

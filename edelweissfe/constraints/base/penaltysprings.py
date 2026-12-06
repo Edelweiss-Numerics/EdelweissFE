@@ -63,6 +63,13 @@ functions of a master face) times the component :math:`j` of its direction. It c
 * :class:`SpringGradientOnOwnNodes`: every spring has nodes of its own in the block -- the parent face nodes of the
   master facet of a contact point, a slave node and its facet, the reference point of a rigid body.
 
+**Friction.** Two things of a friction spring
+(:class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw`) are more than a spring of its own
+stretch. Its force on the cone depends on the gap of its point, a coupling :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes
+\\boldsymbol{a}^c_p` that is not symmetric: it is bounded as the default bound of a tangent bounds one
+(:func:`addBoundOfAbsoluteCouplingOfSprings`). And while it slips, its stiffness is zero, but it may stick within the
+next increment: the bound takes the stiffness of sticking (:attr:`PenaltySprings.largestStiffness`).
+
 **Over the next increment.** With ``follow-critical-time-step``, ``NED`` asks for the bound over the states the next
 increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`). A spring that switches on
 where its stretch turns negative -- a contact point that closes -- is in that bound if it is closed at its smallest
@@ -101,6 +108,31 @@ class PenaltySprings:
     stiffness: np.ndarray
     #: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.
     energies: np.ndarray
+    #: The direction of another stretch of the point on which the force of each spring depends as well, (len(points),
+    #: nDim), and the stiffness :math:`k^c = \partial f/\partial g^c` with respect to it: the force :math:`\mu |f_n|`
+    #: of a friction spring that slips depends on the gap. The tangent of the spring is then
+    #: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not
+    #: symmetric. None for a spring whose force depends on its own stretch alone.
+    coupledDirections: np.ndarray | None = None
+    #: :math:`k^c` of each spring, see :attr:`coupledDirections`.
+    couplingStiffness: np.ndarray | None = None
+    #: The largest stiffness each spring can have within an increment without a change of its stretch, at least
+    #: :math:`|k|`: the stick stiffness of a friction spring that slips now, and may stick within the next increment.
+    #: The bound of the critical time step takes it (:attr:`stiffnessOfTheBound`). None: :math:`|k|`.
+    largestStiffness: np.ndarray | None = None
+
+    @property
+    def stiffnessOfTheBound(self) -> np.ndarray:
+        """The stiffness the bound of the critical time step takes for each spring: :attr:`largestStiffness` if the
+        law gives one, otherwise the stiffness of the tangent.
+
+        Returns
+        -------
+        numpy.ndarray
+            The stiffness, one per spring.
+        """
+
+        return self.stiffness if self.largestStiffness is None else self.largestStiffness
 
     @classmethod
     def linear(
@@ -245,6 +277,50 @@ def addBoundOfAbsoluteStiffnessOfSprings(
     stiffnessTimesWeighted = np.abs(stiffness) * weighted
     for part in gradient:
         part.addAbsoluteTransposeTimes(stiffnessTimesWeighted, bound)
+
+
+def addBoundOfAbsoluteCouplingOfSprings(
+    bound: np.ndarray,
+    weights: np.ndarray,
+    couplingStiffness: np.ndarray,
+    gradient: list[SpringGradientOnSharedNodes | SpringGradientOnOwnNodes],
+    coupledGradient: list[SpringGradientOnSharedNodes | SpringGradientOnOwnNodes],
+):
+    """Add the bound of the part of the stiffness of springs that couples their force to another stretch of their
+    point, :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p`
+    (:attr:`PenaltySprings.couplingStiffness`). It is not symmetric, so, as the default bound of a tangent
+    (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`), every row
+    takes the larger of its absolute row sum and of the mean of that with its absolute column sum,
+
+    .. math::
+
+        r_i = \\sum_p |k^c_p|\\, |a_{p,i}|\\, \\big(|\\boldsymbol{a}^c_p| \\cdot \\boldsymbol{w}\\big), \\quad
+        c_i = \\sum_p |k^c_p|\\, |a^c_{p,i}|\\, \\big(|\\boldsymbol{a}_p| \\cdot \\boldsymbol{w}\\big), \\quad
+        b_i \\mathrel{+}= \\max\\big(r_i, \\tfrac{1}{2}(r_i + c_i)\\big) .
+
+    Parameters
+    ----------
+    bound
+        The row sums, one per degree of freedom of the block of the constraint; augmented.
+    weights
+        The weight of each column, one per degree of freedom of the block.
+    couplingStiffness
+        The coupling stiffness :math:`k^c_p` of each spring.
+    gradient
+        The parts of the gradients of the springs, each over all springs.
+    coupledGradient
+        The parts of the gradients of the stretches they are coupled to, :math:`\\boldsymbol{a}^c_p`, likewise.
+    """
+
+    absoluteCoupling = np.abs(couplingStiffness)
+    rows, columns = np.zeros_like(bound), np.zeros_like(bound)
+    couplingTimesWeightedCoupled = absoluteCoupling * sum(part.absoluteTimes(weights) for part in coupledGradient)
+    couplingTimesWeighted = absoluteCoupling * sum(part.absoluteTimes(weights) for part in gradient)
+    for part in gradient:
+        part.addAbsoluteTransposeTimes(couplingTimesWeightedCoupled, rows)
+    for part in coupledGradient:
+        part.addAbsoluteTransposeTimes(couplingTimesWeighted, columns)
+    bound += np.maximum(rows, 0.5 * (rows + columns))
 
 
 def smallestGapsWithin(
