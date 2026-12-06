@@ -1408,10 +1408,10 @@ Coulomb friction with large sliding
 With ``mu > 0`` the surface contact rubs: a point in contact sticks where it is until the tangential force that holds
 it reaches :math:`\mu |f_n|`, and slips on that cone. The node-based contact has Coulomb friction too
 (:ref:`Coulomb friction <friction-tangent>` above), in the frozen frame of small sliding: its history is the tangential
-force of a slave node, which it turns into the new tangent plane when it pairs the node anew. Here the points pair anew
-in every update and slide far over the master, from facet to facet and from one parent face to the next; the history
-is where the point sticks. Coulomb's rule is written once, in the law, and the node-based contact takes its tangential
-springs from it.
+force of a slave node, which it projects onto the new tangent plane when it pairs the node anew. Here the points pair
+anew in every update and slide far over the master, from facet to facet and from one parent face to the next; the
+history is where the point sticks. Coulomb's rule is written once, in the law, and the node-based contact takes its
+tangential springs from it.
 
 **The stick point.** Every point rests at its stick point: its displacement from rest is
 
@@ -1435,7 +1435,8 @@ the force on it is :math:`-k_t A\, \boldsymbol{d}_t`. Beyond it, it slips: the f
 so that, measured from the moved stick point, the elastic predictor is on the cone. It is the backward-Euler
 integration of the slip rule, the same return as that of the node-based contact. A point whose gap is open carries no
 force, and its stick point follows it: :math:`\Delta \boldsymbol{s} = \boldsymbol{d}_t`, so that a point that
-touches again starts to stick where it touches. :meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.slips`.
+touches again starts to stick where it touches. The law gives the slips with the springs, from one evaluation of
+Coulomb's rule (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips`).
 
 **Accepted increments only.** An evaluation does not move the stick points: within the Newton iterations of an
 increment, every iterate measures its predictor from the stick points of the last accepted increment, so nothing
@@ -1454,13 +1455,21 @@ tangent plane of the new normal:
     \boldsymbol{r}_0 \leftarrow (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})
     \big(\boldsymbol{r}_0 + \boldsymbol{x}^m_\mathrm{before} - \boldsymbol{x}^m\big) .
 
-Then :math:`\boldsymbol{d}_t` is the tangential displacement from rest of the old pairing, turned into the new tangent
-plane, and the gap is the one of the new pairing. The update measures both master points from the nodes of the master
-(their shape functions on the parent faces, frozen at the two pairings), not from the point: so it holds for every kind
-of contact point, also for points that carry the increment since the last update, whose displacement is gone by then
-(the faces of particles). A point paired for the first time, or after it was free, rests on its master point. Without
-the carry, the stick point would be reset in every update, and a point held by a constant tangential load would creep by
-its elastic stretch in every increment.
+Then the gap is the one of the new pairing, and :math:`\boldsymbol{d}_t` is measured from the stick point in the new
+tangent plane: the projection of the whole displacement from rest of the old pairing onto it, :math:`(\boldsymbol{I} -
+\bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\, \boldsymbol{d}_\mathrm{before}`. Where the normal turns by
+:math:`\theta`, from facet to facet of a curved master, it differs from the old tangential stretch by the order of
+:math:`|g|\, \theta`, with the penetration :math:`g`: the order of the error of the normal frozen within an increment,
+which vanishes with the penetration. Turning the old tangential stretch into the new plane instead would keep its
+length, but move the stick point; a re-pairing at an unchanged configuration would then change the force of a sticking
+point, and the result would depend on how often the connectivity is updated. Kept in place, with :math:`k_t = k` the
+normal and the tangential springs of a sticking point pull it to the stick point as one spring, whose force a re-pairing
+does not change. The update measures both master points from the nodes of the master (their shape functions on the
+parent faces, frozen at the two pairings), not from the point: so it holds for every kind of contact point, also for
+points that carry the increment since the last update, whose displacement is gone by then (the faces of particles). A
+point paired for the first time, or after it was free, rests on its master point. Without the carry, the stick point
+would be reset in every update, and a point held by a constant tangential load would creep by its elastic stretch in
+every increment.
 
 **Springs.** The law gives every closed point the normal spring of its contact law (``type``) and, in the tangent
 plane, a spring along :math:`\boldsymbol{s}` (any tangent direction where :math:`d = 0`) and, in 3D, one along
@@ -1494,13 +1503,16 @@ solvers take the unsymmetric tangent as it is.
 **The critical time step.** The tangential springs enter the bound of the stiffness (:doc:`criticaltimestep`) as the
 normal one does, with the stiffness of sticking, :math:`k_t A`, along :math:`\boldsymbol{s}` and
 :math:`\boldsymbol{q}` also while the point slips, since it may stick again within the next increment
-(:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound`); the unsymmetric coupling is
-bounded as the default bound of a tangent bounds one, by the larger of its absolute row sums and of their mean with its
-column sums (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`). With
-:math:`k_t = k`, a tangent direction that is not along an axis adds up to the stiffness of the normal spring once more
-to the rows of the nodes a point couples, so the critical time step of the penalty springs drops; a smaller
-``tangentPenalty`` gives some of it back, at the price of a larger elastic stretch :math:`\mu |f_n| / (k_t A)` before
-a point slips.
+(:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound`), and with the coupling of
+slipping also while it sticks, since it may slip within the next increment
+(:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound`): a point may switch
+either way, and the bound over the next increment decides its springs at its smallest gap there, not where it is now.
+The unsymmetric coupling is bounded as the default bound of a tangent bounds one, by the larger of its absolute row sums
+and of their mean with its column sums
+(:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`). With :math:`k_t = k`, a
+tangent direction that is not along an axis adds up to the stiffness of the normal spring once more to the rows of the
+nodes a point couples, so the critical time step of the penalty springs drops; a smaller ``tangentPenalty`` gives some
+of it back, at the price of a larger elastic stretch :math:`\mu |f_n| / (k_t A)` before a point slips.
 
 **Energy.** The work of the springs on the slips is dissipated: :math:`\sum \mu |f_n|\, |\Delta \boldsymbol{s}|`
 over the points and the accepted increments,
@@ -1515,14 +1527,15 @@ next update, and stick from there. A law that pairs once (the tie) never slides,
 
 **Verified** (``tests/test_contact_friction.py``): the stick and the slip of the return and the force on the cone; the
 tangent against finite differences, sticking and slipping, and its unsymmetric coupling; the bound above the default
-bound of the tangent; a point held under a constant tangential load over increments that pair it anew does not creep; a
-slide of :math:`D` dissipates :math:`\mu N (D - \mu p / k_t)` to round-off, and reversed, the points unload through
-the stick window of twice the elastic stretch; the stick point carried over facets; an opened point forgets it; an
-iterate moves no stick point; a checkpoint continues it. A block on a plane: implicit, dragged far, every point slips at
-:math:`\mu` times its pressure, the friction dissipates :math:`\mu N` times the slip of its bottom, and held, it does
-not creep; explicit, pulled by :math:`T > \mu N` it slides with the acceleration :math:`(T - \mu N)/m` and dissipates
-:math:`\mu N` times the slip of its bottom, every contact force acting equal and opposite on both sides, and pulled
-within the cone it sticks; an explicit run resumed from a checkpoint ends bitwise where the uninterrupted one ends.
+bound of the tangent, with the coupling of slipping also where a point sticks; a point held under a constant tangential
+load over increments that pair it anew does not creep; a slide of :math:`D` dissipates :math:`\mu N (D - \mu p / k_t)`
+to round-off, and reversed, the points unload through the stick window of twice the elastic stretch; the stick point
+carried over facets; an opened point forgets its stick point; an iterate moves no stick point; a checkpoint continues
+it. A block on a plane: implicit, dragged far, every point slips at :math:`\mu` times its pressure, the friction
+dissipates :math:`\mu N` times the slip of its bottom, and held, it does not creep; explicit, pulled by :math:`T > \mu
+N` it slides with the acceleration :math:`(T - \mu N)/m` and dissipates :math:`\mu N` times the slip of its bottom,
+every contact force acting equal and opposite on both sides, and pulled within the cone it sticks; an explicit run
+resumed from a checkpoint ends bitwise where the uninterrupted one ends.
 
 .. _integrated-contact-algorithm:
 

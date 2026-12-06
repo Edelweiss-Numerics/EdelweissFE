@@ -290,11 +290,13 @@ explicit analysis, works for both kinds of contact point on the parent faces, an
 Both keep a gap at rest, the ``tie`` with ``adjust=False``. Which to use when: :ref:`Two ties <contact-two-ties>`.
 
 With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a point in contact sticks where it is,
-held by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given), until their force reaches
+held by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given; positive, and only with
+``mu > 0``), until their force reaches
 ``mu`` times its normal force, and slips on that cone. Where it sticks is its history: it moves only when an increment
 is accepted, it stays where it is in space as the point is paired anew with other master points while it slides over
 the master, it is in the checkpoint, and a new mesh of either side does not hand it on. The tangential springs and their
-stiffness of sticking enter the critical time step of ``NED``; the friction dissipates ``dissipatedEnergy``.
+stiffness of sticking, and the coupling of slipping to the gap, enter the critical time step of ``NED``; the friction
+dissipates ``dissipatedEnergy``.
 
 Scope: normal penalty contact, frictionless or with Coulomb friction, or a tie, under ``sliding=small``, on both the
 implicit and the explicit solver path, in 3D, plane and axisymmetric models. Augmented Lagrange is **not** implemented

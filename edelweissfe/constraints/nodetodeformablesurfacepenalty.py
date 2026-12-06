@@ -972,19 +972,22 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         * the geometric stiffness of finite sliding, :math:`f_n \\boldsymbol{H}`, the normal force times the second
           derivative of the gap (against the spring, of the order of the penetration over the size of a facet), added
           by its absolute row sums;
-        * while the node slips, the coupling of the tangential to the normal force,
-          :math:`-\\mu k_p\\, (\\bar{c} \\otimes \\boldsymbol{s}) \\otimes \\boldsymbol{a}_p`, which is not
-          symmetric: in every row the larger of its absolute row sums and of their mean with its absolute column sums,
-          as the default bound of a tangent (the elements' argument needs the symmetric part;
+        * the coupling of the tangential to the normal force of slipping,
+          :math:`-\\mu k_p\\, (\\bar{c} \\otimes \\boldsymbol{s}) \\otimes \\boldsymbol{a}_p`, also while the
+          node sticks, since it may slip within the increment
+          (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound`), which is
+          not symmetric: in every row the larger of its absolute row sums and of their mean with its absolute column
+          sums, as the default bound of a tangent (the elements' argument needs the symmetric part;
           :func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
 
         At the state, the bound holds what the default bound of the tangent gives, since the absolute value of a sum is
         at most the sum of the absolute values: it is at least that, and above it where
         :math:`k_p \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p`, :math:`f_n \\boldsymbol{H}` and the coupling cancel in
-        part, and by the stick stiffness of a slipping node, which its tangent does not have; without friction and with
-        small sliding, it is them. Over the next increment, every slave node in contact within it enters as it is where
-        its gap is the smallest (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient and the
-        Hessian of now, and the springs the law gives it there (a node open now enters sticking).
+        part, and by the stick stiffness of a slipping node and the coupling of slipping of a sticking one, which its
+        tangent does not have; without friction and with small sliding, it is them. Over the next increment, every slave
+        node in contact within it enters as it is where its gap is the smallest
+        (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient and the Hessian of now, and the
+        springs the law gives it there (a node open now enters sticking).
 
         Each slave node acts on its own copy of the nodes of its facet in the block (:meth:`localEntriesOfBlock`), and
         ``NED`` adds the copies after the bound, so the tangent, too, would bound it over the next increment. The bound
@@ -1015,13 +1018,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     springs.append(
                         (contact.nodeCoefficients, direction, tangential.stiffnessOfTheBound[0], dofsOfTheNodes)
                     )
-                    if tangential.couplingStiffness is not None:
+                    if tangential.couplingStiffnessOfTheBound is not None:
                         couplings.append(
                             (
                                 contact.nodeCoefficients,
                                 direction,
                                 tangential.coupledDirections[0],
-                                tangential.couplingStiffness[0],
+                                tangential.couplingStiffnessOfTheBound[0],
                                 dofsOfTheNodes,
                             )
                         )

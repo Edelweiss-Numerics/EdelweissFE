@@ -67,8 +67,9 @@ functions of a master face) times the component :math:`j` of its direction. It c
 (:class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw`) are more than a spring of its own
 stretch. Its force on the cone depends on the gap of its point, a coupling :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes
 \\boldsymbol{a}^c_p` that is not symmetric: it is bounded as the default bound of a tangent bounds one
-(:func:`addBoundOfAbsoluteCouplingOfSprings`). And while it slips, its stiffness is zero, but it may stick within the
-next increment: the bound takes the stiffness of sticking (:attr:`PenaltySprings.largestStiffness`).
+(:func:`addBoundOfAbsoluteCouplingOfSprings`). And a point may switch between stick and slip within the next
+increment: the bound takes the stiffness of sticking also while it slips (:attr:`PenaltySprings.largestStiffness`), and
+the coupling of slipping also while it sticks (:attr:`PenaltySprings.largestCouplingStiffness`).
 
 **Over the next increment.** With ``follow-critical-time-step``, ``NED`` asks for the bound over the states the next
 increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`). A spring that switches on
@@ -94,7 +95,8 @@ from edelweissfe.utils.facetcontactgeometry import rowDot
 @dataclass(frozen=True)
 class PenaltySprings:
     """Penalty springs at located contact points, at most one per point, each along a unit direction: the spring of a
-    contact along the normal at a closed point, or the spring of a tie along one axis. A law makes them
+    contact along the normal at a closed point, the spring of a tie along one axis, or a tangential spring of friction
+    at a closed point, along the direction of its stretch from its stick point or normal to it. A law makes them
     (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`); the constraint takes from them its force,
     its tangent, the bound of its stiffness and its outputs."""
 
@@ -114,12 +116,18 @@ class PenaltySprings:
     #: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not
     #: symmetric. None for a spring whose force depends on its own stretch alone.
     coupledDirections: np.ndarray | None = None
-    #: :math:`k^c` of each spring, see :attr:`coupledDirections`.
+    #: :math:`k^c` of each spring, see :attr:`coupledDirections`. None if no spring is coupled now, also where
+    #: :attr:`coupledDirections` are given for the bound (:attr:`largestCouplingStiffness`).
     couplingStiffness: np.ndarray | None = None
     #: The largest stiffness each spring can have within an increment without a change of its stretch, at least
     #: :math:`|k|`: the stick stiffness of a friction spring that slips now, and may stick within the next increment.
     #: The bound of the critical time step takes it (:attr:`stiffnessOfTheBound`). None: :math:`|k|`.
     largestStiffness: np.ndarray | None = None
+    #: The largest coupling stiffness each spring can have within an increment, along :attr:`coupledDirections`: the
+    #: coupling :math:`-\mu\, \mathrm{d}f_n/\mathrm{d}g` of slipping of a friction spring that sticks now, and may
+    #: slip within the next increment. The bound of the critical time step takes it
+    #: (:attr:`couplingStiffnessOfTheBound`). None: :attr:`couplingStiffness`.
+    largestCouplingStiffness: np.ndarray | None = None
 
     @property
     def stiffnessOfTheBound(self) -> np.ndarray:
@@ -133,6 +141,20 @@ class PenaltySprings:
         """
 
         return self.stiffness if self.largestStiffness is None else self.largestStiffness
+
+    @property
+    def couplingStiffnessOfTheBound(self) -> np.ndarray | None:
+        """The coupling stiffness the bound of the critical time step takes for each spring, along
+        :attr:`coupledDirections`: :attr:`largestCouplingStiffness` if the law gives one, otherwise the coupling
+        stiffness of the tangent.
+
+        Returns
+        -------
+        numpy.ndarray or None
+            The coupling stiffness, one per spring; None for springs without a coupling.
+        """
+
+        return self.couplingStiffness if self.largestCouplingStiffness is None else self.largestCouplingStiffness
 
     @classmethod
     def linear(

@@ -226,8 +226,9 @@ holds. The row sums are then, with the weights :math:`\boldsymbol{w}` of the col
 one formula for every such constraint, and the constraint takes the springs for its bound from the same code it takes
 them for its force, so that a change of the force cannot leave the bound behind. What of its tangent is not a spring, it
 adds by the absolute row sums of what its force computes: ``nodeToDeformableSurfacePenalty`` the geometric stiffness of
-finite sliding, the normal force times the second derivative of the gap, and, while a node slips, the coupling of the
-tangential to the normal force, each by its own absolute value (the unsymmetric coupling, as the default does, with the
+finite sliding, the normal force times the second derivative of the gap, and the coupling of the tangential to the
+normal force of slipping (also while a node sticks, since it may slip within the next increment), each by its own
+absolute value (the unsymmetric coupling, as the default does, with the
 mean of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
 cancel.
 Where springs share a degree of freedom, the bound of the springs is at least the row sums of the springs' tangent,

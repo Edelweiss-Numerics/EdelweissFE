@@ -317,7 +317,7 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
     )
     tangentPenalty: float | None = schemaField(
         description="With mu > 0: the tangential penalty stiffness per unit area of the springs that hold a point "
-        "where it sticks. Defaults to the normal penalty.",
+        "where it sticks, positive. Defaults to the normal penalty. Refused without mu > 0.",
         dtype=float,
         default=None,
     )
@@ -336,8 +336,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     facet's normal, or the gradient of the signed distance at a crease: :ref:`contact-corners`). The gap
     :math:`g = \\bar{n} \\cdot \\boldsymbol{d}` is the normal part of the displacement of the point from rest,
     :math:`\\boldsymbol{d} = \\boldsymbol{x}_p - N^m(\\xi_m) \\cdot x^m - \\boldsymbol{r}_0`, measured from the origins
-    (:ref:`contact-origins`), with the resting offset :math:`\\boldsymbol{r}_0` of a tie (zero for contact). It is
-    linear in the displacements, with the constant gradient :math:`w = [c, -N^m] \\otimes \\bar{n}`.
+    (:ref:`contact-origins`), with the resting offset :math:`\\boldsymbol{r}_0` of a tie or the stick point of
+    friction (zero for contact). It is linear in the displacements, with the constant gradient :math:`w = [c, -N^m]
+    \\otimes \\bar{n}`.
 
     The law (:mod:`~edelweissfe.constraints.base.penaltylaw`, :ref:`contact-law`) puts springs at the located points,
     from their gaps, normals, areas and displacements from rest, and says how they are paired; everything else is this
@@ -415,6 +416,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.law = penaltyLaw(configuration.contactType, penaltyLawsAndTheTie)
         if configuration.mu < 0.0:
             raise ValueError(f"Constraint '{name}': the friction coefficient mu must not be negative.")
+        if configuration.tangentPenalty is not None and not configuration.mu > 0.0:
+            raise ValueError(f"Constraint '{name}': tangentPenalty is the stiffness of friction; it needs mu > 0.")
         if configuration.mu > 0.0:
             if self.law.pairsOnce:
                 raise ValueError(
@@ -422,7 +425,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     "contact."
                 )
             tangentPenalty = self.penalty if configuration.tangentPenalty is None else configuration.tangentPenalty
-            self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty / self.penalty)
+            try:
+                self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty / self.penalty)
+            except ValueError as error:
+                raise ValueError(f"Constraint '{name}': {error}") from error
 
         self.sliding = configuration.sliding.lower()
         if self.sliding != "small":
@@ -721,10 +727,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         All located points are evaluated at once: their displacements from rest, from the origins
         (:meth:`_displacementsFromRestOfLocatedPoints`), the springs the law puts there
         (:meth:`_springsOfLocatedPoints`: the contact's one along :math:`\\bar{n}` at every closed point, the tie's one
-        along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`).
-        The springs are kept for the outputs, for a law that pairs once the displacements from rest, and for a law
-        that keeps stick points the slips (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.slips`), which
-        :meth:`acceptLastState` promotes if this is the evaluation at the accepted configuration.
+        along every axis at every point, the tangential ones of friction at every closed point), and the forces of the
+        springs on the nodes (:meth:`_addForcesOfSprings`). The springs are kept for the outputs, for a law that pairs
+        once the displacements from rest, and for a law that keeps stick points the slips the law gives with the springs
+        (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips`), which :meth:`acceptLastState`
+        promotes if this is the evaluation at the accepted configuration.
         """
 
         self._springs = []
@@ -733,7 +740,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             return
 
         displacementsFromRest = self._displacementsFromRestOfLocatedPoints(U_np, dU)
-        gaps, springs = self._springsOfLocatedPoints(displacementsFromRest, timeStep)
+        gaps, springs, slips = self._springsOfLocatedPoints(displacementsFromRest, timeStep)
         for spring in springs:
             self._addForcesOfSprings(P, K, spring)
 
@@ -744,9 +751,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         if self.law.pairsOnce:
             self._displacementsFromRestOfLocatedAtTheLastEvaluation = displacementsFromRest
         if self.law.keepsStickPoints:
-            self._slipsOfLocatedAtTheLastEvaluation = self.law.slips(
-                self.penalty * self._areasOfLocated, gaps, self._normalsOfLocated, displacementsFromRest
-            )
+            self._slipsOfLocatedAtTheLastEvaluation = slips
 
     def acceptLastState(self):
         """Promote what the last evaluation, the one at the accepted configuration (see
@@ -771,8 +776,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :math:`\\boldsymbol{d} = \\boldsymbol{x}_p - N^m \\cdot x^m - \\boldsymbol{r}_0`, told from the origins (see :ref:`contact-origins`): the displacement from rest
         at the zero solution of the block, the same in every evaluation until the
         points are located anew, plus the difference of the displacements of the points and of their master points
-        (:meth:`_relativeDisplacementsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero unless
-        the law pairs once: a contact point rests on its master point.
+        (:meth:`_relativeDisplacementsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero for
+        contact, where a contact point rests on its master point; where the point was tied for a law that pairs once;
+        and its stick point for a law that keeps one (friction, :ref:`contact-friction`).
 
         Parameters
         ----------
@@ -822,18 +828,21 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     def _springsOfLocatedPoints(
         self, displacementsFromRest: np.ndarray, timeStep: TimeStep | None, smallestGaps: np.ndarray | None = None
-    ) -> tuple[np.ndarray, list[PenaltySprings]]:
-        """The penalty springs the law puts at the located points, from their displacements from rest.
+    ) -> tuple[np.ndarray, list[PenaltySprings], np.ndarray]:
+        """The penalty springs the law puts at the located points, from their displacements from rest, and the slips
+        of their stick points (zero but for a law that keeps stick points).
 
         What the constraint gives the law is the same for every law: the penalty times the area of each point, its
         frozen normal :math:`\\bar{n}`, its displacement from rest :math:`\\boldsymbol{d} = \\boldsymbol{x} -
-        \\boldsymbol{x}^m - \\boldsymbol{r}_0` (the resting offset :math:`\\boldsymbol{r}_0` is zero unless the law
-        pairs once), and its gap :math:`g = \\bar{n} \\cdot \\boldsymbol{d}`, less the part of the initial overlap
-        it does not count (all of an adjusted one, the part of one pushed apart that the ramp has not fed in yet;
-        :meth:`_gapsOfLocatedPoints`). Every one of them is affine in the displacements with a constant gradient, so
-        the tangent is that of the springs alone. The contact law puts one spring along :math:`\\bar{n}` at every
-        closed point, the tie one along every axis :math:`\\boldsymbol{e}_i` at every point, of the stretch
-        :math:`d_i`.
+        \\boldsymbol{x}^m - \\boldsymbol{r}_0` (the resting offset :math:`\\boldsymbol{r}_0`: zero for contact,
+        where the point was tied for a law that pairs once, the stick point for a law that keeps one), and its gap
+        :math:`g = \\bar{n} \\cdot \\boldsymbol{d}`, less the part of the initial overlap it does not count (all of an
+        adjusted one, the part of one pushed apart that the ramp has not fed in yet; :meth:`_gapsOfLocatedPoints`).
+        Every one of them is affine in the displacements with a constant gradient, so the tangent is that of the springs
+        alone. The contact law puts one spring along :math:`\\bar{n}` at every closed point, the tie one along every
+        axis :math:`\\boldsymbol{e}_i` at every point, of the stretch :math:`d_i`, and friction adds the tangential
+        springs of Coulomb's rule at every closed point
+        (:class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw`).
 
         The force (:meth:`_addForcesOfSprings`), the bound of the stiffness
         (:meth:`addBoundOfAbsoluteStiffnessTimes`) and the outputs go through the same springs. The bound over the next
@@ -853,14 +862,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Returns
         -------
         tuple
-            The gaps the law sees (nLocated) of the located points, and the springs.
+            The gaps the law sees (nLocated) of the located points, the springs, and the slips of the stick points,
+            (nLocated, nDim).
         """
 
         gaps = self._gapsOfLocatedPoints(displacementsFromRest, timeStep) if smallestGaps is None else smallestGaps
-        springs = self.law.springs(
+        springs, slips = self.law.springsAndSlips(
             self.penalty * self._areasOfLocated, gaps, self._normalsOfLocated, displacementsFromRest
         )
-        return gaps, springs
+        return gaps, springs, slips
 
     def _gapsOfLocatedPointsAt(self, U_np: np.ndarray, dU: np.ndarray, timeStep: TimeStep | None) -> np.ndarray:
         """The gaps of the located points as the law sees them at a state (:meth:`_gapsOfLocatedPoints`).
@@ -1458,9 +1468,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :ref:`contact-friction`): a point paired before and now keeps its stick point where it is, so its resting
         offset is shifted by the move of its master point, :math:`\\boldsymbol{r}_0 \\leftarrow \\boldsymbol{r}_0 +
         \\boldsymbol{x}^m_\\mathrm{before} - \\boldsymbol{x}^m`, both in the configuration of the model, and laid into
-        the tangent plane of its new normal :math:`\\bar{\\boldsymbol{n}}`. So the tangential part of its displacement
-        from rest is carried over (turned into the new tangent plane), and its gap is the one of the new pairing. A
-        point paired anew rests on its master point.
+        the tangent plane of its new normal :math:`\\bar{\\boldsymbol{n}}`. Its gap is the one of the new pairing, and
+        its tangential stretch is the one from the stick point measured in the new tangent plane: the projection of its
+        whole displacement from rest of the old pairing, :math:`(\\boldsymbol{I} - \\bar{\\boldsymbol{n}} \\otimes
+        \\bar{\\boldsymbol{n}})\\, \\boldsymbol{d}_\\mathrm{before}`. A point paired anew rests on its master point.
+
+        Where the normal turns by :math:`\\theta`, that stretch differs from the old one by the order of :math:`|g|
+        \\theta` with the penetration :math:`g`, the order of the error of the normal frozen within an increment, which
+        vanishes with the penetration. Turning the old stretch instead would keep its length, but move the stick point:
+        then a re-pairing at an unchanged configuration would change the force of a sticking point, and the result would
+        depend on how often the connectivity is updated.
 
         Parameters
         ----------
@@ -2038,7 +2055,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         such as the faces of particles), and the parent face nodes of each point's master facet, a copy of its own per
         point. The points of finite elements have a copy of their own of their slave nodes as well.
         The tie's springs along different axes act on different components of the nodes. The coupling of a friction
-        spring that slips to the gap is not symmetric; it is bounded as the default bound of a tangent bounds it
+        spring to the gap, of slipping, also while the point sticks, since it may slip within the increment
+        (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound`), is not
+        symmetric; it is bounded as the default bound of a tangent bounds it
         (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
         """
 
@@ -2049,7 +2068,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         smallestGaps = None
         if nextIncrement is not None:
             smallestGaps = smallestGapsWithin(nextIncrement, self._gapsOfLocatedPointsAt, U_np, dU, timeStep)
-        _, springs = self._springsOfLocatedPoints(
+        _, springs, _ = self._springsOfLocatedPoints(
             self._displacementsFromRestOfLocatedPoints(U_np, dU), timeStep, smallestGaps
         )
         if not springs:
@@ -2073,11 +2092,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         for spring in springs:
             gradient = gradientAlong(spring.points, spring.directions)
             addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffnessOfTheBound, gradient)
-            if spring.couplingStiffness is not None:
+            if spring.couplingStiffnessOfTheBound is not None:
                 addBoundOfAbsoluteCouplingOfSprings(
                     bound,
                     weights,
-                    spring.couplingStiffness,
+                    spring.couplingStiffnessOfTheBound,
                     gradient,
                     gradientAlong(spring.points, spring.coupledDirections),
                 )

@@ -166,10 +166,11 @@ def test_the_bound_holds_the_tangent_and_takes_the_stiffness_of_sticking(slide):
     """The bound of the stiffness the critical time step takes is at least the default bound of the tangent, the
     larger of the row sums of :math:`|K|` and of its symmetric part, in every row; and it is the same sticking and
     slipping, since a point that slips may stick within the next increment (the stiffness of sticking along every
-    tangent direction, and the coupling while it slips)."""
+    tangent direction, and the coupling of slipping also while it sticks). The increments are not accepted, so that
+    the points slip at the state of the bound (an accepted slip puts them on the cone)."""
 
     friction = _Friction()
-    friction.increment([slide * STRETCH_ON_THE_CONE, 0.0, 0.0])
+    friction.increment([slide * STRETCH_ON_THE_CONE, 0.0, 0.0], accept=False)
     contact = friction.contact
     U, dU = friction.solution(), np.zeros(contact.nDof)
     weights = np.random.default_rng(3).uniform(0.5, 2.0, contact.nDof)
@@ -179,10 +180,11 @@ def test_the_bound_holds_the_tangent_and_takes_the_stiffness_of_sticking(slide):
     assert np.all(bound >= ofTheTangent * (1 - 1e-12))
 
     sticking = _Friction()
-    sticking.increment([0.3 * STRETCH_ON_THE_CONE, 0.0, 0.0])
+    sticking.increment([0.3 * STRETCH_ON_THE_CONE, 0.0, 0.0], accept=False)
     boundSticking = np.zeros(contact.nDof)
     sticking.contact.addBoundOfAbsoluteStiffnessTimes(sticking.solution(), dU, weights, boundSticking, None)
-    assert np.all(bound >= boundSticking * (1 - 1e-12))
+    # a point that sticks may slip within the next increment, and one that slips may stick: the same bound
+    np.testing.assert_allclose(bound, boundSticking, rtol=1e-12)
 
     frictionless = _Friction(mu=0.0)
     frictionless.increment([slide * STRETCH_ON_THE_CONE, 0.0, 0.0])
@@ -326,8 +328,10 @@ def test_friction_is_for_contact_with_a_non_negative_coefficient():
         _Friction(contactType="tied")
     with pytest.raises(ValueError, match="must not be negative"):
         _Friction(mu=-0.1)
-    with pytest.raises(ValueError, match="tangential penalty must be positive"):
+    with pytest.raises(ValueError, match="Constraint '.*': The tangential penalty must be positive"):
         _Friction(tangentPenalty=0.0)
+    with pytest.raises(ValueError, match="Constraint '.*': tangentPenalty .* needs mu > 0"):
+        _Friction(mu=0.0, tangentPenalty=1.0e3)
     assert isinstance(_Friction().contact.law, CoulombFrictionPenaltyLaw)
     assert isinstance(_Friction(mu=0.0).contact.law, LinearPenaltyLaw)
 
@@ -350,7 +354,9 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
         np.testing.assert_allclose(along.stiffness[0], 0.0)
         np.testing.assert_allclose(along.couplingStiffness[0], -0.5 * 10.0)
         np.testing.assert_allclose(along.stiffnessOfTheBound[0], 20.0)
-        slips = law.slips(np.array([10.0]), gap, normal, stretch)
+        np.testing.assert_allclose(along.couplingStiffnessOfTheBound[0], -0.5 * 10.0)
+        springsWithTheSlips, slips = law.springsAndSlips(np.array([10.0]), gap, normal, stretch)
+        np.testing.assert_array_equal(springsWithTheSlips[1].forces, along.forces)
         np.testing.assert_allclose(slips[0], (length - 0.5 * -normalForce / 20.0) * tangential / length)
         assert len(springs) == len(normal[0])
         if len(springs) == 3:
@@ -361,7 +367,14 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
         np.testing.assert_allclose(along.forces[0], 20.0 * 0.01 * length)
         np.testing.assert_allclose(along.stiffness[0], 20.0)
         assert along.couplingStiffness is None
-        np.testing.assert_array_equal(law.slips(np.array([10.0]), gap, normal, withinTheCone[None, :]), 0.0)
+        # it may slip within the next increment: the bound takes the coupling of slipping
+        np.testing.assert_allclose(along.couplingStiffnessOfTheBound[0], -0.5 * 10.0)
+        np.testing.assert_array_equal(
+            law.springsAndSlips(np.array([10.0]), gap, normal, withinTheCone[None, :])[1], 0.0
+        )
+
+    with pytest.raises(TypeError, match="displacementsFromRest"):
+        law.springs(np.array([10.0]), np.array([-0.1]), np.array([[0.0, 1.0]]))
 
 
 # --- A block on a plane: the implicit and the explicit solver ----------------------------------------------------
