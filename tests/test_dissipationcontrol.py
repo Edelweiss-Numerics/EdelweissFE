@@ -409,22 +409,67 @@ def test_an_elastic_iterate_without_a_secant_follows_the_load_parameter():
     assert ddLambda == pytest.approx(0.1 * 2.0)
 
 
-@pytest.mark.parametrize("extrapolatesAfterCutback", [True, False])
-def test_the_prediction_survives_a_cutback_only_for_a_controller_that_asks_for_it(extrapolatesAfterCutback):
-    """After a failed increment, NIST drops the prediction; the dissipation controller keeps it, since a zero
-    prediction may start the smaller increment on an elastic unloading branch."""
+def _arcLengthSolver(controller):
+    """A NISTPArcLength with the default options of the prediction and the controller of a step, without a model."""
 
     from edelweissfe.solvers.nonlinearimplicitstaticparallelarclength import (
         NISTPArcLength,
     )
 
-    controller = _controller([_Element(1)], displacement=1.0)
-    controller.extrapolatesAfterCutback = extrapolatesAfterCutback
     solver = object.__new__(NISTPArcLength)
-    solver.options = {"retryWithoutExtrapolation": False}
+    solver.options = {"retryWithoutExtrapolation": False, "extrapolateAcrossConnectivityChange": False}
     solver.arcLengthController = controller
+    return solver
+
+
+@pytest.mark.parametrize("deck", ["DissipationControlSnapBacks", "DissipationControlSnapBacksThreshold"])
+def test_a_step_without_a_prediction_is_refused(deck):
+    """From a zero prediction, an increment past a peak finds the elastic unloading branch, an equilibrium on which
+    nothing dissipates, and the controller follows it: the decks above end after the first of their three
+    snap-backs."""
+
+    inputFile = parseInputFile(str(TESTFILES / deck / "test.inp"))
+    inputFile["step"][0]["moduleoptions"]["options"][0]["extrapolation"] = "off"
+
+    with pytest.raises(ValueError, match="arcLengthController=control: the controller needs a prediction"):
+        finiteElementSimulation(inputFile, verbose=False, suppressPlots=True)
+
+
+@pytest.mark.parametrize("needsPrediction", [True, False])
+def test_the_prediction_survives_a_cutback_only_for_a_controller_that_needs_it(needsPrediction):
+    """After a failed increment, NIST drops the prediction; the dissipation controller keeps it, since a zero
+    prediction may start the smaller increment on an elastic unloading branch."""
+
+    controller = _controller([_Element(1)], displacement=1.0)
+    controller.needsPrediction = needsPrediction
+    solver = _arcLengthSolver(controller)
     solver.prevTimeStep = lastAccepted = _timeStep(0.1)
 
     solver.forgetPredictionAfterFailure()
 
-    assert solver.prevTimeStep is (lastAccepted if extrapolatesAfterCutback else None)
+    assert solver.prevTimeStep is (lastAccepted if needsPrediction else None)
+
+
+@pytest.mark.parametrize("needsPrediction", [True, False])
+def test_the_prediction_survives_a_new_pairing_only_for_a_controller_that_needs_it(needsPrediction):
+    """A contact search that pairs anew rebuilds the discrete system on the same numbering; NIST then drops the
+    prediction (without ``extrapolateAcrossConnectivityChange``), the dissipation controller keeps it. Neither keeps
+    it across a new numbering or a new mesh."""
+
+    from types import SimpleNamespace
+
+    from edelweissfe.models.change import Change
+
+    controller = _controller([_Element(1)], displacement=1.0)
+    controller.needsPrediction = needsPrediction
+    solver = _arcLengthSolver(controller)
+    solver.dofNumberingOfLastIncrement = "numbering of the last increment"
+    solver.system = SimpleNamespace(numbering=SimpleNamespace(digest="numbering of the last increment"))
+
+    assert solver.predictionSurvives(Change.NONE)
+    assert solver.predictionSurvives(Change.LOCATIONS) is needsPrediction
+    assert solver.predictionSurvives(Change.NUMBERING) is needsPrediction
+    assert not solver.predictionSurvives(Change.MESH)
+
+    solver.system.numbering.digest = "a new numbering"
+    assert not solver.predictionSurvives(Change.LOCATIONS)
