@@ -911,47 +911,49 @@ struct BorderedOperator {
   }
 };
 
-namespace amgcl::backend {
-  /// y <- alpha [A a; c^T d] x + beta y, for the Krylov solve on a BorderedOperator
-  template < class Alpha, class Vector1, class Beta, class Vector2 >
-  struct spmv_impl< Alpha, BorderedOperator, Vector1, Beta, Vector2 > {
-    static void apply( Alpha alpha, const BorderedOperator& K, const Vector1& x, Beta beta, Vector2& y )
-    {
-      const ptrdiff_t n  = K.n;
-      const double*   xp = &x[0];
-      double*         yp = &y[0];
-      const double    xi = xp[n];
-      // the border row first: y's last entry is overwritten below, and x is not y
-      const double rowTimesX = K.rowDot( xp );
-      const double yLast     = yp[n];
+namespace amgcl {
+  namespace backend {
+    /// y <- alpha [A a; c^T d] x + beta y, for the Krylov solve on a BorderedOperator
+    template < class Alpha, class Vector1, class Beta, class Vector2 >
+    struct spmv_impl< Alpha, BorderedOperator, Vector1, Beta, Vector2 > {
+      static void apply( Alpha alpha, const BorderedOperator& K, const Vector1& x, Beta beta, Vector2& y )
+      {
+        const ptrdiff_t n  = K.n;
+        const double*   xp = &x[0];
+        double*         yp = &y[0];
+        const double    xi = xp[n];
+        // the border row first: y's last entry is overwritten below, and x is not y
+        const double rowTimesX = K.rowDot( xp );
+        const double yLast     = yp[n];
 
-      auto xRange = amgcl::make_iterator_range( xp, xp + n );
-      auto yRange = amgcl::make_iterator_range( yp, yp + n );
-      amgcl::backend::spmv( alpha, K.A, xRange, beta, yRange );
-      K.addColumn( alpha, xi, yp );
-      yp[n] = alpha * ( rowTimesX + K.corner * xi ) + ( beta ? beta * yLast : 0.0 );
-    }
-  };
+        auto xRange = amgcl::make_iterator_range( xp, xp + n );
+        auto yRange = amgcl::make_iterator_range( yp, yp + n );
+        amgcl::backend::spmv( alpha, K.A, xRange, beta, yRange );
+        K.addColumn( alpha, xi, yp );
+        yp[n] = alpha * ( rowTimesX + K.corner * xi ) + ( beta ? beta * yLast : 0.0 );
+      }
+    };
 
-  /// r <- rhs - [A a; c^T d] x, for the Krylov solve on a BorderedOperator
-  template < class Vector1, class Vector2, class Vector3 >
-  struct residual_impl< BorderedOperator, Vector1, Vector2, Vector3 > {
-    static void apply( const Vector1& rhs, const BorderedOperator& K, const Vector2& x, Vector3& r )
-    {
-      const ptrdiff_t n      = K.n;
-      const double*   rhsp   = &rhs[0];
-      const double*   xp     = &x[0];
-      double*         rp     = &r[0];
-      const double    xi     = xp[n];
-      auto            rhsRng = amgcl::make_iterator_range( rhsp, rhsp + n );
-      auto            xRange = amgcl::make_iterator_range( xp, xp + n );
-      auto            rRange = amgcl::make_iterator_range( rp, rp + n );
-      amgcl::backend::residual( rhsRng, K.A, xRange, rRange );
-      K.addColumn( -1.0, xi, rp );
-      rp[n] = rhsp[n] - K.rowDot( xp ) - K.corner * xi;
-    }
-  };
-} // namespace amgcl::backend
+    /// r <- rhs - [A a; c^T d] x, for the Krylov solve on a BorderedOperator
+    template < class Vector1, class Vector2, class Vector3 >
+    struct residual_impl< BorderedOperator, Vector1, Vector2, Vector3 > {
+      static void apply( const Vector1& rhs, const BorderedOperator& K, const Vector2& x, Vector3& r )
+      {
+        const ptrdiff_t n      = K.n;
+        const double*   rhsp   = &rhs[0];
+        const double*   xp     = &x[0];
+        double*         rp     = &r[0];
+        const double    xi     = xp[n];
+        auto            rhsRng = amgcl::make_iterator_range( rhsp, rhsp + n );
+        auto            xRange = amgcl::make_iterator_range( xp, xp + n );
+        auto            rRange = amgcl::make_iterator_range( rp, rp + n );
+        amgcl::backend::residual( rhsRng, K.A, xRange, rRange );
+        K.addColumn( -1.0, xi, rp );
+        rp[n] = rhsp[n] - K.rowDot( xp ) - K.corner * xi;
+      }
+    };
+  } // namespace backend
+} // namespace amgcl
 
 // Bridges AMGCL's own native amgcl::solver::lgmres (an outer Krylov solve running entirely on
 // the OpenMP-threaded builtin backend) to a preconditioner in Python -- the component tree under LGMRES or FGMRES
