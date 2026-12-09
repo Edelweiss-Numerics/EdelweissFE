@@ -494,6 +494,18 @@ class Preconditioner:
         empty for most."""
         return ()
 
+    def setAbsoluteTolerance(self, absoluteTolerance: "float | None") -> None:
+        """Solve to the absolute residual ``absoluteTolerance`` instead of the relative tolerance of the solve, until
+        it is set back to ``None``: for the further right-hand sides of a solve with several (see
+        :meth:`~edelweissfe.linsolve.composition.solver.ComposedLinearSolver._solveColumns`). It goes to the Krylov
+        solver whose record :meth:`solveRecord` gives -- this component's own, else that of the first child that has
+        one --, which solves the system of this component; Krylov solves inside its preconditioner keep their
+        tolerances. A tree without a Krylov solver solves exactly and ignores it."""
+        for _, child in self.children():
+            if child.containsKrylovSolver:
+                child.setAbsoluteTolerance(absoluteTolerance)
+                return
+
     def solveRecord(self):
         """What the last Krylov solve in this component did, a
         :class:`~edelweissfe.linsolve.composition.krylov.SolveRecord`: a Krylov solver's own, else that of the first

@@ -353,11 +353,15 @@ class KrylovSolver(Preconditioner):
         self.residualGapCompensation = residualGapCompensation
         self.A = None
         self.eta = None
+        #: The absolute residual a solve is held to instead of :attr:`eta`, or ``None``, see
+        #: :meth:`setAbsoluteTolerance`.
+        self.absoluteTolerance = None
         self._context = None
         #: Of the last solve: its outer iterations, its true relative residual, whether it stopped at the cap, and
         #: whether the preconditioner was rebuilt for it (and why).
         self.lastIterations = None
         self.lastResidual = None
+        self.lastEta = None
         self.lastCapHit = False
         self.lastTrueResidualRestarts = 0
         self.lastScaledSystem = False
@@ -421,18 +425,32 @@ class KrylovSolver(Preconditioner):
             self._krylov = PyAMGCLKrylovSolver(n, self.method, self._parameters())
         return self._krylov
 
+    def setAbsoluteTolerance(self, absoluteTolerance: "float | None") -> None:
+        self.absoluteTolerance = absoluteTolerance
+
     def _apply(self, b: np.ndarray) -> np.ndarray:
         """The solve: a first pass, and on a diagonally scaled matrix the true-residual restarts while the true residual
-        misses :math:`\\eta` (see ``trueResidualRestarts``)."""
+        misses :math:`\\eta` (see ``trueResidualRestarts``).
+
+        Held to an absolute residual (:meth:`setAbsoluteTolerance`, a further right-hand side of the same matrix), the
+        solve takes that residual relative to the norm of ``b`` as its :math:`\\eta`, for the first pass and the
+        restarts alike, and leaves the solver as it found it: the residual gap it learns and the staleness of the
+        preconditioner are those of the solve the relative tolerance was set for."""
         # on D A D (DiagonalScaling(LGMRES(...))): the method converges the scaled residual, not the true one
         onScaledSystem = self.A.scaling is not None
-        eta = self.eta
+        furtherRightHandSide = self.absoluteTolerance is not None
+        if furtherRightHandSide:
+            # in the physical variables, in which the true residual is measured (b = D^-1 b̂ on a scaled matrix)
+            normOfB = np.linalg.norm(b / self.A.scaling) if onScaledSystem else np.linalg.norm(b)
+            eta = min(max(self.absoluteTolerance / max(normOfB, 1e-300), 1e-14), 1.0)
+        else:
+            eta = self.eta
         compensating = self.residualGapCompensation is not None and onScaledSystem
         passTolerance = self.residualGapCompensation.firstPassTolerance(eta) if compensating else eta
         with performancetiming.timeit("outer Krylov solve"):
             x, iterations, capHit = self._pass(b, passTolerance)
             trueResidual, scaledResidual = self._residuals(b, x, onScaledSystem)
-        if compensating:
+        if compensating and not furtherRightHandSide:
             self.residualGapCompensation.learn(trueResidual, scaledResidual)
         trueResidualRestarts = 0
         with performancetiming.timeit("true-residual restarts"):
@@ -463,10 +481,12 @@ class KrylovSolver(Preconditioner):
                 )
         self.lastIterations = iterations
         self.lastResidual = trueResidual
+        self.lastEta = eta
         self.lastCapHit = capHit
         self.lastTrueResidualRestarts = trueResidualRestarts
         self.lastScaledSystem = onScaledSystem
-        self._judgeStaleness()
+        if not furtherRightHandSide:
+            self._judgeStaleness()
         return x
 
     def _pass(self, b: np.ndarray, tolerance: float, x0: np.ndarray = None) -> tuple:
@@ -523,7 +543,7 @@ class KrylovSolver(Preconditioner):
         return SolveRecord(
             iterations=self.lastIterations,
             residual=self.lastResidual,
-            eta=self.eta,
+            eta=self.lastEta,
             capHit=self.lastCapHit,
             trueResidualRestarts=self.lastTrueResidualRestarts,
             rebuildReason=self.lastRebuildReason,

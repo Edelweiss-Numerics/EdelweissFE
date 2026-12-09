@@ -54,6 +54,13 @@ an input file the ``blockamg`` data line ``reusePreconditioner=true``, keeps it 
 through the adapter's ``residualGrowthFactor``; for a plain solve to a fixed tolerance, write
 ``LGMRES(..., tolerance=FixedTolerance(1e-8))``.
 
+A solve with several right-hand sides (the out-of-balance force and the reference load of an arc-length method) sets
+its tolerance by the first column alone. Every further column is solved, with the same set-up, to the absolute
+residual :math:`\eta \lVert b_1 \rVert` the first column may keep: the reference load can be orders of magnitude
+larger than the out-of-balance force, and the arc-length method adds its correction, times the change of the load
+parameter, to the correction of the out-of-balance force. The outer iterations of all columns count in the "linear
+solve" column of the iteration table.
+
 ``script`` is a path relative to the working directory, like the output files of the run (only ``*include`` is
 relative to the including input file): ``script=solver.py`` finds a script next to the input file when the simulation
 is started in the directory of the input file, as ``run_tests_edelweissfe`` does.
