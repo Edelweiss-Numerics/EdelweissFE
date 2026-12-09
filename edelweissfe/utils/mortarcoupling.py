@@ -166,6 +166,13 @@ class MortarCoupling:
     outOfReachGaussPoints
         3D Gauss points dropped because their points on the two surfaces lie farther apart than the reach
         of the search (see :func:`_segment3D`).
+    segments
+        The integration segments, one :class:`MortarSegment` per clip polygon (3D) or per facet pair
+        (2D); None unless :func:`computeMortarCoupling` was asked to record them.
+    integrationCells, gaussPoints
+        The triangles each clip polygon is integrated on (3D, :class:`MortarIntegrationCell`) and the
+        Gauss points of the coupling (:class:`MortarGaussPoint`); None unless
+        :func:`computeMortarCoupling` was asked to record the integration.
     """
 
     D: csr_matrix
@@ -180,6 +187,96 @@ class MortarCoupling:
     reattributedGaussPoints: int = 0
     droppedGaussPoints: int = 0
     outOfReachGaussPoints: int = 0
+    segments: list | None = None
+    integrationCells: list | None = None
+    gaussPoints: list | None = None
+
+
+@dataclass
+class MortarSegment:
+    """One integration segment, for visualisation: in 3D a clip polygon of a slave and a master
+    (sub-)segment in the auxiliary plane, in 2D the overlap of a slave and a master element.
+
+    Attributes
+    ----------
+    slave, master
+        The element numbers of the slave and the master facet.
+    xi
+        ``(nVertices, dim - 1)`` the natural coordinates of the vertices on the slave facet; in 3D
+        the clip polygon's vertices mapped back along ``n0`` (Popp et al. 2010, Eq. A12), in 2D points
+        along ``[a1, b1]``.
+    x
+        ``(nVertices, dim)`` the vertices on the slave surface, ``x(xi)``.
+    size
+        The area of the clip polygon in the auxiliary plane (3D), or the length of the segment on the
+        slave element (2D).
+    """
+
+    slave: int
+    master: int
+    xi: np.ndarray
+    x: np.ndarray
+    size: float
+
+
+@dataclass
+class MortarIntegrationCell:
+    """One triangle of the fan triangulation of a clip polygon (3D), for visualisation.
+
+    Attributes
+    ----------
+    segment
+        The index of its clip polygon in :attr:`MortarCoupling.segments`.
+    slave, master
+        The element numbers of the slave and the master facet of the clip polygon.
+    xi, x
+        ``(3, 2)`` and ``(3, 3)`` its vertices on the slave facet, as for :class:`MortarSegment`.
+    area
+        Its area in the auxiliary plane.
+    """
+
+    segment: int
+    slave: int
+    master: int
+    xi: np.ndarray
+    x: np.ndarray
+    area: float
+
+
+@dataclass
+class MortarGaussPoint:
+    """One Gauss point of the coupling, for visualisation.
+
+    Attributes
+    ----------
+    segment, cell
+        The index of the segment (clip polygon in 3D, facet pair in 2D) that produced it, and in 3D of
+        its triangle in :attr:`MortarCoupling.integrationCells` (-1 in 2D).
+    slave, master
+        The element numbers of the slave and the master facet the point is attributed to; in 3D they
+        differ from those of its segment where :func:`_locate` attributed it to a neighbour.
+    xi
+        Its natural coordinates on the slave facet.
+    x
+        The point on the slave surface.
+    weight
+        Its integration weight, the area (3D) or length (2D) it stands for, without the thickness of a
+        plane element.
+    gap
+        The normal gap there, ``n . (x_master - x_slave)`` with the interpolated normal: positive open.
+    normal
+        That normal.
+    """
+
+    segment: int
+    cell: int
+    slave: int
+    master: int
+    xi: np.ndarray
+    x: np.ndarray
+    weight: float
+    gap: float
+    normal: np.ndarray
 
 
 def _subCellElement(nNodes: int, elementClass):
@@ -223,6 +320,8 @@ def computeMortarCoupling(
     elementClass,
     searchMargin: float = 0.0,
     thickness: dict | None = None,
+    recordSegments: bool = False,
+    recordIntegration: bool = False,
     testFunctions: str = "dual",
 ) -> MortarCoupling:
     """Segment the two surfaces against each other and integrate the coupling.
@@ -254,6 +353,13 @@ def computeMortarCoupling(
         takes the lengths; so does the dual basis for a constant thickness, while on an axisymmetric
         element it is made biorthogonal with respect to ``2 pi R ds``, so that D stays diagonal.
         Elements not in it, and every element when it is None, have thickness one.
+    recordSegments
+        Whether to keep the integration segments as :attr:`MortarCoupling.segments`, for output;
+        they take no part in the coupling.
+    recordIntegration
+        Whether to keep, in addition, the integration triangles and the Gauss points
+        (:attr:`MortarCoupling.integrationCells`, :attr:`MortarCoupling.gaussPoints`); implies
+        ``recordSegments``.
     testFunctions
         The functions the rows of D, M and of the gap matrices are weighted with: ``"dual"``, the dual basis
         (D diagonal; for the Lagrange multipliers, which it lets condense), or ``"standard"``, the
@@ -261,7 +367,16 @@ def computeMortarCoupling(
         :func:`_assembleSlaveElement`).
     """
     nSlave, nMaster = len(slaveIndex), len(masterIndex)
-    result = MortarCoupling(None, None, [], [], np.zeros(nSlave))
+    result = MortarCoupling(
+        None,
+        None,
+        [],
+        [],
+        np.zeros(nSlave),
+        segments=[] if recordSegments or recordIntegration else None,
+        integrationCells=[] if recordIntegration else None,
+        gaussPoints=[] if recordIntegration else None,
+    )
 
     # Broad phase: a bounding volume hierarchy over the mortar facets (Ericson 2005).
     facetsWithBounds = []
@@ -289,7 +404,7 @@ def computeMortarCoupling(
         )
         return candidates
 
-    if dim == 3 and getNumberOfWorkerThreads() > 1 and len(nonMortarFacets) > 1:
+    if dim == 3 and result.segments is None and getNumberOfWorkerThreads() > 1 and len(nonMortarFacets) > 1:
         # The slave elements are segmented independently, chunk by chunk on the thread pool. Every chunk
         # collects its Gauss point records and counters on its own (_ChunkSink); they are merged in the order of
         # the chunks, so every record list and every counter is the one of the serial loop, bitwise. The
@@ -385,7 +500,11 @@ class _Owners:
 class _ChunkSink:
     """What the segmentation of a chunk of slave elements produces, collected apart from the other chunks:
     the Gauss point records per slave element they are attributed to, and the counters of
-    :class:`MortarCoupling`. Stands in for the result in :func:`_segment3D`."""
+    :class:`MortarCoupling`. Stands in for the result in :func:`_segment3D`; it records no segments."""
+
+    segments = None
+    integrationCells = None
+    gaussPoints = None
 
     def __init__(self):
         self.nonConvex = []
@@ -523,12 +642,24 @@ def _segment3D(context, candidates, owners, coordinates, elementClass, result, r
                 polygon = sutherlandHodgmanClip(qM, qS)
                 if len(polygon) < 3:
                     continue
+                segment = None
+                if result.segments is not None:
+                    segment = _recordSegment3D(context, qSFull, plane, mEl, polygon, minimumArea, result.segments)
 
                 for tri in triangulatePolygon(polygon):
                     v0, v1, v2 = tri
                     area = abs((v1[0] - v0[0]) * (v2[1] - v0[1]) - (v2[0] - v0[0]) * (v1[1] - v0[1]))
                     if area < minimumArea:
                         continue
+                    cell = None
+                    if result.integrationCells is not None and segment is not None:
+                        cell = len(result.integrationCells)
+                        xi, x = zip(*(_onSlave(context, qSFull, plane, v) for v in (v0, v1, v2)))
+                        result.integrationCells.append(
+                            MortarIntegrationCell(
+                                segment, sEl.elNumber, mEl.elNumber, np.array(xi), np.array(x), 0.5 * area
+                            )
+                        )
                     # The points of the cell, grouped by the pair of facets they are attributed to.
                     groups = {}
                     for g, (L1, L2) in enumerate(triangleGaussPoints):
@@ -556,6 +687,23 @@ def _segment3D(context, candidates, owners, coordinates, elementClass, result, r
                                 )
                         key = (ownS.elNumber, ownM.elNumber)
                         groups.setdefault(key, (ownS, ownM, []))[2].append((g, xiS, xiM))
+                        if cell is not None:
+                            owner = owners.context(ownS)
+                            NS = ownS.getShapeFunctions(xiS)
+                            xM = ownM.getShapeFunctions(xiM) @ np.array([coordinates[nd] for nd in ownM.nodes])
+                            result.gaussPoints.append(
+                                _gaussPoint(
+                                    segment,
+                                    cell,
+                                    ownS,
+                                    ownM,
+                                    xiS,
+                                    NS @ owner.coords,
+                                    xM,
+                                    NS @ owner.normals,
+                                    area * triangleGaussWeights[g],
+                                )
+                            )
 
                     for ownS, ownM, points in groups.values():
                         owner = owners.context(ownS)
@@ -572,6 +720,54 @@ def _segment3D(context, candidates, owners, coordinates, elementClass, result, r
                         # The element Jacobian |x,xi x x,eta| (cf. ContactElement.getJacobianAndAreaWeight).
                         tangents = np.einsum("gak,ki->gai", dNdxiS, owner.coords)
                         records.Je.extend(np.linalg.norm(np.cross(tangents[:, 0], tangents[:, 1]), axis=1))
+
+
+def _polygonArea(polygon) -> float:
+    """The area of a plane polygon (shoelace formula)."""
+    p = np.asarray(polygon)
+    return 0.5 * abs(float(np.dot(p[:, 0], np.roll(p[:, 1], -1)) - np.dot(p[:, 1], np.roll(p[:, 0], -1))))
+
+
+def _onSlave(context, qSFull, plane, vertex):
+    """A point of the auxiliary plane mapped back onto the slave facet along ``n0``, as the Gauss points
+    are (Popp et al. 2010, Eq. A12): its natural coordinates and position. A point whose back-mapping
+    does not converge stays in the auxiliary plane."""
+    xi, ok = mapPlaneToNatural(context.el, qSFull, vertex)
+    if ok:
+        return xi, context.el.getShapeFunctions(xi) @ context.coords
+    return xi, plane.x0 + vertex[0] * plane.t1 + vertex[1] * plane.t2
+
+
+def _gaussPoint(segment, cell, sEl, mEl, xi, xS, xM, normalRaw, weight) -> "MortarGaussPoint":
+    normal = normalRaw / np.linalg.norm(normalRaw)
+    return MortarGaussPoint(
+        segment, cell, sEl.elNumber, mEl.elNumber, np.asarray(xi), xS, float(weight), float(normal @ (xM - xS)), normal
+    )
+
+
+def _recordSegment3D(context, qSFull, plane, mEl, polygon, minimumArea, segments) -> int | None:
+    """Keep the clip polygon of a slave and a master (sub-)segment, its vertices mapped back onto the
+    slave facet (see :func:`_onSlave`); its index in ``segments``, or None if it is too small to be
+    integrated."""
+    size = _polygonArea(polygon)
+    if 2.0 * size < minimumArea:
+        return None
+    xi, x = zip(*(_onSlave(context, qSFull, plane, vertex) for vertex in polygon))
+    segments.append(MortarSegment(context.el.elNumber, mEl.elNumber, np.array(xi), np.array(x), size))
+    return len(segments) - 1
+
+
+def _recordSegment2D(context, mEl, a1, b1, segments, nPoints=5):
+    """Keep the overlap ``[a1, b1]`` of a slave and a master element, as ``nPoints`` points on the
+    slave element (enough to follow a quadratic one), with its length."""
+    sEl = context.el
+    xi = np.linspace(a1, b1, nPoints if len(sEl.nodes) > 2 else 2)[:, None]
+    x = np.array([sEl.getShapeFunctions(p) @ context.coords for p in xi])
+    length = sum(
+        w * sEl.getJacobianAndAreaWeight(np.array([0.5 * (1.0 - gp) * a1 + 0.5 * (1.0 + gp) * b1]), context.coords)
+        for gp, w in zip(lineGaussPoints[:, 0], lineGaussWeights)
+    )
+    segments.append(MortarSegment(sEl.elNumber, mEl.elNumber, xi, x, float(0.5 * (b1 - a1) * length)))
 
 
 def _projectAlongNormal2D(el, coords, point, direction, xi0=0.0, iterations=20, tol=1e-12):
@@ -653,12 +849,29 @@ def _segment2D(context, candidates, coordinates, records, result):
         b1, b2 = (hi1, hi2) if hi1 < 1.0 else (1.0, min(max(onMaster[1][0], -1.0), 1.0))
         if b1 - a1 < 1e-12:
             continue
+        if result.segments is not None:
+            _recordSegment2D(context, mEl, a1, b1, result.segments)
 
         for gp, w in zip(lineGaussPoints[:, 0], lineGaussWeights):
             # Eq. 46: both sides linear in the segment coordinate.
             xi1 = 0.5 * (1.0 - gp) * a1 + 0.5 * (1.0 + gp) * b1
             xi2 = 0.5 * (1.0 - gp) * a2 + 0.5 * (1.0 + gp) * b2
             Je = sEl.getJacobianAndAreaWeight(np.array([xi1]), context.coords)
+            if result.gaussPoints is not None:
+                NS = sEl.getShapeFunctions(np.array([xi1]))
+                result.gaussPoints.append(
+                    _gaussPoint(
+                        len(result.segments) - 1,
+                        -1,
+                        sEl,
+                        mEl,
+                        [xi1],
+                        NS @ context.coords,
+                        mEl.getShapeFunctions(np.array([xi2])) @ mCoords,
+                        NS @ context.normals,
+                        w * Je * 0.5 * (b1 - a1),
+                    )
+                )
             records.N_s.append(sEl.getShapeFunctions(np.array([xi1])))
             records.master.append(mEl)
             records.N_m.append(mEl.getShapeFunctions(np.array([xi2])))

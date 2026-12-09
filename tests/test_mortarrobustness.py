@@ -286,11 +286,15 @@ class TestTestFunctionsOption(unittest.TestCase):
 
 class TestGaussPointsWithinReach(unittest.TestCase):
     """A mortar facet that rises steeply from the slave facet: the auxiliary plane meets its far part at a grazing
-    angle, and the points there lie farther from the slave facet than the search reaches. They are dropped."""
+    angle, and the points there lie farther from the slave facet than the search reaches. They are dropped, and
+    every point that is kept lies within reach."""
 
     def test_points_beyond_the_reach_are_dropped(self):
         from edelweissfe.constraints.mortarcontact import ContactElement
-        from edelweissfe.utils.mortarcoupling import computeMortarCoupling
+        from edelweissfe.utils.mortarcoupling import (
+            SEARCH_MARGIN_FACTOR,
+            computeMortarCoupling,
+        )
 
         s = _Surfaces()
         slave = [s.facet(_flatFacet(0.0, 1.0, 0.0, 1.0, 0.0), "slave")]
@@ -306,10 +310,13 @@ class TestGaussPointsWithinReach(unittest.TestCase):
             constraint.computeNormals(),
             3,
             ContactElement,
+            recordIntegration=True,
             testFunctions="standard",
         )
+        reach = SEARCH_MARGIN_FACTOR * (1.0 + 1.0)
         self.assertGreater(coupling.outOfReachGaussPoints, 0, "no point beyond reach -- test is vacuous")
-        self.assertGreater(coupling.D.nnz, 0, "no point kept -- test is vacuous")
+        self.assertTrue(coupling.gaussPoints, "no point kept -- test is vacuous")
+        self.assertLessEqual(max(abs(gp.gap) for gp in coupling.gaussPoints), reach)
 
 
 class TestNodeWiseAdjustmentLeavesNodesBesideTheSurface(unittest.TestCase):

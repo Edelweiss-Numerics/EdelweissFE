@@ -482,6 +482,7 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
         "currentWeightTolerance",
         "currentGapTolerance",
         "lastCoupling",
+        "lastCouplingCoordinates",
         "_lastConvergedBuild",
         "_patternNodes",
         "_patternKeys",
@@ -489,11 +490,19 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
     )
     currentNormals = currentD = currentC = currentNodalWeights = currentNodalScale = None
     currentDNonzero = currentDRow = currentCNonzero = currentCRow = currentDnRow = currentCnRow = None
-    currentWeightTolerance = currentGapTolerance = lastCoupling = None
+    currentWeightTolerance = currentGapTolerance = lastCoupling = lastCouplingCoordinates = None
     #: The configuration of the last build at a converged state and what was built there: the nodal normals and
     #: the coupling. A cutback re-attempt builds at the same configuration again and takes them from here (see
     #: :meth:`_buildGeometry`).
     _lastConvergedBuild = None
+    #: Whether every geometry build keeps its integration segments (:attr:`MortarCoupling.segments`
+    #: of :attr:`lastCoupling`) and the coordinates it was built at, for output; set by the
+    #: ``mortarsegments`` output manager. The coupling itself does not depend on it.
+    recordSegments = False
+    #: Whether, in addition, every geometry build keeps the integration triangles and the Gauss points
+    #: (:attr:`MortarCoupling.integrationCells`, :attr:`MortarCoupling.gaussPoints`); implies
+    #: :attr:`recordSegments`.
+    recordIntegration = False
     #: Per non-mortar node, the indices into :attr:`nodes` of the nodes its weighted gap may couple: the sparsity
     #: pattern of the tangent (see :meth:`localEntriesOfBlock`); None for the dense block.
     _patternNodes = None
@@ -1565,10 +1574,11 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
         ``U_np`` and report its diagnostics; ``testFunctions`` overrides the constraint's own (the initial
         adjustment measures with ``"standard"``)."""
 
+        coordinates = self._currentCoordinates(U_np)
         coupling = computeMortarCoupling(
             self.nonMortarFacets,
             self.mortarFacets,
-            dict(zip(self._nodes, self._currentCoordinates(U_np))),
+            dict(zip(self._nodes, coordinates)),
             self.nonMortarNodeToIndex,
             self.mortarNodeToIndex,
             normals,
@@ -1577,10 +1587,14 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
             # A positive clearance closes the contact at that gap, so the search has to reach that far.
             searchMargin=self.searchMotion + max(self.clearance, 0.0),
             thickness=self._nonMortarThickness(),
+            recordSegments=self.recordSegments,
+            recordIntegration=self.recordIntegration,
             # dual (default) or, for formulation=penalty, the non-negative standard basis
             # (see mortarcoupling._assembleSlaveElement)
             testFunctions=self.testFunctions if testFunctions is None else testFunctions,
         )
+        recording = self.recordSegments or self.recordIntegration
+        self.lastCouplingCoordinates = np.array(coordinates) if recording else None
         if coupling.projectionFailures:
             side, number, elType = coupling.firstProjectionFailure
             if self.model.domainSize == 3:
@@ -2200,6 +2214,75 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
         covered = np.abs(weights) > self.currentWeightTolerance
         return np.divide(self.currentWeakGap, weights, out=np.zeros(self.nNonMortarNodes), where=covered)
 
+    def getVisualizationData(self) -> dict | None:
+        """The integration segments of the last geometry build and the non-mortar nodes, with the
+        nodal results interpolated onto the segments, for output (see
+        :mod:`~edelweissfe.outputmanagers.mortarsegments`); None before the first build or unless
+        :attr:`recordSegments` was set before it.
+
+        The segments and the nodes are placed at the configuration the geometry was built at (the last
+        converged one under ``geometryUpdate=frozen``, the last iterate under ``incomplete``); the
+        results are those of the last assembly, as for :meth:`getNormalPressures`. A segment vertex
+        carries the nodal results interpolated with the standard shape functions of its slave facet, as
+        do the vertices of the integration triangles and the Gauss points (:attr:`recordIntegration`).
+
+        Returns
+        -------
+        dict | None
+            ``segments``: list of :class:`~edelweissfe.utils.mortarcoupling.MortarSegment`;
+            ``segmentPointData``: name -> one array per segment, one row per vertex;
+            ``nodeCoordinates``: ``(nNonMortarNodes, dim)``; ``nodeLabels``; ``nodePointData``: name ->
+            ``(nNonMortarNodes, ...)``; and, if the integration was recorded, ``integrationCells`` and
+            ``gaussPoints`` (lists of :class:`~edelweissfe.utils.mortarcoupling.MortarIntegrationCell` and
+            :class:`~edelweissfe.utils.mortarcoupling.MortarGaussPoint`) with ``integrationCellPointData``
+            (as ``segmentPointData``) and ``gaussPointData`` (name -> ``(nGaussPoints, ...)``).
+        """
+
+        coupling = self.lastCoupling
+        if coupling is None or coupling.segments is None or self.lastCouplingCoordinates is None:
+            return None
+        nodal = {
+            "pressure": self.getNormalPressures(),
+            "gap": self.getGaps(),
+            "active": self.activeSet.astype(float),
+            "slipState": self.getSlipStates().astype(float),
+            "kappa": np.asarray(self.currentNodalScale, dtype=float),
+            "tangentialTraction": self.getTangentialTractions(),
+        }
+        facets = {el.elNumber: el for el in self.nonMortarFacets}
+
+        def interpolated(slave, xis):
+            """The nodal results at the points ``xis`` of the slave facet ``slave``."""
+            el = facets[slave]
+            rows = [self.nonMortarNodeToIndex[node] for node in el.nodes]
+            N = np.array([el.getShapeFunctions(np.atleast_1d(xi)) for xi in xis])
+            return {name: N @ values[rows] for name, values in nodal.items()}
+
+        def perItem(items):
+            data = {name: [] for name in nodal}
+            for item in items:
+                for name, values in interpolated(item.slave, item.xi).items():
+                    data[name].append(values)
+            return data
+
+        result = {
+            "segments": coupling.segments,
+            "segmentPointData": perItem(coupling.segments),
+            "nodeCoordinates": self.lastCouplingCoordinates[: self.nNonMortarNodes],
+            "nodeLabels": np.array([node.label for node in self.nonMortarNodes]),
+            "nodePointData": {**nodal, "normal": np.asarray(self.currentNormals, dtype=float)},
+        }
+        if coupling.gaussPoints is not None:
+            result["integrationCells"] = coupling.integrationCells
+            result["integrationCellPointData"] = perItem(coupling.integrationCells)
+            pointData = {name: [] for name in nodal}
+            for gp in coupling.gaussPoints:
+                for name, values in interpolated(gp.slave, [gp.xi]).items():
+                    pointData[name].append(values[0])
+            result["gaussPoints"] = coupling.gaussPoints
+            result["gaussPointData"] = {name: np.array(v) for name, v in pointData.items()}
+        return result
+
     # ------------------------------------------------------------------ restart
 
     def getRestartData(self) -> dict[str, np.ndarray] | None:
@@ -2494,7 +2577,11 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
 
         U_ref = self._localStateFromModel(model)
         lastBuild = self._lastConvergedBuild
-        if not (lastBuild is not None and self._sameConvergedState(lastBuild["U_ref"], U_ref)):
+        if not (
+            lastBuild is not None
+            and lastBuild["recording"] == (self.recordSegments, self.recordIntegration)
+            and self._sameConvergedState(lastBuild["U_ref"], U_ref)
+        ):
             self._updateSearchMotion(U_ref)
             normals = self.computeNormals(U_ref)
             coupling = self._couple(U_ref, normals)
@@ -2505,6 +2592,8 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
                 "searchMotion": self.searchMotion,
                 "normals": normals.copy(),
                 "coupling": coupling,
+                "recording": (self.recordSegments, self.recordIntegration),
+                "couplingCoordinates": self.lastCouplingCoordinates,
             }
 
         coupling = lastBuild["coupling"]
@@ -2773,7 +2862,7 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
         # number) until the next accepted state (acceptLastState); the solver hands the converged state as
         # U_n + dU - dU, equal to the one of the attempt before up to the round-off of the two increments, which is
         # all the comparison admits. Only builds at a converged state under the implicit solvers are kept; the
-        # search margin enters the coupling and is compared as well.
+        # search margin and the recording for output enter the coupling and are compared as well.
         # A build made at the start of the increment for the sparsity pattern (see _updateSparsityPattern) has no
         # increment yet and is taken over by its first assembly.
         lastBuild = self._lastConvergedBuild if carryHistory and not self._explicit else None
@@ -2781,12 +2870,14 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
             lastBuild is not None
             and lastBuild["increment"] in (None, timeStep.number)
             and lastBuild["searchMotion"] == self.searchMotion
+            and lastBuild["recording"] == (self.recordSegments, self.recordIntegration)
             and self._sameConvergedState(lastBuild["U_ref"], U_ref)
         ):
             lastBuild["increment"] = timeStep.number
             self.currentNormals = lastBuild["normals"].copy()
             coupling = lastBuild["coupling"]
             self.lastCoupling = coupling
+            self.lastCouplingCoordinates = lastBuild["couplingCoordinates"]
         else:
             self.currentNormals = self.computeNormals(U_ref)
             coupling = self._couple(U_ref, self.currentNormals)
@@ -2797,6 +2888,8 @@ class Constraint(ExplicitContactDamping, ConstraintBase, MeshDependent):
                     "searchMotion": self.searchMotion,
                     "normals": self.currentNormals.copy(),
                     "coupling": coupling,
+                    "recording": (self.recordSegments, self.recordIntegration),
+                    "couplingCoordinates": self.lastCouplingCoordinates,
                 }
         self.currentD = coupling.D
         self.currentC = coupling.M

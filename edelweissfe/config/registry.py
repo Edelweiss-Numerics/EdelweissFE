@@ -161,6 +161,7 @@ _addBuiltins(
         "meshdatatofile",
         "meshplot",
         "monitor",
+        "mortarsegments",
         "plotalongpath",
         "restart",
         "statusfile",
