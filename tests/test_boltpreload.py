@@ -454,16 +454,24 @@ def test_a_material_that_does_not_keep_a_stress_it_is_given_is_refused(tmp_path)
 
 
 def test_a_model_modifier_that_may_change_the_shaft_is_refused(tmp_path):
+    """A modifier that claims other elements is accepted, one that claims an element of the shaft is refused."""
+
     class _Refinement:
+        def __init__(self, elementNumbers):
+            self.elementNumbers = elementNumbers
+
         def declaredDomain(self, model):
-            return {1}
+            return self.elementNumbers
 
     model = _model(
         tmp_path,
         _CUBE.format(elType="C3D8", material="steel")
         + "*constraint, type=boltPreload, name=bolt\nelSet=box_all, normal='0, 1, 0'\n",
     )
-    model.modelModifiers["amr"] = _Refinement()
+    model.modelModifiers["elsewhere"] = _Refinement({2})
+    model.constraints["bolt"].initializeConstraint(model)
+
+    model.modelModifiers["amr"] = _Refinement({1})
     with pytest.raises(ValueError, match="'bolt' \\(boltPreload\\): model modifier 'amr' may change element 1 of the"):
         model.constraints["bolt"].initializeConstraint(model)
 
