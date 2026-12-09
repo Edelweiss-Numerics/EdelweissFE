@@ -50,18 +50,28 @@ class _DummyDirichlet:
         pass
 
 
-def test_inactive_dirichlet_not_treated_as_prescribed():
+def test_inactive_dirichlet_is_prescribed_with_a_zero_increment():
+    # A BC switched off at the end of an earlier step still holds its DOFs: the solver applies it with a zero
+    # increment, and checkMPCDirichletConflicts checks it. Skipping it here left its tie conflicts unreconciled, and
+    # the next step failed ("Dirichlet-constrained DOF(s) are slave DOFs of a multi-point constraint").
     solver = _DummySolver()
-    active_bc = _DummyDirichlet("active_bc", [0, 1], [0.0, 0.0], active=True)
+    active_bc = _DummyDirichlet("active_bc", [0, 1], [0.5, 0.5], active=True)
     inactive_bc = _DummyDirichlet("inactive_bc", [2, 3], [1.0, 1.0], active=False)
 
     step_actions = {"dirichlet": {"bc1": active_bc, "bc2": inactive_bc}}
 
     prescribed = solver._prescribedDofValues(step_actions)
-    assert 0 in prescribed
-    assert 1 in prescribed
-    assert 2 not in prescribed
-    assert 3 not in prescribed
+    assert prescribed == {0: 0.5, 1: 0.5, 2: 0.0, 3: 0.0}
+
+
+def test_tie_slave_held_by_a_bc_of_an_earlier_step_is_reconciled():
+    solver = _DummySolver()
+    # symmetry BC of an earlier step (inactive now) holds slave DOF 10 and its master DOF 20
+    held = _DummyDirichlet("symm", [10, 20], [0.0, 0.0], active=False)
+    step_actions = {"dirichlet": {"symm": held}}
+
+    kept = solver._reconcileMPCDirichletConflicts([(10, [(20, 1.0)]), (11, [(20, 1.0)])], step_actions)
+    assert [record[0] for record in kept] == [11]
 
 
 def test_reconciliation_redundant_and_weight_normalization():
