@@ -395,3 +395,43 @@ def test_the_dump_numbering_continues_across_a_reload(tmp_path):
     files = sorted(path.name for path in (tmp_path / "dumps").glob("A_*.npz"))
     stem = "{:02d}".format(solver._instanceOrdinal)
     assert files == ["A_{:}_00001.npz".format(stem), "A_{:}_00002.npz".format(stem)]
+
+
+# ----- several right-hand sides (arc length: out-of-balance force and reference load) -----
+
+
+def test_a_further_column_is_refined_to_the_absolute_residual_of_the_first():
+    # the reference load of an arc-length method can be orders of magnitude larger than the out-of-balance force; its
+    # correction, scaled by the change of the load parameter, must not put more residual back than the first column has
+    A, b, fields = displacementDamageSystem(n=8, coupling="symmetric")
+    rng = np.random.default_rng(0)
+    reference = 1e7 * rng.standard_normal(b.shape[0])
+    solver, _ = _driven(blockAMG(tolerance=FixedTolerance(1e-3)), fields)
+    x = solver(A, np.column_stack([b, reference]))
+    r0 = np.linalg.norm(b - A @ x[:, 0])
+    r1 = np.linalg.norm(reference - A @ x[:, 1])
+    assert r0 <= 1e-3 * np.linalg.norm(b)
+    assert r1 <= r0
+    # the summary is the one of the first column
+    assert solver.lastSolveSummary.residual == pytest.approx(r0 / np.linalg.norm(b), rel=1e-6)
+
+
+def test_the_forcing_tolerance_follows_the_first_column_alone():
+    A, b, fields = displacementDamageSystem(n=8, coupling="symmetric")
+    reference = 1e7 * np.ones(b.shape[0])
+    solver, _ = _driven(blockAMG(), fields)
+    solver(A, np.column_stack([b, reference]))
+    assert solver.lastResidualNorm == pytest.approx(np.linalg.norm(b))
+
+
+def test_a_further_column_owes_nothing_to_the_last_solve():
+    # a run resumed from a checkpoint has no last solve: the columns must come out alike without one
+    A, b, fields = displacementDamageSystem(n=8, coupling="symmetric")
+    rng = np.random.default_rng(1)
+    reference = 1e7 * rng.standard_normal(b.shape[0])
+    solver, _ = _driven(blockAMG(tolerance=FixedTolerance(1e-3)), fields)
+    solver(A, np.column_stack([b, 0.5 * reference]))
+    x = solver(A, np.column_stack([b, reference]))
+    fresh, _ = _driven(blockAMG(tolerance=FixedTolerance(1e-3)), fields)
+    np.testing.assert_array_equal(x, fresh(A, np.column_stack([b, reference])))
+    assert np.linalg.norm(reference - A @ x[:, 1]) <= np.linalg.norm(b - A @ x[:, 0])

@@ -70,6 +70,8 @@ from edelweissfe.linsolve.composition.systemmatrix import SystemMatrix
 
 _IDENTIFICATION = "ComposedSolver"
 _VERBOSITY_LEVELS = ("silent", "warning", "info", "debug")
+#: At most this many passes for a further right-hand side (see :meth:`ComposedLinearSolver._solveColumns`).
+_MAX_COLUMN_REFINEMENTS = 10
 _WARNING_MARKER = "⚠ "
 
 
@@ -373,9 +375,12 @@ class ComposedLinearSolver(LinearSolver):
         fields = [] if self._fieldStructure is None else tileFieldBlocks(self._fieldStructure, n, _IDENTIFICATION)
         b = np.asarray(b, dtype=float)
         rightHandSides = b.reshape(n, -1)
-        residualNorm = float(np.linalg.norm(b))
-        if not np.isfinite(residualNorm):
+        if not np.isfinite(np.linalg.norm(b)):
             return self._notSolved(b.shape, "the right-hand side is not finite")
+        # the first column is the one the Newton iterations drive to zero (the out-of-balance force of an arc-length
+        # method; the reference load of its second column stays the same over the increment): its norm alone sets the
+        # forcing tolerance and marks a new increment
+        residualNorm = float(np.linalg.norm(rightHandSides[:, 0]))
 
         change = self._changeFor(A, fields, residualNorm)
         try:
@@ -396,8 +401,8 @@ class ComposedLinearSolver(LinearSolver):
             # after the first set-up: a combination made per field has made its corrections only then
             requireEachComponentOnce(self.root)
             self._logFramed("info", "composed linear solver", str(self.root) + self._scriptLine())
-        x = np.column_stack([self.root(np.ascontiguousarray(r)) for r in rightHandSides.T]).reshape(b.shape)
-        record = self.root.solveRecord()
+        x, record = self._solveColumns(A.A, rightHandSides)
+        x = x.reshape(b.shape)
         condensedDofs = self.root.condensedDofs()
         self.root.finishSolve()
 
@@ -416,6 +421,61 @@ class ComposedLinearSolver(LinearSolver):
         if record is not None:
             self._previousIterations = record.iterations
         return x
+
+    def _solveColumns(self, A, rightHandSides: np.ndarray) -> tuple:
+        """Solve for each column of ``rightHandSides`` with the set-up of the tree; the record of the solve is the one
+        of the first column.
+
+        The further columns are solved from zero and refined until their absolute residual is no larger than the one
+        the first column was left with; nothing is carried over from an earlier solve, so that a run resumed from a
+        checkpoint solves alike. The tolerance of an iterative solve is relative to the norm of its right-hand side, but the columns
+        are combined: an arc-length method adds :math:`\\Delta\\Delta\\lambda` times its reference correction to the
+        correction of the out-of-balance force. The reference load (the reaction of the prescribed displacements of
+        the step) can be orders of magnitude larger than the out-of-balance force, so that a reference correction
+        solved to the same relative tolerance puts a residual of about the size of the out-of-balance force back into
+        the next iterate -- with a load parameter that changes sign from iteration to iteration, the iterations
+        diverge. Each refinement solves for the residual left (a few iterations with the preconditioner set up for
+        this matrix); it ends once the residual is small enough, after :data:`_MAX_COLUMN_REFINEMENTS`, or when a pass
+        no longer halves the residual (its floor in floating point).
+
+        Parameters
+        ----------
+        A
+            The system matrix (CSR), for the true residuals.
+        rightHandSides
+            The right-hand sides, ``(n, nColumns)``.
+
+        Returns
+        -------
+        tuple
+            The solutions ``(n, nColumns)``, and the solve record of the first column.
+        """
+        x = np.empty_like(rightHandSides)
+        x[:, 0] = self.root(np.ascontiguousarray(rightHandSides[:, 0]))
+        record = self.root.solveRecord()
+        if rightHandSides.shape[1] == 1:
+            return x, record
+        target = float(np.linalg.norm(rightHandSides[:, 0] - A @ x[:, 0]))
+        for j in range(1, rightHandSides.shape[1]):
+            b_j = rightHandSides[:, j]
+            x_j, r_j, residual = np.zeros_like(b_j), b_j, float(np.linalg.norm(b_j))
+            refinements = 0
+            while residual > target and refinements < _MAX_COLUMN_REFINEMENTS:
+                refinements += 1
+                trial = x_j + self.root(np.ascontiguousarray(r_j))
+                r_trial = b_j - A @ trial
+                residualTrial = float(np.linalg.norm(r_trial))
+                if not residualTrial < 0.5 * residual:
+                    break
+                x_j, r_j, residual = trial, r_trial, residualTrial
+            x[:, j] = x_j
+            self._log(
+                "debug",
+                "solve #{:}: column {:} solved in {:} pass(es) to ‖r‖={:.2e} (first column: {:.2e})".format(
+                    self._solveCount, j, refinements, residual, target
+                ),
+            )
+        return x, record
 
     def _report(self, record, change: MatrixChange, seconds: float) -> None:
         """The summary of a solve for the nonlinear solver's table, its line in the journal, and its warnings."""
