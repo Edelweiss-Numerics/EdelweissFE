@@ -71,26 +71,50 @@ def quadraturePointReferenceCoordinates(element, referenceNodeCoords, topology) 
     return np.array([topology.inverse_map(p, referenceNodeCoords) for p in phys])
 
 
+#: The strain energies an element may carry per quadrature point, as weighted totals (density x J0xW)
+STRAIN_ENERGIES = ("elastic strain energy", "total strain energy")
+
 #: Element-level state variables stored as quadrature-point weighted totals (density x J0xW), not densities
-EXTENSIVE_STATE_VARS = ("elastic strain energy", "total strain energy", "dissipation")
+EXTENSIVE_STATE_VARS = STRAIN_ENERGIES + ("dissipation",)
+
+
+def locateStateVars(element, names) -> list[tuple[int, int]]:
+    """Locate those of the named state variables that ``element`` carries within one per-quadrature-point block.
+
+    Parameters
+    ----------
+    element
+        The element.
+    names
+        The names of the state variables.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        ``(offset, size)`` of each variable the element carries, in the order of ``names``; empty for an element that
+        exposes no named state variables.
+    """
+
+    slices = []
+    for name in names:
+        try:
+            slices.append(element.getStateVarSlice(name))
+        except (ValueError, NotImplementedError):
+            # the element does not carry this state variable, or exposes no named state variables
+            continue
+    return slices
 
 
 def scaleExtensiveStateVars(element, factor: float):
     """Scale the weighted (extensive) state variables of ``element`` by ``factor``, e.g. by one over the number of
     children after a transfer, so that a refinement conserves the summed totals (not the per-point densities)."""
-    nqp = element.getNumberOfQuadraturePoints()
-    values = element.getStateVars().reshape(nqp, -1).copy()
-    scaled = False
-    for name in EXTENSIVE_STATE_VARS:
-        try:
-            offset, size = element.getStateVarSlice(name)
-        except (ValueError, NotImplementedError):
-            # the element does not carry this state variable, or exposes no named state variables
-            continue
+    slices = locateStateVars(element, EXTENSIVE_STATE_VARS)
+    if not slices:
+        return
+    values = element.getStateVars().reshape(element.getNumberOfQuadraturePoints(), -1).copy()
+    for offset, size in slices:
         values[:, offset : offset + size] *= factor
-        scaled = True
-    if scaled:
-        element.setStateVars(values.reshape(-1))
+    element.setStateVars(values.reshape(-1))
 
 
 class StateTransferStrategy(ABC):

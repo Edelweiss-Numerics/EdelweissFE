@@ -470,3 +470,28 @@ class DisplacementElementBase(BaseElement):
 
         self._stateVarsRef[:] = np.asarray(values).reshape(self._stateVarsRef.shape)
         self._stateVarsTemp = self._stateVarsRef.copy()
+
+    def getStateVarSlice(self, name: str) -> tuple:
+        """Locate the stress or the strain within a per-quadrature-point state block, which starts with the stress
+        (6 components) and the strain (6), followed by the state of the material.
+
+        Parameters
+        ----------
+        name
+            ``stress`` or ``strain``.
+
+        Returns
+        -------
+        tuple
+            ``(offset, size)`` of the variable within one per-quadrature-point block.
+
+        Raises
+        ------
+        ValueError
+            If the element carries no state variable of this name.
+        """
+
+        slices = {"stress": (0, 6), "strain": (6, 6)}
+        if name.lower() not in slices:
+            raise ValueError("Element {:} carries no state variable '{:}'.".format(self.elNumber, name))
+        return slices[name.lower()]

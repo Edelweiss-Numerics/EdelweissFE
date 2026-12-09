@@ -791,7 +791,7 @@ class _StepActionRenderSpec:
     updateSchemaAttr: str | None = None
 
 
-#: One entry per closed step action (`stepactions/options`, the 13th registered one, is not
+#: One entry per closed step action (`stepactions/options`, the only registered one without an entry, is not
 #: here -- see :data:`_SCHEMA_NONE_WITH_GOLDEN_SECTION`). Every schema is real code, imported by
 #: attribute name from the actual module below, not re-declared here.
 _U3B_STEP_ACTION_SPECS = [
@@ -800,6 +800,12 @@ _U3B_STEP_ACTION_SPECS = [
         "bodyforce",
         "Apply body forces on element sets.",
         "BodyForceSchema",
+    ),
+    _StepActionRenderSpec(
+        "edelweissfe.stepactions.boltpreload",
+        "boltpreload",
+        "Preload a bolt: drive a boltPreload constraint to a mean axial stress of its shaft.",
+        "BoltPreloadSchema",
     ),
     _StepActionRenderSpec(
         "edelweissfe.stepactions.changematerialproperty",
@@ -885,7 +891,7 @@ _U3B_STEP_ACTION_SPECS = [
         "SetInitialConditionsSchema",
     ),
 ]
-assert len(_U3B_STEP_ACTION_SPECS) == 13
+assert len(_U3B_STEP_ACTION_SPECS) == 14
 
 
 #: The number of step types (registry category "step") every step action's keyword is registered
@@ -987,5 +993,5 @@ def test_non_bracket_format_golden_section_is_now_fully_covered():
     coveredByStepActionTest = {spec.modpath for spec in _U3B_STEP_ACTION_SPECS}
     coveredByMeshplotTest = {"edelweissfe.outputmanagers.meshplot"}
     formerlyNonBracketFormat = coveredByStepActionTest | coveredByMeshplotTest
-    assert len(formerlyNonBracketFormat) == 14
+    assert len(formerlyNonBracketFormat) == 15
     assert _NON_BRACKET_FORMAT_WITH_GOLDEN_SECTION == frozenset()

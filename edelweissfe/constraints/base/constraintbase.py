@@ -217,6 +217,20 @@ class ConstraintBase(OptionSchemaProvider, BaseNodeCouplingEntity, SystemMatrixC
     def nDof(self) -> int:
         """The total number of degrees of freedom this constraint is associated with."""
 
+    def initializeConstraint(self, model: FEModel):
+        """Called once by :meth:`~edelweissfe.models.femodel.FEModel.prepareYourself`, after the sections have assigned
+        their materials to the elements and before the analysis starts, so that a constraint can set up what needs the
+        elements with their material, e.g. their response to a probe.
+
+        The default implementation does nothing, which is correct for every constraint that needs nothing of the
+        elements (i.e. every constraint that does not override this method).
+
+        Parameters
+        ----------
+        model
+            The model.
+        """
+
     def updateConnectivity(self, model: FEModel) -> bool:
         """Called once at the start of every increment, before the global discrete system is (re)created, so a
         constraint can refresh a dynamic candidate set and declare whether the nodes it couples

@@ -19,6 +19,19 @@ Relevant module: ``edelweissfe.stepactions.bodyforce``
    :language: edelweiss
    :caption: Example: ``testfiles/marmot/BodyForce3D/test.inp``
 
+``boltpreload`` - Preload a bolt
+--------------------------------
+
+Relevant module: ``edelweissfe.stepactions.boltpreload``
+
+Drives a ``boltPreload`` constraint (see :doc:`/model/constraints`), which needs an implicit solver.
+
+.. automodule:: edelweissfe.stepactions.boltpreload
+   :members: __doc__
+
+.. pprint:: stepaction:boltpreload
+   :caption: Options:
+
 ``dirichlet`` - Standard dirichlet BC
 -------------------------------------
 

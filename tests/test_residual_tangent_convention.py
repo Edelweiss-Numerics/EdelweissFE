@@ -633,6 +633,50 @@ surface=bottom, normalModulus=50.0, tangentialModulus=20.0, triangulation={trian
     np.testing.assert_allclose(_forcesOnNodes(constraint, P, lambda node: True).sum(axis=0), -expected, rtol=1e-12)
 
 
+@pytest.mark.parametrize("elType", ["C3D8", "C3D20R"])
+@pytest.mark.parametrize("driven", [True, False])
+def test_bolt_preload_of_a_tilted_hexahedron(tmp_path, elType, driven):
+    """The preload of a shaft with an oblique axis, driven towards a target of its mean axial stress and held: the
+    eigenstress of the shortening of the increment is self-equilibrated, and the row of the shortening holds the force
+    of the shaft minus the target times its cross section plus the stabilization (driven), or the shortening of the
+    increment (held)."""
+
+    model = _buildModel(
+        tmp_path,
+        _tiltedHexahedron(elType)
+        + """
+*constraint, type=boltPreload, name=theConstraint
+elSet=block, normal='0.2, -0.3, 1.0'
+""",
+        3,
+    )
+    constraint = model.constraints["theConstraint"]
+    if driven:
+        constraint.drive(lambda stepProgress: 7.0 + 3.0 * stepProgress, "preload")
+    U = localVector(constraint, lambda node, field: _noise(node, field, 1e-2), scalarValues=[0.02])
+    dU = 0.5 * U
+    timeStep = TimeStep(1, 0.5, 0.5, 0.5, 0.5, 0.5)
+
+    P = _assertTangentIsTheDerivative(constraint, U, dU, timeStep)
+
+    forces = _forcesOnNodes(constraint, P, lambda node: True)
+    positions = np.array([node.coordinates for node in constraint.nodes])
+    scale = np.abs(forces).max()
+    assert scale > 0.0
+    np.testing.assert_allclose(forces.sum(axis=0), 0.0, atol=1e-12 * scale)
+    np.testing.assert_allclose(np.cross(positions, forces).sum(axis=0), 0.0, atol=1e-12 * scale)
+
+    # evaluated once more at U: the finite differences left the state of a perturbed evaluation
+    P, K = residualContributionAndTangent(constraint, U, dU, timeStep)
+    if driven:
+        np.testing.assert_allclose(
+            P[-1], constraint.area * (constraint.meanAxialStress - 8.5) + constraint.stabilizationForce, rtol=1e-12
+        )
+        assert constraint.stabilizationForce != 0.0
+    else:
+        np.testing.assert_allclose(P[-1], K[-1, -1] * dU[-1], rtol=1e-12)
+
+
 @pytest.mark.parametrize("elType, triangulation", _BEDDED_QUADRILATERALS)
 def test_tensionless_elastic_bedding_at_nodes(tmp_path, elType, triangulation):
     """A tensionless bedding at the nodes of the bottom of a plane or axisymmetric block, its left part pressed into
