@@ -359,15 +359,20 @@ class StepAction(DirichletBase):
 
         self.amplitude = f_t if f_t is not None else lambda x: x
 
+    @property
+    def prescribedValues(self) -> np.ndarray:
+        """The value this BC prescribes over the whole step, one row per node of its set: :attr:`delta` while it is
+        active, zero once it is switched off. A BC switched off at the end of an earlier step still holds its DOFs,
+        with a zero increment."""
+
+        return self.delta if self.active else np.zeros_like(self.delta)
+
     def getPrescribedIncrement(self, timeStep: TimeStep):
         self.reconcileIfSetChanged()
-        if self.active:
-            return self.delta * (
-                self.amplitude(timeStep.stepProgress)
-                - (self.amplitude(timeStep.stepProgress - timeStep.stepProgressIncrement))
-            )
-        else:
-            return self.delta * 0.0
+        return self.prescribedValues * (
+            self.amplitude(timeStep.stepProgress)
+            - (self.amplitude(timeStep.stepProgress - timeStep.stepProgressIncrement))
+        )
 
     @staticmethod
     def _prescribedComponentsFromDefinition(configuration: "DirichletSchema", fieldSize: int) -> dict:
