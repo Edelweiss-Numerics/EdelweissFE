@@ -303,6 +303,17 @@ class TestDualBasis(unittest.TestCase):
 
             self.assertAlmostEqual(float(np.diag(D_e)[0]) / measure, fraction, places=12, msg=elementType)
 
+    def test_the_non_negative_variant_moves_more_to_the_quad8_corners(self):
+        """``nonNegative`` (the standard test functions of the mortar penalty law): alpha = 3/8 for CONQUAD8, a
+        corner integral of (8 alpha / 3 - 1/3) / 4 = 1/6 of the facet; CONTRI6 and CONLINE3 keep alpha = 1/3."""
+
+        for elementType, alpha in (("CONQUAD8", 3.0 / 8.0), ("CONTRI6", 1.0 / 3.0), ("CONLINE3", 1.0 / 3.0)):
+            element, _coordinates = _element(elementType)
+            T = element.getBasisTransformation(nonNegative=True)
+            mid = {"CONQUAD8": 4, "CONTRI6": 3, "CONLINE3": 2}[elementType]
+            self.assertAlmostEqual(T[mid, mid], 1.0 - 2.0 * alpha, places=14, msg=elementType)
+            np.testing.assert_allclose(T.sum(axis=0), 1.0, atol=1e-14)
+
     def test_the_untransformed_serendipity_corner_weight_really_is_non_positive(self):
         """The reason the transformation exists, measured rather than asserted.
 

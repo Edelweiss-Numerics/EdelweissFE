@@ -517,7 +517,7 @@ class ContactElement(BaseElement):
             return float(np.linalg.norm(t[0]))
         return float(np.linalg.norm(np.cross(t[0], t[1])))
 
-    def getBasisTransformation(self) -> np.ndarray:
+    def getBasisTransformation(self, nonNegative: bool = False) -> np.ndarray:
         """The basis transformation T_e for the dual basis of second-order elements, ``N~ = T_e N``.
 
         The contributions of the mid-side nodes are shifted to their adjacent corner nodes,
@@ -531,12 +531,19 @@ class ContactElement(BaseElement):
         integrals already; the transformation makes its corner functions pointwise non-negative, which
         matters where a facet is covered only in part.
 
-        alpha = 1/3, the value Farah 2018, Section 6.2.3.2, uses for the analogous transformation of
-        tet10 elements (with alpha < 1/2); Popp et al. 2012 suggest 1/5 and give the conditions
-        alpha > 0 (tri6) and alpha > 1/8 (quad8) for undistorted elements, which both values satisfy.
-        Its use for contact surfaces is this implementation's choice; 1/3 is taken because the minimum of the
-        transformed quad8 corner function over the element is -1/324 at alpha = 1/3 against -0.0706
-        at alpha = 1/5, which matters for partially covered facets.
+        Popp et al. 2012 give the conditions alpha > 0 (tri6) and alpha > 1/8 (quad8) for undistorted
+        elements and suggest 1/5; alpha < 1/2 keeps T_e regular. The value is alpha = 1/3, the one Farah
+        2018, Section 6.2.3.2, uses for the analogous transformation of tet10 elements; CONTRI6 and CONLINE3
+        are pointwise non-negative with it, the CONQUAD8 corner function has a small negative part (its
+        minimum is -1/324, against -0.0706 at 1/5).
+
+        ``nonNegative`` takes alpha = 3/8 for CONQUAD8, the smallest value without a negative part, so that
+        the integral of the transformed basis over any part of an element -- the nodal weight of a partially
+        covered facet -- is not negative. The mortar coupling asks for it where ``N~`` itself weights the gap
+        (``testFunctions=standard``); the dual basis has negative parts by construction and keeps 1/3, which
+        shifts less of the mid-side weight to the corners (corner and mid-side integrals 5A/36 and A/9 at 1/3,
+        A/6 and A/12 at 3/8). The values are this implementation's choice within the conditions of Popp et al.
+        2012.
 
         CONQUAD9 and the linear types get the identity: the quad9 shape functions already satisfy the
         positivity condition (Popp et al. 2012). Under partial coverage the nodal weights of CONQUAD9
@@ -545,7 +552,7 @@ class ContactElement(BaseElement):
 
         n = self._nNodes
         T_e = np.eye(n)
-        alpha = 1.0 / 3.0
+        alpha = 3.0 / 8.0 if nonNegative and self._elType.upper() == "CONQUAD8" else 1.0 / 3.0
 
         elType = self._elType.upper()
         if elType == "CONQUAD8":
@@ -563,13 +570,17 @@ class ContactElement(BaseElement):
             T_e[c2, mid] = alpha
         return T_e
 
-    def computeLocalMassMatrices(self, coords: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def computeLocalMassMatrices(
+        self, coords: np.ndarray, axisymmetricRadii: np.ndarray | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The transformed mass matrix ``M_e[a,b] = int N~_a N~_b``, the diagonal ``D_e[a,a] = int N~_a``
         and the dual coefficients ``A_e = D_e M_e^-1 T_e`` over the whole element, with the node
         coordinates ``coords`` of shape (nNodes, dim). The dual shape functions ``Phi = A_e N`` are
         biorthogonal to the transformed basis, ``int Phi_a N~_b = delta_ab int N~_a`` (Wohlmuth 2000;
         Popp, Wohlmuth, Gee & Wall 2012, Section 4). The mortar coupling uses it where the system
-        of the integrated part of an element is singular."""
+        of the integrated part of an element is singular. With ``axisymmetricRadii``, the reference
+        radii ``R = x_1`` of the nodes of an element on an axisymmetric solid, the integrals are taken
+        over the ring, ``2 pi R ds``, and the dual basis is biorthogonal with respect to it."""
 
         n = self._nNodes
         M_e = np.zeros((n, n))
@@ -581,6 +592,8 @@ class ContactElement(BaseElement):
         for localCoords, w in zip(points, weights):
             N_t = T_e @ self.getShapeFunctions(localCoords)
             dGamma = self.getJacobianAndAreaWeight(localCoords, coords) * w
+            if axisymmetricRadii is not None:
+                dGamma *= 2.0 * np.pi * (self.getShapeFunctions(localCoords) @ axisymmetricRadii)
 
             M_e += np.outer(N_t, N_t) * dGamma
             for i in range(n):

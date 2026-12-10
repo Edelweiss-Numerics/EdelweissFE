@@ -181,6 +181,7 @@ _addBuiltins(
     "Constraint",
     [
         "amrtransparencyprobe",
+        "mortarcontact",
         "directionalspringpenalty",
         "elasticbedding",
         "embeddedregion",

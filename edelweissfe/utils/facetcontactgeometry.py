@@ -1146,6 +1146,12 @@ def _elementThickness(element) -> float | None:
         return None
 
 
+#: The section of a contact surface element on an axisymmetric solid (a model with ``*job, domain=axisymmetric``,
+#: :attr:`~edelweissfe.models.femodel.FEModel.axisymmetric`): its lengths become ring areas, ``ds -> 2 pi R ds``, with
+#: ``R = x_1`` of the reference coordinates.
+AXISYMMETRIC = "axisymmetric"
+
+
 def surfaceThicknesses(model, surfaceElements) -> np.ndarray:
     """The thickness of the plane solid each contact surface element lies on, one per element.
 

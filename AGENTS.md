@@ -170,6 +170,11 @@ for its defaults); Python: `getLinSolverByName(type, options)`.
 #### Contact, Rigid Bodies & Constraints (`edelweissfe/constraints/`)
 - **Node-to-Surface & Contact with Facets**: Penalty contact formulations (`NodeToDeformableSurfacePenaltyConstraint`;
   `SurfaceToDeformableSurfacePenalty` and `SurfaceToDiscreteRigidBodyPenalty` for every kind of contact point).
+- **Mortar Contact**: dual mortar contact (`mortarcontact`: Lagrange multipliers, penalty, augmented Lagrange;
+  whole-face `CON*` contact elements). The penalty contacts share the normal penalty laws
+  (`constraints/base/penaltylaw.py`), one Coulomb friction law (`utils/contactfriction.py`) and the viscous contact
+  damping of explicit dynamics (`constraints/base/contactdamping.py`); theory in `doc/source/theory/contact.rst` and
+  `doc/source/theory/mortar.rst`.
 - **Surface Tie Constraints**: Multi-point constraint tying non-conforming interface surfaces.
 - **Rigid Bodies & MPCs**: Linearized 2D/3D rigid bodies (`*rigidBody`, `LinearizedRigidBodyConstraint`), Lagrangian
   and penalty equal-value constraints (`EqualValuePenaltyConstraint`), and penalty-based indirect displacement control.

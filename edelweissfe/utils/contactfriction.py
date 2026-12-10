@@ -454,6 +454,13 @@ class CoulombFriction:
         if not self.enabled or self.slipTolerance <= 0.0 or self.elasticSlip is not None:
             return None
         self.elasticSlip = self.slipTolerance * h
+        return self.slipLawDescription()
+
+    def slipLawDescription(self) -> str:
+        """The values of the slip law for the owner's journal, ``slipTolerance`` and the elastic slip it
+        fixed; also for a law whose elastic slip was restored from a restart checkpoint rather than fixed
+        by :meth:`setCharacteristicLength`."""
+
         default = (
             " (the default; the constant modulus under explicit integration)" if self.slipToleranceIsDefault else ""
         )
