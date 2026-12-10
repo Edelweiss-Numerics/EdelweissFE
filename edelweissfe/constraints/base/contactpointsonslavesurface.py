@@ -155,10 +155,12 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         self.parentReferenceCoordinates = []
         self.shapeFunctions = []
         self.integrationWeights = []
+        facetNormals = []
 
         for facet in self.facets:
             barycentric, weights = facetQuadratureRule(facet.nNodes, nQuadraturePoints)
-            _, measure = facetNormalAndMeasure(np.array([n.coordinates for n in facet.nodes]))
+            normal, measure = facetNormalAndMeasure(np.array([n.coordinates for n in facet.nodes]))
+            facetNormals.append(normal)
             parametric = barycentric @ facet.vertexParametricCoords
             self.parentNodes.append(list(facet.parentFaceNodes))
             self.parentReferenceCoordinates.append(np.array([n.coordinates for n in facet.parentFaceNodes]))
@@ -182,6 +184,7 @@ class ContactPointsOnSlaveSurface(ContactPoints):
             )
         self.nDim = self.parentReferenceCoordinates[0].shape[1] if self.facets else 0
         self.nParentNodes = nodeCounts.pop() if nodeCounts else 0
+        self._facetNormals = np.array(facetNormals).reshape((len(self.facets), self.nDim))
 
         self.areas = (np.concatenate(self.integrationWeights) if self.nPoints else np.zeros(0)) * outOfPlaneExtentAt(
             self.referenceCoordinates(), [self.facets[f].parentElement for f in self.pointFacet], model
@@ -329,6 +332,19 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         return np.concatenate(
             [N @ X for N, X in zip(self.shapeFunctions, self.parentReferenceCoordinates)] + [np.zeros((0, self.nDim))]
         )
+
+    def referenceNormals(self) -> np.ndarray:
+        """The outward unit normal of the flat facet of each point in the reference configuration, constant over the
+        facet: on a curved parent face (``triangulation=corner`` of a quadratic face), the normal of the chord, not of
+        the parent face at the point.
+
+        Returns
+        -------
+        numpy.ndarray
+            The normals, of shape (nPoints, nDim).
+        """
+
+        return self._facetNormals[self.pointFacet]
 
     def locatePoints(self, points: np.ndarray) -> list:
         """Locate the given points: each takes the nodes of its parent face into the block, a copy of its own, and its

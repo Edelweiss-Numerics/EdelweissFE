@@ -193,7 +193,7 @@ def _run(tmp_path, monkeypatch, deck: str) -> list[Increment]:
         )
         return estimate.value
 
-    def recordingSolveIncrement(self, U_n, dU, V, netForce, internalForce, Minv, stepActions, model, timeStep, *args):
+    def recordingSolveIncrement(self, U_n, dU, V, netForce, internalForce, stepActions, model, timeStep, *args):
         if not ofTheLastForce:
             # the net force the step starts from is the one of the model's state, with no increment
             ofTheLastForce.append(
@@ -215,9 +215,7 @@ def _run(tmp_path, monkeypatch, deck: str) -> list[Increment]:
                     self.options["courant-number"],
                 )
             )
-        U, V, netForce = solveIncrement(
-            self, U_n, dU, V, netForce, internalForce, Minv, stepActions, model, timeStep, *args
-        )
+        U, V, netForce = solveIncrement(self, U_n, dU, V, netForce, internalForce, stepActions, model, timeStep, *args)
         if timeStep.timeIncrement > 0.0:
             ofTheLastForce.append(estimateAt(self, U, dU, timeStep))
         return U, V, netForce

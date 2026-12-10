@@ -182,6 +182,7 @@ _addBuiltins(
     [
         "amrtransparencyprobe",
         "directionalspringpenalty",
+        "elasticbedding",
         "embeddedregion",
         "equalvaluelagrangian",
         "equalvaluepenalty",

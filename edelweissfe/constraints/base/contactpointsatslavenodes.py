@@ -37,6 +37,7 @@ from edelweissfe.constraints.base.contactpoints import ContactPoints, outOfPlane
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.modelchange import ModelChange
 from edelweissfe.sets.elementset import ElementSet
+from edelweissfe.utils.facetcontactgeometry import FacetedSurface, facetNormalAndMeasure
 from edelweissfe.utils.meshtools import currentNodeCoordinates
 
 
@@ -100,7 +101,8 @@ class ContactPointsAtSlaveNodes(ContactPoints):
     def __init__(self, slaveSurface: ElementSet, model: FEModel, constraintName: str):
         self.setName = slaveSurface.name
         self._constraintName = constraintName
-        self.slaveNodes, self.areas = tributaryAreasOfSlaveNodes(list(slaveSurface), model)
+        self.facets = list(slaveSurface)
+        self.slaveNodes, self.areas = tributaryAreasOfSlaveNodes(self.facets, model)
         self.axisymmetric = model.axisymmetric
         self.nPoints = len(self.slaveNodes)
         self._referenceCoordinates = np.array([node.coordinates for node in self.slaveNodes])
@@ -309,6 +311,47 @@ class ContactPointsAtSlaveNodes(ContactPoints):
         """
 
         return ContactPointsAtSlaveNodes(model.elementSets[self.setName], model, self._constraintName)
+
+    def referenceNormals(self) -> np.ndarray:
+        """The outward unit normal at each slave node in the reference configuration: the direction of its
+        angle-weighted pseudonormal (:class:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface`), the sum of the
+        normals of the facets around it, each weighted with the facet's angle at the node. It does not depend on how
+        the faces are split into facets.
+
+        A node has one normal only where the surface is smooth. At a crease -- where facets meet whose normals differ
+        by more than :data:`~edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit` allows, e.g. an edge
+        where a base and a side meet, or the two sides of a thin plate -- the faces have several, and a single normal
+        with the area of all of them would be wrong; such a node is refused.
+
+        Returns
+        -------
+        numpy.ndarray
+            The normals, of shape (nPoints, nDim).
+
+        Raises
+        ------
+        ValueError
+            If a node lies on a crease.
+        """
+
+        indexOfNode = {node: i for i, node in enumerate(self.slaveNodes)}
+        nodesOfFacet = np.array([[indexOfNode[node] for node in facet.nodes] for facet in self.facets])
+        coordinatesOfFacet = self._referenceCoordinates[nodesOfFacet]
+        normalOfFacet, _ = facetNormalAndMeasure(coordinatesOfFacet)
+        features = FacetedSurface(nodesOfFacet).features(coordinatesOfFacet, normalOfFacet)
+
+        # Two segments of a 2D surface that face opposite ways over the same nodes cancel exactly; no facet turns away
+        # from a zero pseudonormal, so it is no crease to FacetedSurface (in 3D their edge is one).
+        lengths = np.linalg.norm(features.pseudonormalOfVertex, axis=1)
+        withoutASingleNormal = features.vertexIsCrease | (lengths == 0.0)
+        if withoutASingleNormal.any():
+            node = self.slaveNodes[np.flatnonzero(withoutASingleNormal)[0]]
+            raise ValueError(
+                f"Constraint '{self._constraintName}': node {node.label} of '{self.setName}' lies on a crease, where "
+                "faces with different normals meet, so it has no single normal. Take the quadrature points "
+                "(contactPoints=quadraturePoints), each with the normal of its own facet, or one constraint per face."
+            )
+        return features.pseudonormalOfVertex / lengths[:, None]
 
     def referenceCoordinates(self) -> np.ndarray:
         """:math:`\\boldsymbol{X}`, the reference coordinates of all slave nodes.
