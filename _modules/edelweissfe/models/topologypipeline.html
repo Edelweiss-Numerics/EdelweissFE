@@ -278,13 +278,15 @@
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.topologypipeline.TopologyPipeline.changes">[docs]</a>
     <span class="nd">@contextmanager</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">changes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">deferFieldBookkeeping</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""The only scope in which elements may be created or deleted.</span>
+<span class="w">        </span><span class="sd">"""The only scope in which elements and nodes may be created or deleted.</span>
 
 <span class="sd">        Opened once around model setup, and once per increment around the model modifiers. Outside</span>
-<span class="sd">        it, :meth:`~edelweissfe.models.femodel.FEModel.createElement` and :meth:`~edelweissfe.models.femodel.FEModel.removeElement` raise -- which is what makes "only model</span>
+<span class="sd">        it, :meth:`~edelweissfe.models.femodel.FEModel.createElement`,</span>
+<span class="sd">        :meth:`~edelweissfe.models.femodel.FEModel.removeElement`, :meth:`~edelweissfe.models.femodel.FEModel.createNode`</span>
+<span class="sd">        and :meth:`~edelweissfe.models.femodel.FEModel.removeNodes` raise -- which is what makes "only model</span>
 <span class="sd">        modifiers mutate the topology" an enforced property rather than a convention, and what lets</span>
-<span class="sd">        :meth:`reserveElementNumbers` guarantee that element numbering is a pure function of the</span>
-<span class="sd">        ordered creation sequence.</span>
+<span class="sd">        :meth:`reserveElementNumbers` and :meth:`reserveNodeNumbers` guarantee that element and node numbering is a</span>
+<span class="sd">        pure function of the ordered creation sequence.</span>
 
 <span class="sd">        Nesting is permitted and is a no-op for the inner scope: setup-time helpers may open a</span>
 <span class="sd">        window without knowing whether their caller already did.</span>

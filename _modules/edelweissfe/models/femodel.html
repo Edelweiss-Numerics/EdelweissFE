@@ -339,6 +339,49 @@
         <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">elements</span><span class="p">[</span><span class="n">elNumber</span><span class="p">]</span></div>
 
 
+<div class="viewcode-block" id="FEModel.removeNodes">
+<a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.femodel.FEModel.removeNodes">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">removeNodes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">labels</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Remove nodes from the model and from every node set. Their labels are retired, never reissued:</span>
+<span class="sd">        :meth:`~edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers` is monotonic.</span>
+
+<span class="sd">        Like :meth:`removeElement`, this is allowed only inside a topology change. A node is refused while an element</span>
+<span class="sd">        or a constraint still references it -- remove or re-mesh those first. The check is one pass over the elements</span>
+<span class="sd">        and constraints for all ``labels``, so removing many nodes at once costs no more than removing one. As for</span>
+<span class="sd">        :meth:`removeElement`, the node fields are not touched: a caller removing nodes after the model is prepared</span>
+<span class="sd">        resizes them (:meth:`_resizeNodeFieldsForNodes`).</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        labels</span>
+<span class="sd">            The labels of the nodes to remove.</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">topology</span><span class="o">.</span><span class="n">isOpen</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">TopologyError</span><span class="p">(</span>
+                <span class="s2">"node(s) </span><span class="si">{:}</span><span class="s2"> were deleted outside a topology change: only model modifiers may create "</span>
+                <span class="s2">"or delete nodes, inside TopologyPipeline.changes()"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">labels</span><span class="p">))</span>
+            <span class="p">)</span>
+
+        <span class="n">nodes</span> <span class="o">=</span> <span class="p">{</span><span class="bp">self</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="n">label</span><span class="p">]</span> <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">labels</span><span class="p">}</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">nodes</span><span class="p">:</span>
+            <span class="k">return</span>
+
+        <span class="n">users</span> <span class="o">=</span> <span class="n">itertools</span><span class="o">.</span><span class="n">chain</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">elements</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">multiPointConstraints</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="k">for</span> <span class="n">user</span> <span class="ow">in</span> <span class="n">users</span><span class="p">:</span>
+            <span class="n">used</span> <span class="o">=</span> <span class="n">nodes</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">used</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">TopologyError</span><span class="p">(</span>
+                    <span class="s2">"node(s) </span><span class="si">{:}</span><span class="s2"> cannot be removed: still used by </span><span class="si">{:}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">n</span><span class="o">.</span><span class="n">label</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">used</span><span class="p">),</span> <span class="n">user</span><span class="p">)</span>
+                <span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">:</span>
+            <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodes</span><span class="p">[</span><span class="n">node</span><span class="o">.</span><span class="n">label</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">nodeSet</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodeSets</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">node</span> <span class="ow">in</span> <span class="n">nodeSet</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">):</span>
+                <span class="n">nodeSet</span><span class="o">.</span><span class="n">replaceMembers</span><span class="p">([</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">nodeSet</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">])</span></div>
+
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_populateNodeFieldVariablesFromElements</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
     <span class="p">):</span>

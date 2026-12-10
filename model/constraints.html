@@ -364,6 +364,8 @@ a row of the transformation <span class="math notranslate nohighlight">\(\mathbf
 \mathbf{K} \mathbf{T}\)</span> (<a class="reference internal" href="../developer/assembly.html#edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation" title="edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation"><code class="xref py py-class docutils literal notranslate"><span class="pre">MultiPointConstraintTransformation</span></code></a>). The
 embedded elements are meshed independently of the host mesh; they keep their own stiffness, which is added to the
 host’s.</p>
+<p>For bond-slip instead of perfect bond, see the <code class="docutils literal notranslate"><span class="pre">embeddedBond</span></code> generator
+(<a class="reference internal" href="generators.html#module-edelweissfe.generators.embeddedbond" title="edelweissfe.generators.embeddedbond"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissfe.generators.embeddedbond</span></code></a>).</p>
 <p><strong>Embedded beams</strong> (elements with a <code class="docutils literal notranslate"><span class="pre">rotation</span></code> field, e.g., Marmot <code class="docutils literal notranslate"><span class="pre">B2D2</span></code>, <code class="docutils literal notranslate"><span class="pre">B3D3</span></code>): their displacements are
 tied as above; their rotations as chosen by <code class="docutils literal notranslate"><span class="pre">rotations</span></code>. The rotation of an Euler-Bernoulli beam is the slope of
 its axis, <span class="math notranslate nohighlight">\(\boldsymbol{\theta}_\perp = \boldsymbol{t} \times \mathrm{d}\boldsymbol{u}/\mathrm{d}s\)</span>. An embedded

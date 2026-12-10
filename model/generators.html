@@ -17,6 +17,7 @@
       <script src="../_static/documentation_options.js?v=17e2f33f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -61,6 +62,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#cubit-a-cubit-mesh-generator"><code class="docutils literal notranslate"><span class="pre">cubit</span></code> - A cubit mesh generator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#findclosestnode-find-the-closest-node"><code class="docutils literal notranslate"><span class="pre">findclosestnode</span></code> - Find the closest node</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#cylindergenerator-a-structured-hex-mesh-generator-for-cylindrical-geometries"><code class="docutils literal notranslate"><span class="pre">cylindergenerator</span></code> - A structured hex mesh generator for cylindrical geometries</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#embeddedbond-bond-slip-of-embedded-reinforcement-bars"><code class="docutils literal notranslate"><span class="pre">embeddedbond</span></code> - Bond-slip of embedded reinforcement bars</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#cuboidlatticegenerator-a-cuboid-lattice-mesh-generator"><code class="docutils literal notranslate"><span class="pre">cuboidlatticegenerator</span></code> - A cuboid lattice mesh generator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#microstructuregenerator-a-unit-cell-based-microstructure-mesh-generator"><code class="docutils literal notranslate"><span class="pre">microstructuregenerator</span></code> - A unit-cell-based microstructure mesh generator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#discreterigidbodygenerator-a-discrete-rigid-body-from-a-surface-mesh-file"><code class="docutils literal notranslate"><span class="pre">discreterigidbodygenerator</span></code> - A discrete rigid body from a surface mesh file</a></li>
@@ -898,6 +900,339 @@ gen2_section1
 </div>
 </div>
 </section>
+<section id="embeddedbond-bond-slip-of-embedded-reinforcement-bars">
+<h2><code class="docutils literal notranslate"><span class="pre">embeddedbond</span></code> - Bond-slip of embedded reinforcement bars<a class="headerlink" href="#embeddedbond-bond-slip-of-embedded-reinforcement-bars" title="Link to this heading"></a></h2>
+<p>Relevant module <code class="docutils literal notranslate"><span class="pre">edelweissfe.generators.embeddedbond</span></code></p>
+<p id="module-edelweissfe.generators.embeddedbond">Bond-slip coupling of embedded reinforcement bars to host continuum elements.</p>
+<p>The generator splits every bar (truss) element of <code class="docutils literal notranslate"><span class="pre">embeddedElSet</span></code> at the boundaries of the host elements of
+<code class="docutils literal notranslate"><span class="pre">hostElSet</span></code> and creates one Marmot <code class="docutils literal notranslate"><span class="pre">EmbeddedBondElement</span></code> per part. Its nodes are the nodes of the bar element
+followed by the nodes of the host element; the bar keeps its own, independent displacement field, and the bond
+element transfers the bond stress of a pluggable bond-slip law (e.g., <code class="docutils literal notranslate"><span class="pre">LINEARELASTICBONDSLIP</span></code>,
+<code class="docutils literal notranslate"><span class="pre">MODELCODE2010BONDSLIP</span></code>) between bar and host. The bar and host meshes are independent of each other.</p>
+<p>Parts of a bar lying outside of all host elements (e.g., a free end of a pull-out specimen) remain unbonded.</p>
+<p>The bars may also be beam elements (e.g., Marmot <code class="docutils literal notranslate"><span class="pre">B2D2</span></code>, <code class="docutils literal notranslate"><span class="pre">B3D3</span></code>, reported as <code class="docutils literal notranslate"><span class="pre">bar2</span></code>/<code class="docutils literal notranslate"><span class="pre">bar3</span></code>): the bond elements couple
+only their displacement field, the beam rotations are not coupled to the host (as for <code class="docutils literal notranslate"><span class="pre">rotations=free</span></code> of the
+embedded region constraint), and the bond sees the linear interpolation of the beam axis between its nodes, not the
+beam’s cubic deflection – keep <code class="docutils literal notranslate"><span class="pre">splitBars=True</span></code> (or a beam mesh finer than the host) for bent beams. Split beams
+get the type and the section of the original beam.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">splitBars=True</span></code> (the default), every bar element crossing host element boundaries is first replaced by bar
+elements (of the same type) with nodes at the crossings, so that each bar element lies in exactly one host element,
+and a stiff bond converges to the embedded region constraint (perfect bond) for the split bar mesh. Without splitting
+(<code class="docutils literal notranslate"><span class="pre">splitBars=False</span></code>), a stiff bond forces the host displacement along a bar element to follow the bar element’s
+(linear) interpolation also between its nodes, which over-constrains (locks) the host for stiff bond laws, in
+particular in the normal direction; use it only for bar meshes that already conform to the host mesh, or for soft
+bond.</p>
+<p>Host elements: <code class="docutils literal notranslate"><span class="pre">tria3</span></code> (CPS3, CPE3), <code class="docutils literal notranslate"><span class="pre">quad4</span></code>, <code class="docutils literal notranslate"><span class="pre">quad8</span></code>, <code class="docutils literal notranslate"><span class="pre">tetra4</span></code> (C3D4), <code class="docutils literal notranslate"><span class="pre">hexa8</span></code> and <code class="docutils literal notranslate"><span class="pre">hexa20</span></code> continuum
+elements, i.e., the shapes of the Marmot continuum elements. Mesh refinement (<code class="docutils literal notranslate"><span class="pre">hAdaptivity</span></code>) of host elements is not supported and rejected.</p>
+<p>Output: a bond element is drawn as its bar (the first nodes of a Marmot bond element are the nodes of the bar
+element, followed by the host nodes, so the EnSight shape <code class="docutils literal notranslate"><span class="pre">bar2</span></code>/<code class="docutils literal notranslate"><span class="pre">bar3</span></code> takes the first 2 or 3 nodes). Without
+splitting, several bond elements cover parts of the same bar element and are each drawn as the whole bar.</p>
+<p>The generator needs the bar and host elements, so it must run after the manual mesh generation
+(<code class="docutils literal notranslate"><span class="pre">executeAfterManualGeneration=True</span></code>). It creates the element set <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;_bond</span></code> and a section assigning the
+bond-slip law and the bond element properties (perimeter, part of the bar element, integration points).</p>
+<p>For perfect bond, use the <code class="docutils literal notranslate"><span class="pre">embeddedRegion</span></code> constraint (<a class="reference internal" href="constraints.html#module-edelweissfe.constraints.embeddedregion" title="edelweissfe.constraints.embeddedregion"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edelweissfe.constraints.embeddedregion</span></code></a>) instead, or a
+stiff <code class="docutils literal notranslate"><span class="pre">LINEARELASTICBONDSLIP</span></code> law.</p>
+<div class="literal-block-wrapper docutils container" id="id16">
+<div class="code-block-caption"><span class="caption-text">Example:</span><a class="headerlink" href="#id16" title="Link to this code"></a></div>
+<div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** units N, mm; Ø12 bar</span>
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">ModelCode2010BondSlip</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">bond</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+<span class="c c-Singleline">    ** tauMax, s1, s2, s3, alpha, tauF, K0, Kn: fck = 30 MPa, good bond, pull-out failure</span>
+<span class="c c-Singleline">    ** (fib MC2010 Tab. 6.1-1, s3 = clear rib spacing); K0, Kn are penalty choices</span>
+        13.69, 1.0, 2.0, 10.0, 0.4, 5.48, 200.0, 1000.0
+
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">embeddedBond</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">rebarBond</span>,<span class="nv"> executeAfterManualGeneration</span><span class="ow">=</span><span class="m">True</span>
+<span class="nv">    embeddedElSet</span><span class="ow">=</span><span class="m">rebars</span>
+<span class="nv">    hostElSet</span><span class="ow">=</span><span class="m">concrete</span>
+<span class="nv">    material</span><span class="ow">=</span><span class="m">bond</span>
+<span class="nv">    perimeter</span><span class="ow">=</span><span class="m">37.7</span>
+</pre></div>
+</div>
+</div>
+<table class="docutils align-default" id="id17">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id17" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Type / Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">embeddedElSet</span></code></td>
+<td><p>str (required)</p></td>
+<td><p>The element set of the embedded bar (truss or beam) elements.</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">hostElSet</span></code></td>
+<td><p>str (required)</p></td>
+<td><p>The element set of the host continuum elements.</p></td>
+</tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">material</span></code></td>
+<td><p>str (required)</p></td>
+<td><p>The id of the (Marmot) bond-slip law, defined by *material.</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">perimeter</span></code></td>
+<td><p>float (required)</p></td>
+<td><p>The perimeter of the bars, i.e., the bond surface per bar length.</p></td>
+</tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">nIntegrationPoints</span></code></td>
+<td><p>int, default=0</p></td>
+<td><p>The number of Gauss-Lobatto points per bond element (2 to 5); 0 for the default of the element (2 for linear, 3 for quadratic bars).</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">tolerance</span></code></td>
+<td><p>float, default=1e-08</p></td>
+<td><p>Tolerance of the parametric coordinates on the boundary of a host element.</p></td>
+</tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">splitBars</span></code></td>
+<td><p>bool, default=True</p></td>
+<td><p>Replace the bar elements by bar elements with nodes at the crossings of the host element boundaries, such that every bar element lies in one host element. Without splitting, a stiff bond locks the host; switch it off only for bar meshes that conform to the host mesh, or for soft bond.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="literal-block-wrapper docutils container" id="id18">
+<div class="code-block-caption"><span class="caption-text">Example (realistic pull-out test): <code class="docutils literal notranslate"><span class="pre">examples/EmbeddedBondPullOut/test.inp</span></code></span><a class="headerlink" href="#id18" title="Link to this code"></a></div>
+<div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** realistic pull-out test (RILEM-like): the bar (28 T2D2 elements of 5 mm) is pulled out of a</span>
+<span class="c c-Singleline">** concrete block (CPE8R) bearing on the loaded face; bond-slip by the fib Model Code 2010 law; peak = tauMax p L_b</span>
+<span class="c c-Singleline">** realistic pull-out: concrete block 150 x 150 (plane strain section, thickness 150), Ø16 bar, bonded length</span>
+<span class="c c-Singleline">** 120 mm (x = 30..150), free length 20 mm; the block bears on the loaded face (x = 150); units N, mm</span>
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">concrete</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+30000.0, 0.2
+
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">VonMises</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">steel</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+200000., 0.3, 500, 1000., 0.0, 1.0, 7.85e-9
+
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">ModelCode2010BondSlip</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">bond</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+<span class="c c-Singleline">** tauMax, s1, s2, s3, alpha, tauF, K0, Kn: fck = 30 MPa, good bond, pull-out failure (fib MC2010 Tab. 6.1-1,</span>
+<span class="c c-Singleline">** tauMax = 2.5 sqrt(fck), s3 = clear rib spacing); K0, Kn are penalty choices (N/mm3); units N, mm</span>
+13.69, 1.0, 2.0, 10.0, 0.4, 5.48, 200.0, 1000.0
+
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">planeRectQuad</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
+<span class="nv">l</span><span class="ow">=</span><span class="m">150</span>
+<span class="nv">h</span><span class="ow">=</span><span class="m">150</span>
+<span class="nv">nX</span><span class="ow">=</span><span class="m">15</span>
+<span class="nv">nY</span><span class="ow">=</span><span class="m">15</span>
+<span class="nv">elType</span><span class="ow">=</span><span class="m">CPE8R</span>
+
+<span class="k">*node</span>
+100001, 30, 75.0
+100002, 35, 75.0
+100003, 40, 75.0
+100004, 45, 75.0
+100005, 50, 75.0
+100006, 55, 75.0
+100007, 60, 75.0
+100008, 65, 75.0
+100009, 70, 75.0
+100010, 75, 75.0
+100011, 80, 75.0
+100012, 85, 75.0
+100013, 90, 75.0
+100014, 95, 75.0
+100015, 100, 75.0
+100016, 105, 75.0
+100017, 110, 75.0
+100018, 115, 75.0
+100019, 120, 75.0
+100020, 125, 75.0
+100021, 130, 75.0
+100022, 135, 75.0
+100023, 140, 75.0
+100024, 145, 75.0
+100025, 150, 75.0
+100026, 155, 75.0
+100027, 160, 75.0
+100028, 165, 75.0
+100029, 170, 75.0
+
+<span class="k">*element</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">T2D2</span>
+100001, 100001, 100002
+100002, 100002, 100003
+100003, 100003, 100004
+100004, 100004, 100005
+100005, 100005, 100006
+100006, 100006, 100007
+100007, 100007, 100008
+100008, 100008, 100009
+100009, 100009, 100010
+100010, 100010, 100011
+100011, 100011, 100012
+100012, 100012, 100013
+100013, 100013, 100014
+100014, 100014, 100015
+100015, 100015, 100016
+100016, 100016, 100017
+100017, 100017, 100018
+100018, 100018, 100019
+100019, 100019, 100020
+100020, 100020, 100021
+100021, 100021, 100022
+100022, 100022, 100023
+100023, 100023, 100024
+100024, 100024, 100025
+100025, 100025, 100026
+100026, 100026, 100027
+100027, 100027, 100028
+100028, 100028, 100029
+
+<span class="k">*elSet</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">rebars</span>,<span class="nv"> generate</span><span class="ow">=</span><span class="m">True</span>
+100001, 100028, 1
+
+<span class="k">*nSet</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">loadedEnd</span>
+100029
+
+<span class="c c-Singleline">** the free (unbonded) bar nodes outside the block carry no transverse stiffness: hold them laterally</span>
+<span class="k">*nSet</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">freeLength</span>
+100026, 100027, 100028
+
+<span class="k">*section</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">concreteSection</span>,<span class="nv"> thickness</span><span class="ow">=</span><span class="m">150.0</span>,<span class="nv"> material</span><span class="ow">=</span><span class="m">concrete</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">plane</span>
+gen_all
+
+<span class="k">*section</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">rebarSection</span>,<span class="nv"> area</span><span class="ow">=</span><span class="m">201.1</span>,<span class="nv"> material</span><span class="ow">=</span><span class="m">steel</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">truss</span>
+rebars
+
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">embeddedBond</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">rebarBond</span>,<span class="nv"> executeAfterManualGeneration</span><span class="ow">=</span><span class="m">True</span>
+<span class="nv">embeddedElSet</span><span class="ow">=</span><span class="m">rebars</span>
+<span class="nv">hostElSet</span><span class="ow">=</span><span class="m">gen_all</span>
+<span class="nv">material</span><span class="ow">=</span><span class="m">bond</span>
+<span class="nv">perimeter</span><span class="ow">=</span><span class="m">50.27</span>
+<span class="nv">splitBars</span><span class="ow">=</span><span class="m">True</span>
+
+<span class="k">*job</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">job</span>,<span class="nv"> domain</span><span class="ow">=</span><span class="m">2d</span>
+<span class="k">*solver</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">NIST</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">theSolver</span>
+
+<span class="k">*fieldOutput</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">all</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">F</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">loadedEnd</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">P</span>,<span class="nv"> f(x)</span><span class="ow">=</span><span class="s">'sum(x[:,0])'</span>,<span class="nv"> saveHistory</span><span class="ow">=</span><span class="m">True</span>,
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">uEnd</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">loadedEnd</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>,<span class="nv"> f(x)</span><span class="ow">=</span><span class="s">'sum(x[:,0])'</span>,<span class="nv"> saveHistory</span><span class="ow">=</span><span class="m">True</span>,
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">slip</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">rebarBond_bond</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">slip</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,<span class="nv"> saveHistory</span><span class="ow">=</span><span class="m">True</span>,
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">bondStress</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">rebarBond_bond</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">bond stress</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,<span class="nv"> saveHistory</span><span class="ow">=</span><span class="m">True</span>,
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">concreteStress</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">gen_all</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">stress</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">rebarNormalForce</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">rebars</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">normal force</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,
+
+<span class="k">*output</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">ensight</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">esExport</span>
+&gt;&gt;perNode,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">displacement</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">rebarNormalForce</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">slip</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">bondStress</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">concreteStress</span>
+&gt;&gt;configuration,<span class="nv"> overwrite</span><span class="ow">=</span><span class="m">yes</span>
+
+<span class="k">*step</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">theSolver</span>
+<span class="nv">maxInc</span><span class="ow">=</span><span class="m">0.05</span>,<span class="nv"> minInc</span><span class="ow">=</span><span class="m">1e-8</span>,<span class="nv"> maxNumInc</span><span class="ow">=</span><span class="m">1000</span>,<span class="nv"> maxIter</span><span class="ow">=</span><span class="m">20</span>,<span class="nv"> stepLength</span><span class="ow">=</span><span class="m">1</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">plate</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_right</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">fixY</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_rightBottom</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 2</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">pull</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">loadedEnd</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">4.0</span>,<span class="nv"> 2</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">freeLength</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">freeLength</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 2</span><span class="ow">=</span><span class="m">0</span>
+</pre></div>
+</div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id19">
+<div class="code-block-caption"><span class="caption-text">Example (embedded beam): <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/EmbeddedBeamPile2D/test.inp</span></code></span><a class="headerlink" href="#id19" title="Link to this code"></a></div>
+<div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** a laterally loaded steel pile (B2D2, 12 elements, 200 x 200 rectangle, 10 Lobatto points, von Mises) in a soil block (CPE4, 2000 x 3000);</span>
+<span class="c c-Singleline">** bond-slip coupling by the embeddedBond generator (linear bond law, splitBars=True: the pile is re-meshed with B2D2</span>
+<span class="c c-Singleline">** elements at the host element boundaries); the pile head sticks out 500 mm and is pushed laterally by 60 mm, the</span>
+<span class="c c-Singleline">** pile yields in bending</span>
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">soil</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+100.0, 0.3
+
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">VonMises</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">steel</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+<span class="c c-Singleline">**  E,       nu,  fy,  H,     dfy, delta, rho</span>
+    210000., 0.3, 235, 1000., 0.0, 1.0,   7.85e-9
+
+<span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElasticBondSlip</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">bond</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">marmot</span>
+<span class="c c-Singleline">** Kt, Kn: tangential and normal bond stiffness (N/mm3), a soft soil-pile interface</span>
+    1.0, 10.0
+
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">planeRectQuad</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
+<span class="nv">l</span><span class="ow">=</span><span class="m">2000</span>
+<span class="nv">h</span><span class="ow">=</span><span class="m">3000</span>
+<span class="nv">nX</span><span class="ow">=</span><span class="m">8</span>
+<span class="nv">nY</span><span class="ow">=</span><span class="m">12</span>
+<span class="nv">elType</span><span class="ow">=</span><span class="m">CPE4</span>
+
+<span class="k">*section</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">soilSection</span>,<span class="nv"> thickness</span><span class="ow">=</span><span class="m">200.0</span>,<span class="nv"> material</span><span class="ow">=</span><span class="m">soil</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">plane</span>
+gen_all
+
+<span class="k">*node</span>
+100001, 1060, 1100
+100002, 1060, 1300
+100003, 1060, 1500
+100004, 1060, 1700
+100005, 1060, 1900
+100006, 1060, 2100
+100007, 1060, 2300
+100008, 1060, 2500
+100009, 1060, 2700
+100010, 1060, 2900
+100011, 1060, 3100
+100012, 1060, 3300
+100013, 1060, 3500
+
+<span class="k">*element</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">B2D2</span>
+100001, 100001, 100002
+100002, 100002, 100003
+100003, 100003, 100004
+100004, 100004, 100005
+100005, 100005, 100006
+100006, 100006, 100007
+100007, 100007, 100008
+100008, 100008, 100009
+100009, 100009, 100010
+100010, 100010, 100011
+100011, 100011, 100012
+100012, 100012, 100013
+
+<span class="k">*elSet</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">pile</span>,<span class="nv"> generate</span><span class="ow">=</span><span class="m">True</span>
+100001, 100012, 1
+
+<span class="k">*nSet</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">pileHead</span>
+100013
+
+<span class="k">*section</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">pileSection</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">beam</span>,<span class="nv"> profile</span><span class="ow">=</span><span class="m">rectangle</span>,<span class="nv"> b</span><span class="ow">=</span><span class="m">200</span>,<span class="nv"> h</span><span class="ow">=</span><span class="m">200</span>,<span class="nv"> nY</span><span class="ow">=</span><span class="m">10</span>,<span class="nv"> nZ</span><span class="ow">=</span><span class="m">1</span>,<span class="nv"> rule</span><span class="ow">=</span><span class="m">lobatto</span>,<span class="nv"> material</span><span class="ow">=</span><span class="m">steel</span>
+pile
+
+<span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">embeddedBond</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">pileBond</span>,<span class="nv"> executeAfterManualGeneration</span><span class="ow">=</span><span class="m">True</span>
+<span class="nv">embeddedElSet</span><span class="ow">=</span><span class="m">pile</span>
+<span class="nv">hostElSet</span><span class="ow">=</span><span class="m">gen_all</span>
+<span class="nv">material</span><span class="ow">=</span><span class="m">bond</span>
+<span class="nv">perimeter</span><span class="ow">=</span><span class="m">800</span>
+<span class="nv">splitBars</span><span class="ow">=</span><span class="m">True</span>
+
+<span class="k">*job</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">job</span>,<span class="nv"> domain</span><span class="ow">=</span><span class="m">2d</span>
+<span class="k">*solver</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">NIST</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">theSolver</span>
+
+<span class="k">*fieldOutput</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">gen_all</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">pileDisplacement</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">pile</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">pileRotation</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">pile</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">rotation</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">U</span>
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">bendingMoment</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">pile</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">bending moment</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,
+&gt;&gt;perElement,<span class="nv"> name</span><span class="ow">=</span><span class="m">slip</span>,<span class="nv"> elSet</span><span class="ow">=</span><span class="m">pileBond_bond</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">slip</span>,<span class="nv"> quadraturePoint</span><span class="ow">=</span><span class="m">0</span>,
+&gt;&gt;perNode,<span class="nv"> name</span><span class="ow">=</span><span class="m">F</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">pileHead</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> result</span><span class="ow">=</span><span class="m">P</span>,<span class="nv"> f(x)</span><span class="ow">=</span><span class="s">'x[:,0]'</span>,<span class="nv"> saveHistory</span><span class="ow">=</span><span class="m">True</span>,
+
+<span class="k">*output</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">ensight</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">esExport</span>
+&gt;&gt;perNode,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">displacement</span>
+&gt;&gt;perNode,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">pileDisplacement</span>
+&gt;&gt;perNode,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">pileRotation</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">bendingMoment</span>
+&gt;&gt;perElement,<span class="nv"> fieldOutput</span><span class="ow">=</span><span class="m">slip</span>
+&gt;&gt;configuration,<span class="nv"> overwrite</span><span class="ow">=</span><span class="m">yes</span>
+
+<span class="k">*step</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">theSolver</span>
+<span class="nv">maxInc</span><span class="ow">=</span><span class="m">0.1</span>,<span class="nv"> minInc</span><span class="ow">=</span><span class="m">1e-8</span>,<span class="nv"> maxNumInc</span><span class="ow">=</span><span class="m">100</span>,<span class="nv"> maxIter</span><span class="ow">=</span><span class="m">15</span>,<span class="nv"> stepLength</span><span class="ow">=</span><span class="m">1</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">bottom</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_bottom</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">0</span>,<span class="nv"> 2</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">sides</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_left</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">sides2</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">gen_right</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">0</span>
+&gt;&gt;dirichlet,<span class="nv"> name</span><span class="ow">=</span><span class="m">head</span>,<span class="nv"> nSet</span><span class="ow">=</span><span class="m">pileHead</span>,<span class="nv"> field</span><span class="ow">=</span><span class="m">displacement</span>,<span class="nv"> 1</span><span class="ow">=</span><span class="m">60</span>
+</pre></div>
+</div>
+</div>
+<p><strong>Verification.</strong> Two checks a deck can be compared with (both in <code class="docutils literal notranslate"><span class="pre">tests/test_embedded_bond.py</span></code>):</p>
+<ul class="simple">
+<li><p>A linear bond law (<span class="math notranslate nohighlight">\(K_t\)</span>) and an elastic bar (<span class="math notranslate nohighlight">\(EA\)</span>, perimeter <span class="math notranslate nohighlight">\(p\)</span>, bonded length <span class="math notranslate nohighlight">\(L\)</span>)
+pulled out of a rigid host: <span class="math notranslate nohighlight">\(F/u = EA\,\beta\tanh(\beta L)\)</span>, <span class="math notranslate nohighlight">\(\beta = \sqrt{K_t\,p/EA}\)</span>. The bar
+mesh converges to it with second order in the bar element length.</p></li>
+<li><p>A plastic bond law at full debonding (the pull-out example above): the peak force is
+<span class="math notranslate nohighlight">\(F_{\max} = \tau_{\max}\, p\, L_b\)</span>.</p></li>
+</ul>
+</section>
 <section id="cuboidlatticegenerator-a-cuboid-lattice-mesh-generator">
 <h2><code class="docutils literal notranslate"><span class="pre">cuboidlatticegenerator</span></code> - A cuboid lattice mesh generator<a class="headerlink" href="#cuboidlatticegenerator-a-cuboid-lattice-mesh-generator" title="Link to this heading"></a></h2>
 <p>Relevant module <code class="docutils literal notranslate"><span class="pre">edelweissfe.generators.cuboidlatticegenerator</span></code></p>
@@ -941,8 +1276,8 @@ to replicate the unit cell mesh in x, y, and z direction.</p>
 <span class="nv">    nZ</span><span class="ow">=</span><span class="m">2</span>
 </pre></div>
 </div>
-<table class="docutils align-default" id="id16">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id16" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id20">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id20" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -1008,8 +1343,8 @@ to replicate the unit cell mesh in x, y, and z direction.</p>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id17">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/CuboidLatticeGenerator/test.inp</span></code></span><a class="headerlink" href="#id17" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id21">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/CuboidLatticeGenerator/test.inp</span></code></span><a class="headerlink" href="#id21" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">cuboidlatticegenerator</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
 <span class="nv">lX</span><span class="ow">=</span><span class="m">5</span>
 <span class="nv">lY</span><span class="ow">=</span><span class="m">5</span>
@@ -1061,8 +1396,8 @@ all
 <p>Relevant module <code class="docutils literal notranslate"><span class="pre">edelweissfe.generators.microstructuregenerator</span></code></p>
 <p id="module-edelweissfe.generators.microstructuregenerator">A mesh generator for generating a structure from a single unit cell mesh:
 The unit cell mesh must be readable by meshio (e.g., in .inp format).</p>
-<div class="literal-block-wrapper docutils container" id="id18">
-<div class="code-block-caption"><span class="caption-text">Generate meshes on the fly. Example:</span><a class="headerlink" href="#id18" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id22">
+<div class="code-block-caption"><span class="caption-text">Generate meshes on the fly. Example:</span><a class="headerlink" href="#id22" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*job</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">job</span>,<span class="nv"> domain</span><span class="ow">=</span><span class="m">2d</span>,<span class="nv"> solver</span><span class="ow">=</span><span class="m">NIST</span>
 
 <span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">microstructuregenerator</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
@@ -1073,8 +1408,8 @@ The unit cell mesh must be readable by meshio (e.g., in .inp format).</p>
 </pre></div>
 </div>
 </div>
-<table class="docutils align-default" id="id19">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id19" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id23">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id23" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -1108,8 +1443,8 @@ The unit cell mesh must be readable by meshio (e.g., in .inp format).</p>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id20">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/MicrostructureGenerator/test.inp</span></code></span><a class="headerlink" href="#id20" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id24">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/MicrostructureGenerator/test.inp</span></code></span><a class="headerlink" href="#id24" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">microstructuregenerator</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
 <span class="nv">unitCellMeshFile</span><span class="ow">=</span><span class="m">mesh_quadratic.inp</span>,
 <span class="nv">nX</span><span class="ow">=</span><span class="m">2</span>,
@@ -1162,8 +1497,8 @@ the model are all handled here – mirroring how every other model-populating
 generator in EdelweissFE/EdelweissMeshfree works – so that
 <a class="reference internal" href="rigidbodies.html#edelweissfe.rigidbodies.discreterigidbody.DiscreteRigidBody" title="edelweissfe.rigidbodies.discreterigidbody.DiscreteRigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscreteRigidBody</span></code></a> itself
 only has to deal with rigid body kinematics, not with how it is instantiated.</p>
-<table class="docutils align-default" id="id21">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id21" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id25">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id25" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -1197,8 +1532,8 @@ only has to deal with rigid body kinematics, not with how it is instantiated.</p
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id22">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactAtNodes/test.inp</span></code></span><a class="headerlink" href="#id22" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id26">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactAtNodes/test.inp</span></code></span><a class="headerlink" href="#id26" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 <span class="c c-Singleline">**Isotropic</span>
 <span class="c c-Singleline">**E    nu</span>
@@ -1280,8 +1615,8 @@ to the name <code class="docutils literal notranslate"><span class="pre">model</
 (loops, conditionals, function bodies) cannot be written with plain spaces or tabs. Instead,
 indent with the literal two-character sequence <code class="docutils literal notranslate"><span class="pre">\t</span></code>: every occurrence is replaced by a tab
 character before the code is executed, so <code class="docutils literal notranslate"><span class="pre">\t\t</span></code> indents a line by two levels.</p>
-<div class="literal-block-wrapper docutils container" id="id23">
-<div class="code-block-caption"><span class="caption-text">Indented Python code in a generator. Example:</span><a class="headerlink" href="#id23" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id27">
+<div class="code-block-caption"><span class="caption-text">Indented Python code in a generator. Example:</span><a class="headerlink" href="#id27" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">executePythonCode</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen-2</span>
 from edelweissfe.sets.nodeset import NodeSet
 <span class="nv">load_nodes </span><span class="ow">=</span><span class="m"> []</span>
@@ -1294,8 +1629,8 @@ model.nodeSets['load'] <span class="ow">=</span><span class="m"> NodeSet(</span>
 </div>
 </div>
 <p>Note that <code class="docutils literal notranslate"><span class="pre">\t</span></code> is replaced everywhere in the code, including inside string literals.</p>
-<table class="docutils align-default" id="id24">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id24" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id28">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id28" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 </tr>
@@ -1305,8 +1640,8 @@ model.nodeSets['load'] <span class="ow">=</span><span class="m"> NodeSet(</span>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id25">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/PythonCodeModelGeneration/test.inp</span></code></span><a class="headerlink" href="#id25" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id29">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/PythonCodeModelGeneration/test.inp</span></code></span><a class="headerlink" href="#id29" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">planeRectQuad</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
 <span class="nv">elType</span><span class="ow">=</span><span class="m">CPS8R</span>
 <span class="nv">nX</span><span class="ow">=</span><span class="m">20</span>
@@ -1352,8 +1687,8 @@ all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id26">
-<div class="code-block-caption"><span class="caption-text">Example with indented code: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/PythonCodeModelGenerationIndented/test.inp</span></code></span><a class="headerlink" href="#id26" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id30">
+<div class="code-block-caption"><span class="caption-text">Example with indented code: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/PythonCodeModelGenerationIndented/test.inp</span></code></span><a class="headerlink" href="#id30" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** Four-point bending of a two-layer beam (half model), with the node and element sets for</span>
 <span class="c c-Singleline">** the load, the bearing and the soft mid-layer created by an executePythonCode generator.</span>
 <span class="c c-Singleline">** The generator's datalines are written with literal \t sequences for indentation, which</span>
@@ -1455,16 +1790,16 @@ weighting that best approximates a <em>serendipity</em> face’s consistent noda
 <a class="reference internal" href="constraints.html#module-edelweissfe.constraints.nodetodeformablesurfacepenalty" title="edelweissfe.constraints.nodetodeformablesurfacepenalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nodetodeformablesurfacepenalty</span></code></a>) can regenerate them from the
 current <code class="docutils literal notranslate"><span class="pre">*surface</span></code> definition after the source solid elements change underneath it (e.g. an AMR
 refinement) as well as at setup time; the recipe is recorded in <code class="docutils literal notranslate"><span class="pre">model.contactFacetRecipes</span></code>.</p>
-<div class="literal-block-wrapper docutils container" id="id27">
-<div class="code-block-caption"><span class="caption-text">Example</span><a class="headerlink" href="#id27" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id31">
+<div class="code-block-caption"><span class="caption-text">Example</span><a class="headerlink" href="#id31" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*modelGenerator</span>,<span class="nv"> generator</span><span class="ow">=</span><span class="m">surfaceElementGenerator</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">gen</span>
 <span class="nv">    surface </span><span class="ow">=</span><span class="m"> mySurface</span>
 <span class="nv">    name    </span><span class="ow">=</span><span class="m"> myContactSurface</span>
 </pre></div>
 </div>
 </div>
-<table class="docutils align-default" id="id28">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id28" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id32">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id32" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -1490,8 +1825,8 @@ refinement) as well as at setup time; the recipe is recorded in <code class="doc
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id29">
-<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NodeToDeformableSurfaceContact/test.inp</span></code></span><a class="headerlink" href="#id29" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id33">
+<div class="code-block-caption"><span class="caption-text">Example: <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NodeToDeformableSurfaceContact/test.inp</span></code></span><a class="headerlink" href="#id33" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 1.8e4, 0.3
 

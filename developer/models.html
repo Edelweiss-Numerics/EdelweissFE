@@ -112,6 +112,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.prepareYourself"><code class="docutils literal notranslate"><span class="pre">FEModel.prepareYourself()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.readRestart"><code class="docutils literal notranslate"><span class="pre">FEModel.readRestart()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement"><code class="docutils literal notranslate"><span class="pre">FEModel.removeElement()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeNodes"><code class="docutils literal notranslate"><span class="pre">FEModel.removeNodes()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities"><code class="docutils literal notranslate"><span class="pre">FEModel.setNewmarkParametersOfEntities()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.thicknessOf"><code class="docutils literal notranslate"><span class="pre">FEModel.thicknessOf()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.updateConnectivity"><code class="docutils literal notranslate"><span class="pre">FEModel.updateConnectivity()</span></code></a></li>
@@ -445,16 +446,19 @@ for nodes and scalar degrees of freedem, and it manages the fields.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement" title="edelweissfe.models.femodel.FEModel.removeElement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">removeElement</span></code></a>(elNumber)</p></td>
 <td><p>Remove an element from the model.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities" title="edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities</span></code></a>(beta, gamma)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeNodes" title="edelweissfe.models.femodel.FEModel.removeNodes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">removeNodes</span></code></a>(labels)</p></td>
+<td><p>Remove nodes from the model and from every node set.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities" title="edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setNewmarkParametersOfEntities</span></code></a>(beta, gamma)</p></td>
 <td><p>Give the entities that integrate their own inertia in time the Newmark parameters of the solver: called by <code class="docutils literal notranslate"><span class="pre">NIST</span></code> and every solver derived from it -- the implicit solvers and <code class="docutils literal notranslate"><span class="pre">NEST</span></code> -- and by <code class="docutils literal notranslate"><span class="pre">NED</span></code> at the start of every step, so that the solver is the one source of the parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.thicknessOf" title="edelweissfe.models.femodel.FEModel.thicknessOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thicknessOf</span></code></a>(element)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.thicknessOf" title="edelweissfe.models.femodel.FEModel.thicknessOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thicknessOf</span></code></a>(element)</p></td>
 <td><p>The thickness of a plane model at one of its elements: the thickness of the plane section the element belongs to (<code class="docutils literal notranslate"><span class="pre">*section,</span> <span class="pre">type=plane,</span> <span class="pre">thickness=...</span></code>), by which the element multiplies what it integrates over its area.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.updateConnectivity" title="edelweissfe.models.femodel.FEModel.updateConnectivity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateConnectivity</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.updateConnectivity" title="edelweissfe.models.femodel.FEModel.updateConnectivity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">updateConnectivity</span></code></a>()</p></td>
 <td><p>Bring the connectivity up to date with the converged state, before an increment, and say what that changed in the discrete system: which nodes the entities couple, and which entities take part.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.writeRestart" title="edelweissfe.models.femodel.FEModel.writeRestart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeRestart</span></code></a>(restartFile)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.femodel.FEModel.writeRestart" title="edelweissfe.models.femodel.FEModel.writeRestart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">writeRestart</span></code></a>(restartFile)</p></td>
 <td><p>Write the current (converged) state of the model to a restart checkpoint.</p></td>
 </tr>
 </tbody>
@@ -680,6 +684,23 @@ if the checkpoint does not hold every entry of a node field (see
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>elNumber</strong> (<em>int</em>) – The number of the element to remove.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.models.femodel.FEModel.removeNodes">
+<span class="sig-name descname"><span class="pre">removeNodes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">labels</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/models/femodel.html#FEModel.removeNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.models.femodel.FEModel.removeNodes" title="Link to this definition"></a></dt>
+<dd><p>Remove nodes from the model and from every node set. Their labels are retired, never reissued:
+<a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers" title="edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reserveNodeNumbers()</span></code></a> is monotonic.</p>
+<p>Like <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement" title="edelweissfe.models.femodel.FEModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a>, this is allowed only inside a topology change. A node is refused while an element
+or a constraint still references it – remove or re-mesh those first. The check is one pass over the elements
+and constraints for all <code class="docutils literal notranslate"><span class="pre">labels</span></code>, so removing many nodes at once costs no more than removing one. As for
+<a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement" title="edelweissfe.models.femodel.FEModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a>, the node fields are not touched: a caller removing nodes after the model is prepared
+resizes them (<code class="xref py py-meth docutils literal notranslate"><span class="pre">_resizeNodeFieldsForNodes()</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>labels</strong> – The labels of the nodes to remove.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1632,7 +1653,7 @@ history on restart (<a class="reference internal" href="#edelweissfe.models.topo
 <td><p>A shallow copy of this pipeline that acts on <code class="docutils literal notranslate"><span class="pre">model</span></code>, for a shallow copy of the model.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.changes" title="edelweissfe.models.topologypipeline.TopologyPipeline.changes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changes</span></code></a>([deferFieldBookkeeping])</p></td>
-<td><p>The only scope in which elements may be created or deleted.</p></td>
+<td><p>The only scope in which elements and nodes may be created or deleted.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.changesSince" title="edelweissfe.models.topologypipeline.TopologyPipeline.changesSince"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changesSince</span></code></a>(version)</p></td>
 <td><p>The <code class="xref py py-class docutils literal notranslate"><span class="pre">ModelChange</span></code> coalesced across every mutation recorded after <code class="docutils literal notranslate"><span class="pre">version</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if the model hasn't changed since.</p></td>
@@ -1717,12 +1738,14 @@ this pipeline, and the counters, the version and the window state are the copy�
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.models.topologypipeline.TopologyPipeline.changes">
 <span class="sig-name descname"><span class="pre">changes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">deferFieldBookkeeping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/models/topologypipeline.html#TopologyPipeline.changes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.models.topologypipeline.TopologyPipeline.changes" title="Link to this definition"></a></dt>
-<dd><p>The only scope in which elements may be created or deleted.</p>
+<dd><p>The only scope in which elements and nodes may be created or deleted.</p>
 <p>Opened once around model setup, and once per increment around the model modifiers. Outside
-it, <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.createElement" title="edelweissfe.models.femodel.FEModel.createElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">createElement()</span></code></a> and <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement" title="edelweissfe.models.femodel.FEModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a> raise – which is what makes “only model
+it, <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.createElement" title="edelweissfe.models.femodel.FEModel.createElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">createElement()</span></code></a>,
+<a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeElement" title="edelweissfe.models.femodel.FEModel.removeElement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeElement()</span></code></a>, <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.createNode" title="edelweissfe.models.femodel.FEModel.createNode"><code class="xref py py-meth docutils literal notranslate"><span class="pre">createNode()</span></code></a>
+and <a class="reference internal" href="#edelweissfe.models.femodel.FEModel.removeNodes" title="edelweissfe.models.femodel.FEModel.removeNodes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">removeNodes()</span></code></a> raise – which is what makes “only model
 modifiers mutate the topology” an enforced property rather than a convention, and what lets
-<a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.reserveElementNumbers" title="edelweissfe.models.topologypipeline.TopologyPipeline.reserveElementNumbers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reserveElementNumbers()</span></code></a> guarantee that element numbering is a pure function of the
-ordered creation sequence.</p>
+<a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.reserveElementNumbers" title="edelweissfe.models.topologypipeline.TopologyPipeline.reserveElementNumbers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reserveElementNumbers()</span></code></a> and <a class="reference internal" href="#edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers" title="edelweissfe.models.topologypipeline.TopologyPipeline.reserveNodeNumbers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reserveNodeNumbers()</span></code></a> guarantee that element and node numbering is a
+pure function of the ordered creation sequence.</p>
 <p>Nesting is permitted and is a no-op for the inner scope: setup-time helpers may open a
 window without knowing whether their caller already did.</p>
 <dl class="field-list simple">
