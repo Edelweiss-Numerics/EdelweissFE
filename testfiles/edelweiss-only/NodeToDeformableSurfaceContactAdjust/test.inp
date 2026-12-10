@@ -1,0 +1,76 @@
+** The strain-free initial adjustment (adjust, as Abaqus' *Contact Pair, ADJUST=a; Abaqus Interactions Guide 2027x,
+** "Contact Initialization for Contact Pairs in Abaqus/Standard") in the node-to-surface contact, for an overclosure
+** deeper than a: on the C3D8 patch of NodeToDeformableSurfaceContactPatch, the upper block starts 0.01 inside the
+** lower one, with adjust=0.001. As in Abaqus, every overclosed slave node is moved onto the master surface however
+** deep, so the upper block starts touching, 0.99 high, and the push of 0.06 compresses blocks of 1.0 and 0.99 in
+** series with the penalty k = 3e7: p = 0.06 / (1.99 / E + 1 / k) = 542.549984929, gap -p / k = -1.80850e-5.
+** Measured: RFNormal 542.549984929, gapMax -1.80850e-5, pNspread below 2e-11. Without adjust the overclosure would
+** be an interference fit.
+
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.8e4, 0.0
+
+*job, name=patchjob, domain=3d
+*solver, solver=NIST, name=theSolver
+
+*modelGenerator, generator=boxGen, name=lower
+nX      =2
+nY      =2
+nZ      =1
+x0      =0
+y0      =0
+z0      =0
+lX      =1
+lY      =1
+lZ      =1
+elProvider =edelweiss
+elType  =C3D8
+
+*modelGenerator, generator=boxGen, name=upper
+nX      =2
+nY      =2
+nZ      =2
+x0      =0
+y0      =0
+z0      =0.99
+lX      =1
+lY      =1
+lZ      =1
+elProvider =edelweiss
+elType  =C3D8
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_back
+name    = slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_front
+name    = masterSurf
+
+*section, name=section1, material=linearelastic, type=solid
+lower_all
+upper_all
+
+*constraint, name=contact, type=nodeToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=3e7, type=linear, adjust=0.001,
+searchDistance=1.0, sliding=small
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFNormal, nSet=lower_back, field=displacement, result=P, f(x)='sum(x[:,2])', saveHistory=True
+>>fromExpression, name=gapMax, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getGaps()', f(x)='np.max(x)', saveHistory=True
+>>fromExpression, name=pNmean, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getNormalPressures()', f(x)='np.mean(x)', saveHistory=True
+>>fromExpression, name=pNspread, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getNormalPressures()', f(x)='(np.max(x)-np.min(x))/np.mean(x) if np.any(x>0) else np.float64(0.0)', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFNormal
+fieldOutput=gapMax
+fieldOutput=pNmean
+fieldOutput=pNspread
+
+*step, solver=theSolver
+maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_back, field=displacement, 1=0.0, 2=0.0, 3=0.0
+>>dirichlet, name=pushUpper, nSet=upper_front, field=displacement, 1=0.0, 2=0.0, 3=-0.06

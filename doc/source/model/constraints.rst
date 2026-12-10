@@ -223,8 +223,9 @@ Coulomb friction with consistent tangents, solver integration, and the verificat
 -- is documented in :doc:`/theory/contact`.
 
 In a plane model each slave node stands for its tributary length times the ``thickness`` of the sections of its
-elements (:ref:`contact-plane`). An axisymmetric model (``*job, domain=axisymmetric``) is refused: the constraint is not
-verified on rings; use ``surfacetodeformablesurfacepenalty`` with ``contactPoints=nodes`` there.
+elements (:ref:`contact-plane`); in an axisymmetric model (``*job, domain=axisymmetric``) for its consistent share of
+the rings of its facets, the integral of its shape function times :math:`2 \pi R` over them, so that a node on the axis
+carries an area as well (:ref:`contact-axisymmetric`).
 
 Module ``edelweissfe.constraints.nodetodeformablesurfacepenalty``
 

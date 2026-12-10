@@ -637,7 +637,8 @@ surface=bottom, normalModulus=50.0, tangentialModulus=20.0, triangulation={trian
 def test_tensionless_elastic_bedding_at_nodes(tmp_path, elType, triangulation):
     """A tensionless bedding at the nodes of the bottom of a plane or axisymmetric block, its left part pressed into
     the bedding and its right part lifted off: the pressed nodes are pushed back, along the normal and the tangent, and
-    the lifted ones are free; so is the node on the axis of an axisymmetric model, which stands for no area."""
+    the lifted ones are free. The node on the axis of an axisymmetric model stands for its consistent share of the rings
+    of its facets, and is pushed back as well."""
 
     deck, axisymmetric = _beddedQuadrilaterals(elType, length=1.0, nX=4, thickness=1.0)
     model = _buildModel(
@@ -666,7 +667,7 @@ surface=gen_bottom, normalModulus=50.0, tangentialModulus=20.0, tension=False, c
     assert np.all(forces[pressed, 1] > 0.0) and np.all(forces[pressed, 0] < 0.0), "the pressed nodes are pushed back"
     np.testing.assert_array_equal(forces[~pressed], 0.0)
     if axisymmetric:
-        assert np.count_nonzero(constraint.slave.areas == 0.0) == 1, "the node on the axis stands for no area"
+        assert np.all(constraint.slave.areas > 0.0), "the node on the axis stands for its consistent share of the rings"
 
 
 def _isOfTheUpperBlock(node: Node) -> bool:

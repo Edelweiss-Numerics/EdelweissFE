@@ -472,9 +472,9 @@ def test_a_contact_switched_off_for_a_step_keeps_its_multipliers_and_its_frictio
 
     history = pressedAndDragged.constraints["contact"].getRestartData()
     assert np.any(history["lambdaN"] < 0.0), "the check is vacuous without multipliers"
-    assert np.any(history["tangentialForceConverged"] != 0.0), "the check is vacuous without a frictional history"
+    assert np.any(history["frictionTractionConverged"] != 0.0), "the check is vacuous without a frictional history"
 
     historyAfterTheSwitchedOffStep = switchedOff.constraints["contact"].getRestartData()
     assert not switchedOff.constraints["contact"].active
-    for name in ("lambdaN", "tangentialForceConverged"):
+    for name in ("lambdaN", "frictionTractionConverged"):
         np.testing.assert_allclose(historyAfterTheSwitchedOffStep[name], history[name], rtol=1e-12, atol=0.0)

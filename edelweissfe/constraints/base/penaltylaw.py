@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -37,7 +38,13 @@ constraint. It owns what differs from one law to the next, and nothing else:
 - **its springs** (:meth:`PenaltyLaw.springs`): given, for the paired points, their gaps along the frozen normals, the
   normals, the penalty times the area of each point and the displacement of each point from where it rests, the
   springs the law puts there -- their points, directions, forces, stiffnesses and stored energies;
-- **how it pairs** (:attr:`PenaltyLaw.pairsOnce`): anew in every search of the connectivity, or once, for good.
+- **how it pairs** (:attr:`PenaltyLaw.pairsOnce`): anew in every search of the connectivity, or once, for good;
+- for a law with a history (friction), its **forces at the points** beside the springs
+  (:meth:`PenaltyLaw.pointForces`, :class:`~edelweissfe.constraints.base.penaltysprings.PointForces`): a force vector
+  per point and its Jacobian with respect to the displacement of the point from rest, which the constraint
+  assembles with the gradient :math:`G = [c, -N^m] \\otimes I` of that displacement as it does the springs; and its
+  **state per point**, which the constraint keeps with the points through the hooks of :class:`PenaltyLaw` (see
+  "A law with a history" below).
 
 The constraint owns what every law shares: the contact points and where they are, the search and the pairing, the
 relative position and the gap, the force and the tangent of the springs on the nodes, the bound of their stiffness for
@@ -52,8 +59,23 @@ Two kinds of law exist:
   (one gap per slave node) ask of it. :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.
 - :class:`TiedPenaltyLaw`: a *tie*, paired once and held in every direction by a linear spring along every axis.
 
-A friction law (not implemented) would be a :class:`PenaltyLaw` that pairs anew and adds tangential springs whose
-resting offsets, the stick points, are its history; its design is in the theory, :ref:`contact-law`.
+- :class:`CoulombFrictionLaw`: *Coulomb friction*, the normal springs of a contact law and, at the closed points,
+  the tangential forces of :class:`~edelweissfe.utils.contactfriction.CoulombFriction`, as :class:`PointForces
+  <edelweissfe.constraints.base.penaltysprings.PointForces>`.
+
+**A law with a history.** A law whose force depends on the path, not on the displacement from rest alone, keeps a
+state per contact point. The constraint calls, besides :meth:`PenaltyLaw.springs`, the hooks of :class:`PenaltyLaw`,
+which do nothing for a law without a history: :meth:`~PenaltyLaw.resize` when the points are made,
+:meth:`~PenaltyLaw.beginEvaluation` and :meth:`~PenaltyLaw.endEvaluation` around an evaluation,
+:meth:`~PenaltyLaw.pointForces` in it, with the increments of the displacements from rest over the increment,
+:meth:`~PenaltyLaw.accept` when the increment is accepted, :meth:`~PenaltyLaw.carry` when the points are paired anew
+(the frozen normals change), :meth:`~PenaltyLaw.restartData` and :meth:`~PenaltyLaw.setRestartData` with the
+checkpoint, and :meth:`~PenaltyLaw.remap` when a new mesh regenerates the points. Coulomb friction keeps the
+tangential traction of the accepted state as its history (not the stick point :math:`\\boldsymbol{r}_0` of
+:ref:`contact-law`; the two are equivalent in a fixed tangent plane for a constant tangential penalty,
+:math:`\\boldsymbol{t} = -k_t (\\boldsymbol{I} - \\bar{n} \\otimes \\bar{n}) (\\boldsymbol{d} -
+\\boldsymbol{r}_0)`, and the traction carries over to a new tangent plane and to a pressure-dependent tangential
+modulus without a stick point).
 
 Sign convention: the gap :math:`g` is negative when the surfaces penetrate, and the force :math:`f` of a spring
 carries the sign of its stretch, i.e. :math:`f_n \\le 0` in contact. The stiffness :math:`\\mathrm{d}f/\\mathrm{d}g` is
@@ -82,11 +104,46 @@ numbers. The laws of the spring classes and these functions are the same formula
 """
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 import numpy as np
 
-from edelweissfe.constraints.base.penaltysprings import PenaltySprings
+from edelweissfe.constraints.base.penaltysprings import PenaltySprings, PointForces
+from edelweissfe.utils.contactfriction import CoulombFriction
 from edelweissfe.utils.schema import schemaField
+
+
+@dataclass(frozen=True)
+class PairedContactPoints:
+    """What a constraint gives a law with a history about its paired (located) contact points at an evaluation, for
+    :meth:`PenaltyLaw.pointForces`.
+
+    Attributes
+    ----------
+    indices
+        The index of each located point among all contact points of the constraint, where the law keeps its state.
+    penaltyTimesArea
+        The penalty modulus times the area of each point.
+    areas
+        The area of each point.
+    gaps
+        The gap of each point as the law sees it, see :meth:`PenaltyLaw.springs`.
+    normals
+        The frozen unit normal at each point, (nPoints, nDim).
+    displacementsFromRest
+        The displacement of each point from rest, (nPoints, nDim).
+    incrementsOfDisplacementsFromRest
+        How much it changed over the increment, :math:`G\\, \\Delta\\boldsymbol{u}` with the frozen pairing,
+        (nPoints, nDim).
+    """
+
+    indices: np.ndarray
+    penaltyTimesArea: np.ndarray
+    areas: np.ndarray
+    gaps: np.ndarray
+    normals: np.ndarray
+    displacementsFromRest: np.ndarray
+    incrementsOfDisplacementsFromRest: np.ndarray
 
 
 class PenaltyLaw(ABC):
@@ -132,6 +189,195 @@ class PenaltyLaw(ABC):
         list[PenaltySprings]
             The springs, each set along one direction per point; empty if there is none.
         """
+
+    # --- A law with a history: its forces at the points, and the hooks of its state. Nothing for a law without. ---
+
+    def pointForces(
+        self, points: PairedContactPoints, springs: list[PenaltySprings], computeTangent: bool
+    ) -> PointForces | None:
+        """The forces of the law at the paired points beside its springs, and their Jacobians with respect to the
+        displacements from rest (see :class:`~edelweissfe.constraints.base.penaltysprings.PointForces`). None, the
+        default: the springs are all.
+
+        Parameters
+        ----------
+        points
+            The paired points.
+        springs
+            The springs :meth:`springs` put at them in this evaluation.
+        computeTangent
+            Whether the Jacobians are needed.
+
+        Returns
+        -------
+        PointForces | None
+            The forces.
+        """
+
+        return None
+
+    def pointForcesForTheBound(self, points: PairedContactPoints, springs: list[PenaltySprings]) -> PointForces | None:
+        """The forces at the points with their Jacobians, for the bound of the stiffness in the critical time step,
+        without changing the state of the law: by default :meth:`pointForces` with the tangent.
+
+        Parameters
+        ----------
+        points
+            The paired points.
+        springs
+            The springs at them, those of the bound.
+
+        Returns
+        -------
+        PointForces | None
+            The forces.
+        """
+
+        return self.pointForces(points, springs, True)
+
+    def resize(self, nPoints: int):
+        """Make the state of ``nPoints`` new points, at rest.
+
+        Parameters
+        ----------
+        nPoints
+            The number of contact points.
+        """
+
+    def remap(self, oldKeys: list, newKeys: list, interpolation: dict | None):
+        """Hand the state of the points on to new points after a new mesh: a point whose key is old keeps its state,
+        a new one takes it interpolated, see :func:`~edelweissfe.utils.contactfriction.historyInterpolation`. By
+        default the new points are at rest.
+
+        Parameters
+        ----------
+        oldKeys
+            The keys of the old points.
+        newKeys
+            The keys of the new points.
+        interpolation
+            How the state of a new point is interpolated from the old ones; None for none.
+        """
+
+        self.resize(len(newKeys))
+
+    #: Whether :meth:`remap` interpolates, so that the constraint gives it the interpolation.
+    interpolatesItsStateOntoANewMesh: bool = False
+
+    def beginEvaluation(self, timeStep):
+        """Before an evaluation of the paired points.
+
+        Parameters
+        ----------
+        timeStep
+            The time step of the evaluation; None in a test.
+        """
+
+    def endEvaluation(self):
+        """After an evaluation of the paired points."""
+
+    def accept(self) -> str | None:
+        """Promote the state of the last evaluation, the one at the accepted configuration.
+
+        Returns
+        -------
+        str | None
+            What the constraint reports in its journal, if anything.
+        """
+
+        return None
+
+    def carry(self, normals: np.ndarray, previousNormals: np.ndarray, paired: np.ndarray) -> str | None:
+        """Carry the state of the points over to a new pairing, at an update of the connectivity.
+
+        Parameters
+        ----------
+        normals
+            The new frozen normal of every point, (nPoints, nDim); rows of points not paired are ignored.
+        previousNormals
+            The frozen normal of every point before, NaN where there was none.
+        paired
+            Which points are paired now.
+
+        Returns
+        -------
+        str | None
+            What the constraint reports in its journal, if anything.
+        """
+
+        return None
+
+    def restartData(self) -> dict[str, np.ndarray]:
+        """The state of the points, for a checkpoint.
+
+        Returns
+        -------
+        dict[str, numpy.ndarray]
+            The state; empty without one.
+        """
+
+        return {}
+
+    def setRestartData(self, data: dict[str, np.ndarray]):
+        """Restore the state of the points from :meth:`restartData`.
+
+        Parameters
+        ----------
+        data
+            The checkpoint of the constraint.
+        """
+
+    def checkExplicitIntegrability(self):
+        """Refuse what an explicit integration cannot honour."""
+
+    def setCharacteristicLength(self, h: float) -> str | None:
+        """Tell the law the characteristic size of the faces of the slave surface.
+
+        Parameters
+        ----------
+        h
+            The size.
+
+        Returns
+        -------
+        str | None
+            What the constraint reports in its journal, if anything.
+        """
+
+        return None
+
+    def tangentialTractions(self, nPoints: int) -> np.ndarray:
+        """The magnitude of the tangential traction at every point at the last evaluation; zero without friction.
+
+        Parameters
+        ----------
+        nPoints
+            The number of contact points.
+
+        Returns
+        -------
+        numpy.ndarray
+            The magnitudes.
+        """
+
+        return np.zeros(nPoints)
+
+    def slipStates(self, nPoints: int) -> np.ndarray:
+        """The stick/slip state of every point at the last accepted state (0 open, 1 stick, 2 slip); zero without
+        friction.
+
+        Parameters
+        ----------
+        nPoints
+            The number of contact points.
+
+        Returns
+        -------
+        numpy.ndarray
+            The states.
+        """
+
+        return np.zeros(nPoints)
 
 
 class ContactPenaltyLaw(PenaltyLaw):
@@ -809,3 +1055,184 @@ def contactPenaltyLaw(
         return TabularPenaltyLaw(table)
     law = penaltyLaw(contactType)
     return ClearancePenaltyLaw(law, clearance) if clearance != 0.0 else law
+
+
+class CoulombFrictionLaw(PenaltyLaw):
+    """Coulomb friction: the normal springs of a contact law, and at its closed points the tangential forces of the
+    penalty-regularised Coulomb law :class:`~edelweissfe.utils.contactfriction.CoulombFriction`, which keeps the
+    tangential traction of the accepted state as the history of every contact point.
+
+    A closed point with the normal force :math:`f_n` and the stiffness :math:`k = \\mathrm{d}f_n/\\mathrm{d}g` of its
+    spring, the area :math:`A` and the frozen normal :math:`\\bar{n}` is a contact point of the shared law with the
+    coefficient :math:`[1]` over its displacement from rest: the pressure :math:`p = -f_n / A`, its gradient
+    :math:`\\partial p / \\partial \\boldsymbol{d} = -k \\bar{n} / A`, the slip increment the tangential part of
+    the increment of :math:`\\boldsymbol{d}` over the increment. The law returns the residual contribution
+    :math:`\\boldsymbol{F} = -A\\, \\boldsymbol{t}` and its Jacobian with respect to :math:`\\boldsymbol{d}` (non
+    symmetric in slip), which the constraint distributes with :math:`G = [c, -N^m] \\otimes I`, as the pressure is
+    distributed: the tangential traction is integrated and distributed exactly as the pressure is.
+
+    Parameters
+    ----------
+    normalLaw
+        The contact law of the normal springs.
+    friction
+        The Coulomb law and the state of the points.
+    normalPenalty
+        The normal penalty modulus, which the tangential modulus follows by default.
+    """
+
+    interpolatesItsStateOntoANewMesh = True
+
+    def __init__(self, normalLaw: ContactPenaltyLaw, friction: CoulombFriction, normalPenalty: float):
+        self.normalLaw = normalLaw
+        self.friction = friction
+        self.normalPenalty = normalPenalty
+        self.name = normalLaw.name
+
+    @property
+    def mu(self) -> float:
+        """The friction coefficient."""
+        return self.friction.mu
+
+    def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest=None):
+        """The normal springs of the contact law; see :meth:`PenaltyLaw.springs`."""
+
+        return self.normalLaw.springs(penaltyTimesArea, gaps, normals, displacementsFromRest)
+
+    def _frictionOfTheClosedPoints(self, points: PairedContactPoints, springs: list[PenaltySprings], computeTangent):
+        """The friction at the points with a normal spring and an area, see the class documentation."""
+
+        if not springs:
+            return None
+        (normalSprings,) = springs
+        withArea = points.areas[normalSprings.points] > 0.0
+        closed = normalSprings.points[withArea]
+        if not len(closed):
+            return None
+        area = points.areas[closed]
+        normals = points.normals[closed]
+        stiffness = normalSprings.stiffness[withArea]
+        forces, jacobians = self.friction.evaluate(
+            points.indices[closed],
+            np.ones((len(closed), 1)),
+            area,
+            normals,
+            -normalSprings.forces[withArea] / area,
+            (-stiffness / area)[:, None] * normals,
+            points.incrementsOfDisplacementsFromRest[closed],
+            self.normalPenalty,
+            computeTangent=computeTangent,
+        )
+        return PointForces(closed, forces, jacobians)
+
+    def pointForces(self, points, springs, computeTangent):
+        """The tangential forces at the closed points; see :meth:`PenaltyLaw.pointForces`."""
+
+        return self._frictionOfTheClosedPoints(points, springs, computeTangent)
+
+    #: The arrays of the current iterate that an evaluation of :class:`CoulombFriction` writes.
+    _currentState = ("tractionCurrent", "slipState", "pressureCurrent", "trialMagnitude", "slipLimit", "trialAlignment")
+
+    def pointForcesForTheBound(self, points, springs):
+        """The tangential forces with their Jacobians, the state of the current iterate kept as it was."""
+
+        kept = {name: getattr(self.friction, name).copy() for name in self._currentState}
+        try:
+            return self._frictionOfTheClosedPoints(points, springs, True)
+        finally:
+            for name, values in kept.items():
+                getattr(self.friction, name)[:] = values
+
+    def resize(self, nPoints):
+        self.friction.resize(nPoints)
+
+    def remap(self, oldKeys, newKeys, interpolation):
+        self.friction.remap(oldKeys, newKeys, interpolation)
+
+    def beginEvaluation(self, timeStep):
+        """Count the Newton iteration (anti-chattering) and open every point, before the closed ones are
+        evaluated."""
+
+        self.friction.beginEvaluation(timeStep)
+        self.friction.markOpen(slice(None))
+
+    def endEvaluation(self):
+        """Apply the anti-chattering rule, see
+        :meth:`~edelweissfe.utils.contactfriction.CoulombFriction.freezeIfChattering`."""
+
+        self.friction.freezeIfChattering(self.friction.iteration)
+
+    def accept(self):
+        return self.friction.acceptAndReport("contact point")
+
+    def carry(self, normals, previousNormals, paired):
+        """Rotate the history into the new tangent planes, discard it across a crease, see
+        :meth:`~edelweissfe.utils.contactfriction.CoulombFriction.carry`."""
+
+        nDiscarded = self.friction.carry(normals, previousNormals, paired, normalPenalty=self.normalPenalty)
+        return f"{nDiscarded} point(s) crossed a crease, frictional history reset" if nDiscarded else None
+
+    def restartData(self):
+        return self.friction.restartData()
+
+    def setRestartData(self, data):
+        self.friction.setRestartData(data)
+
+    def checkExplicitIntegrability(self):
+        self.friction.checkExplicitIntegrability()
+
+    def setCharacteristicLength(self, h):
+        report = self.friction.setCharacteristicLength(h)
+        return f"mu = {self.friction.mu:.4g}, {report}" if report else None
+
+    def tangentialTractions(self, nPoints):
+        return self.friction.tractionMagnitudes()
+
+    def slipStates(self, nPoints):
+        return self.friction.slipStates()
+
+
+def frictionLaw(
+    normalLaw: ContactPenaltyLaw,
+    contactType: str,
+    mu: float,
+    tangentPenalty: float,
+    slipTolerance: float | None,
+    normalPenalty: float,
+    nDim: int,
+    owner: str,
+) -> PenaltyLaw:
+    """The law of a contact with the friction coefficient ``mu``: the contact law itself without friction (``mu`` 0),
+    else :class:`CoulombFrictionLaw` around it.
+
+    Parameters
+    ----------
+    normalLaw
+        The contact law, see :func:`contactPenaltyLaw`.
+    contactType
+        Its type, 'linear', 'quadratic' or 'tabular': the default tangential modulus is the normal penalty of the
+        linear law only.
+    mu
+        The friction coefficient.
+    tangentPenalty
+        The option ``tangentPenalty``.
+    slipTolerance
+        The option ``slipTolerance``.
+    normalPenalty
+        The normal penalty modulus.
+    nDim
+        The spatial dimension.
+    owner
+        The name of the constraint, for the error messages.
+
+    Returns
+    -------
+    PenaltyLaw
+        The law.
+    """
+
+    friction = CoulombFriction(0, nDim, mu, tangentPenalty, slipTolerance, owner=owner)
+    if not friction.enabled:
+        return normalLaw
+    friction.setNormalLaw(contactType)
+    return CoulombFrictionLaw(normalLaw, friction, normalPenalty)

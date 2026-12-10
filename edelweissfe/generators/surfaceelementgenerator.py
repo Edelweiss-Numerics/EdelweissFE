@@ -279,7 +279,9 @@ def facetsOfWholeFace(contactElement) -> list:
         facet = facetClass(facetType, contactElement.elNumber)
         facet.setNodes([faceNodes[k] for k in group])
         facet.initializeElement()
-        facet.setParentFace(faceType, faceNodes, parametricCoords[list(group)])
+        facet.setParentFace(
+            faceType, getattr(contactElement, "parentElement", None), faceNodes, parametricCoords[list(group)]
+        )
         facets.append(facet)
     _assignFaceShares(facets, "facetConsistent")
     return facets
@@ -292,7 +294,42 @@ def isWholeFaceElement(element) -> bool:
     return not hasattr(element, "parentFaceType") and getattr(element, "elType", None) in PARENT_FACE_OF_CONTACT_ELEMENT
 
 
-def asFacets(elements: list, setName: str) -> list:
+def assignParentElements(surfaceElements: list, model) -> None:
+    """Record its solid element on every contact surface element that knows none -- a whole face read
+    from a mesh file, a facet built by hand: the solid element whose nodes contain all nodes of the
+    surface element (a face belongs to exactly one). Its section then gives the thickness of a plane
+    model (:meth:`~edelweissfe.models.femodel.FEModel.thicknessOf`), its size the round-off of the axis
+    of an axisymmetric one. A surface element that no solid contains is left without, and refused
+    where its element is needed.
+
+    Parameters
+    ----------
+    surfaceElements
+        The facets or whole-face contact elements of a contact surface.
+    model
+        The model, whose elements are searched.
+    """
+
+    orphans = [el for el in surfaceElements if getattr(el, "parentElement", None) is None]
+    if not orphans:
+        return
+    wanted = {node for el in orphans for node in el.nodes}
+    solidsOfNode = {}
+    for element in model.elements.values():
+        if not element.hasKernels or isWholeFaceElement(element) or not wanted.intersection(element.nodes):
+            continue
+        for node in element.nodes:
+            if node in wanted:
+                solidsOfNode.setdefault(node, []).append(element)
+    for el in orphans:
+        nodes = set(el.nodes)
+        for solid in solidsOfNode.get(el.nodes[0], []):
+            if nodes.issubset(solid.nodes):
+                el.setParentElement(solid)
+                break
+
+
+def asFacets(elements: list, setName: str, model=None) -> list:
     """The elements of a contact surface as flat facets: facets as they are, whole-face contact
     elements cut by :func:`facetsOfWholeFace`. A surface mixing both is rejected.
 
@@ -302,8 +339,13 @@ def asFacets(elements: list, setName: str) -> list:
         The surface elements.
     setName
         The name of their element set, for the error message.
+    model
+        If given, the surface elements without a solid element get theirs first
+        (:func:`assignParentElements`), and so do the facets cut from them.
     """
 
+    if model is not None:
+        assignParentElements(elements, model)
     wholeFace = [isWholeFaceElement(el) for el in elements]
     if not any(wholeFace):
         return elements
@@ -370,6 +412,15 @@ def _assignQuadraticEdgeShares(edgeFacets: list):
         The two Line2 facets of one quadratic edge, stamped with their parent face ``line3``.
     """
 
+    for facet, shares in zip(edgeFacets, _quadraticEdgeShares(edgeFacets)):
+        facet.setNodalAreaShares(shares)
+
+
+def _quadraticEdgeShares(edgeFacets: list, axisymmetric: bool = False) -> list:
+    """The nodal shares of :func:`_assignQuadraticEdgeShares`, one array per facet, with the length
+    element ``ds`` or, ``axisymmetric``, the ring element ``2 pi R ds`` (``R = x_1`` of the reference
+    coordinates, see :func:`axisymmetricNodalAreaShares`)."""
+
     faceNodes = edgeFacets[0].parentFaceNodes
     coords = np.array([node.coordinates for node in faceNodes])
     positions, weights = np.polynomial.legendre.leggauss(4)
@@ -378,18 +429,77 @@ def _assignQuadraticEdgeShares(edgeFacets: list):
         s = 0.5 * (lower + upper) + 0.5 * (upper - lower) * positions
         N = parentFaceShapeFunctionsAt("line3", s[:, None])
         ds = parentFaceAreaElement(parentFaceTangents("line3", s[:, None], coords))
+        if axisymmetric:
+            ds = ds * 2.0 * np.pi * (N @ coords[:, 0])
         return (0.5 * (upper - lower) * weights * ds) @ N
 
     halves = [np.sort(f.vertexParametricCoords[:, 0]) for f in edgeFacets]
     perHalf = [integrals(lo, hi) for lo, hi in halves]
     total = perHalf[0] + perHalf[1]
+    result = []
     for facet, part in zip(edgeFacets, perHalf):
         shares = []
         for node in facet.nodes:
             k = faceNodes.index(node)
             # Canonical line3 ordering: end, end, mid.
             shares.append(part[k] if k == 2 else total[k])
-        facet.setNodalAreaShares(np.array(shares))
+        result.append(np.array(shares))
+    return result
+
+
+def _isQuadraticEdgePair(facets: list) -> bool:
+    """Whether ``facets`` are the two Line2 facets of the midside triangulation of one quadratic edge."""
+
+    return (
+        len(facets) == 2
+        and all(len(f.nodes) == 2 for f in facets)
+        and all(getattr(f, "parentFaceType", None) == "line3" for f in facets)
+        and all(f.vertexParametricCoords is not None for f in facets)
+    )
+
+
+def axisymmetricNodalAreaShares(facets: list) -> list:
+    """The nodal area shares of the Line2 facets of a contact surface on axisymmetric solids: the ring
+    areas ``int N_a 2 pi R ds`` instead of the lengths ``int N_a ds``, with the radius ``R = x_1``
+    interpolated from the reference coordinates, as the axisymmetric Marmot elements take it.
+
+    A facet of a linear edge (or of the corner triangulation of a quadratic one) gets the consistent
+    shares of its own linear interpolation, ``2 pi L (2 R_a + R_b) / 6``; they sum to its ring area
+    ``pi L (R_a + R_b)`` for any position, also with one node on the axis. The two facets of the midside
+    triangulation of a quadratic edge get the integrals of the quadratic edge, split as for the plane
+    edge (:func:`_assignQuadraticEdgeShares`), with ``2 pi R`` under the integral.
+
+    Parameters
+    ----------
+    facets
+        The Line2 contact facets of the surface.
+
+    Returns
+    -------
+    list[numpy.ndarray]
+        The shares of each facet, in the order of its nodes.
+    """
+
+    result = [None] * len(facets)
+    pairs = {}
+    for k, facet in enumerate(facets):
+        if getattr(facet, "parentFaceType", None) == "line3" and facet.vertexParametricCoords is not None:
+            pairs.setdefault(tuple(id(node) for node in facet.parentFaceNodes), []).append(k)
+    for indices in pairs.values():
+        edge = [facets[k] for k in indices]
+        if _isQuadraticEdgePair(edge):
+            for k, shares in zip(indices, _quadraticEdgeShares(edge, axisymmetric=True)):
+                result[k] = shares
+    for k, facet in enumerate(facets):
+        if result[k] is not None:
+            continue
+        if len(facet.nodes) != 2:
+            raise ValueError(f"axisymmetric contact: facet {facet.elNumber} is not a Line2 facet.")
+        X = np.array([node.coordinates for node in facet.nodes])
+        length = float(np.linalg.norm(X[1] - X[0]))
+        R = X[:, 0]
+        result[k] = 2.0 * np.pi * length / 6.0 * np.array([2.0 * R[0] + R[1], R[0] + 2.0 * R[1]])
+    return result
 
 
 def _assignQuadConsistentShares(quadFacets: list):
@@ -685,6 +795,7 @@ def buildContactFacets(
                 contactElement = getElementClass(contactElementType, "edelweiss")(contactElementType, elNumber)
                 contactElement.setNodes([sourceElement.nodes[i] for i in parentFaceIndices])
                 contactElement.initializeElement()
+                contactElement.setParentElement(sourceElement)
                 newElements[elNumber] = contactElement
                 continue
 

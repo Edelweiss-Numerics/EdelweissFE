@@ -107,6 +107,25 @@ class ContactElement(BaseElement):
             self.nLocalDim = 2
 
         self._fields = [["displacement"] for _ in range(self._nNodes)]
+        self._parentElement = None
+
+    @property
+    def parentElement(self) -> BaseElement | None:
+        """The solid element whose face this contact element is, set by the surface element generator; its section
+        says how thick the body is in a plane model. None for a contact element read from a mesh."""
+
+        return self._parentElement
+
+    def setParentElement(self, parentElement: BaseElement):
+        """Record the solid element whose face this contact element is.
+
+        Parameters
+        ----------
+        parentElement
+            The solid element.
+        """
+
+        self._parentElement = parentElement
 
     @property
     def elNumber(self) -> int:

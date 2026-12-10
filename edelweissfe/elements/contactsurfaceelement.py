@@ -172,6 +172,19 @@ class ContactFacetElementBase(BaseElement):
         self._parentFaceNodes = list(parentFaceNodes)
         self._vertexParametricCoords = np.asarray(vertexParametricCoords, dtype=float)
 
+    def setParentElement(self, parentElement: BaseElement):
+        """Record the solid element whose face this facet tiles, for a facet that was never stamped with
+        its parent face (e.g. built by hand); see
+        :func:`~edelweissfe.generators.surfaceelementgenerator.assignParentElements`.
+
+        Parameters
+        ----------
+        parentElement
+            The solid element.
+        """
+
+        self._parentElement = parentElement
+
     @property
     def parentFaceType(self) -> str | None:
         """The parent face's canonical type, or None if this facet was never stamped."""

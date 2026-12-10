@@ -132,10 +132,14 @@ class ExplicitContactDamping:
     degrees of freedom must be the displacement components of ``self.nodes`` in order.
     """
 
-    def _initContactDamping(self, contactDamping: float | None):
+    def _initContactDamping(self, contactDamping: float | None, default: float = DEFAULT_CONTACT_DAMPING):
+        """Keep the option ``contactDamping``, and the fraction of critical damping under explicit integration where it
+        is not given: :data:`DEFAULT_CONTACT_DAMPING` by default, as Abaqus/Explicit."""
+
         if contactDamping is not None and contactDamping < 0.0:
             raise ValueError(f"Constraint '{self.name}': contactDamping must not be negative.")
         self._contactDamping = contactDamping
+        self._defaultContactDamping = default
         #: The unfolded lumped mass of each node of the constraint, from the explicit solver.
         self._massOfNode = {}
 
@@ -166,7 +170,7 @@ class ExplicitContactDamping:
             return 0.0
         if not self._massOfNode:
             return 0.0
-        return DEFAULT_CONTACT_DAMPING if self._contactDamping is None else self._contactDamping
+        return self._defaultContactDamping if self._contactDamping is None else self._contactDamping
 
     def _nodalMass(self, node) -> float:
         """The lumped mass of ``node``, 0 if the explicit solver has not reported it."""

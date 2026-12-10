@@ -1,0 +1,60 @@
+** Integrated (Gauss-point-to-segment) contact in two dimensions under explicit dynamics (NED): the
+** 2D counterpart of NEDSurfaceContact. A short block (x in [0.7, 1.3]) is pushed by u_y = -0.1 onto
+** a long one (3 elements).
+**
+** Measured at the end: RFLower = -343.43, Gauss point pressures 547.85 to 550.05, max|u| of the
+** lower block 0.01174.
+**
+** contactDamping=0.03: the viscous contact damping of Abaqus/Explicit's default (also the default here). The
+** reference takes the stiffness of the contact in NED's critical time step (#358); without it, it differs by 1.7e-4.
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.8e4,    0.3,   1.0
+
+*job, name=nedSurface2D, domain=2d
+*solver, solver=NED, name=theSolver
+expect-second-order-fields="displacement"
+courant-number=0.8
+output-frequency=50
+contact-update-frequency=10
+
+*modelGenerator, generator=planeRectQuad, name=lower
+x0=0, l=2, y0=0, h=1
+nX=3, nY=2
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=planeRectQuad, name=upper
+x0=0.7, l=0.6, y0=1.05, h=1
+nX=2, nY=3
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_bottom
+name    = slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_top
+name    = masterSurf
+
+*section, name=section1, thickness=1.0, material=linearelastic, type=plane
+lower_all
+upper_all
+
+*constraint, name=contact, type=surfaceToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=5e4, type=linear, searchDistance=2.0, contactDamping=0.03
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=dispLowerMax, elSet=lower_all, field=displacement, result=U, f(x)='np.max(np.abs(x))', saveHistory=True
+>>perNode, name=RFLower, nSet=lower_bottom, field=displacement, result=P, f(x)='np.sum(x[:,1])', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=dispLowerMax
+fieldOutput=RFLower
+
+*step, type=adaptiveForExplicitSimulations, solver=theSolver
+maxInc=1, minInc=1e-12, maxNumInc=4000, maxIter=25, stepLength=0.5
+>>dirichlet, name=fix, nSet=lower_bottom, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=push, nSet=upper_top, field=displacement, 1=0.0, 2=-0.1

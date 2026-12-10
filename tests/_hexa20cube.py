@@ -34,6 +34,8 @@ from edelweissfe.generators.surfaceelementgenerator import buildContactFacets
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.points.node import Node
+from edelweissfe.sections.plane import PlaneSectionSchema
+from edelweissfe.sections.plane import Section as PlaneSection
 from edelweissfe.sets.elementset import ElementSet
 
 _HEXA20_EDGES = (
@@ -113,7 +115,8 @@ def twoBlockModel(
     interface; ``origin``, if given, moves the corner of the two cubes at the origin there (after ``mapping``), e.g.
     far from the origin of the coordinates. ``facets`` is the surface element generator's discretization of both surfaces:
     'triangulated' (midside triangulation) or 'wholeFace'. With ``dimension=2`` the blocks are two
-    CPE8 squares of the same side, meeting along the line y = 0, and the surfaces are their edges.
+    CPE8 squares of the same side, meeting along the line y = 0, in a plane section of unit thickness, and the
+    surfaces are their edges.
 
     Returns
     -------
@@ -140,6 +143,16 @@ def twoBlockModel(
             element.setNodes(nodes)
             model.createElement(element)
             elements[key] = element
+
+        if dimension == 2:
+            # a plane model is a slice of the thickness of its sections, which the contact points stand for
+            model.sections["blocks"] = PlaneSection(
+                "blocks",
+                model,
+                {},
+                [ElementSet("blocks", list(elements.values()))],
+                configuration=PlaneSectionSchema(thickness=1.0),
+            )
 
         model.surfaces["masterFace"] = {yMin: ElementSet("m", [elements["upper"]])}
         model.surfaces["slaveFace"] = {yMax: ElementSet("s", [elements["lower"]])}
