@@ -156,7 +156,8 @@ class NISTSchema:
             "size zero: the controlled quantity is held where the last accepted increment left it, and the load "
             "parameter is solved for, and with it the loads and the prescribed displacements it scales. Note: "
             "the equilibration solve integrates materials with dT=0, which suits rate-independent models; "
-            "rate-dependent materials see no time advance during it (by design)."
+            "rate-dependent materials see no time advance during it (by design). A model change before the zero "
+            "increment that opens a step needs no extra increment: the zero increment is itself the re-equilibration."
         ),
         dtype=bool,
         default=False,
@@ -790,7 +791,11 @@ class NIST(NonlinearSolverBase):
 
         self.tableHeaderWritten = False
 
-        if change == Change.MESH and equilibrateAfterModelChange:
+        # The zero increment that opens a step holds every load already: after a model change it is itself the
+        # re-equilibration. Settled once more by a second zero increment, the state would have nothing left to move,
+        # and a correction criterion relative to the increment of the field (convergenceCriterion=abaqus) could never
+        # be met.
+        if change == Change.MESH and equilibrateAfterModelChange and timeStep.stepProgressIncrement > 0.0:
             # Settle the refined mesh at the LAST converged load: a time step with zero step-progress
             # and time increment holds all loads and yields a zero Dirichlet increment.
             equilibrationTimeStep = TimeStep(
