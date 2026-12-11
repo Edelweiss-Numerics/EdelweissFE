@@ -557,6 +557,14 @@ face-consistent per-node tributary area shares for the pressure-weighted contact
 weighting that best approximates a *serendipity* face's consistent nodal loads. See the
 :doc:`contact theory documentation </theory/contact>` for the full background.
 
+``facets=wholeFace`` emits instead each source face itself as a single curved, geometry-only
+contact element (:class:`~edelweissfe.elements.contactelement.element.ContactElement`, ``CONQUAD4`` /
+``CONQUAD8`` / ``CONLINE2`` / ``CONLINE3``). The mortar contact requires such surfaces, since it
+integrates over the overlap of two curved faces with their own shape functions; the node- and
+segment-based contacts accept them as well and cut them into the facets this generator would cut
+(:func:`asFacets`). Faces are emitted in the canonical parent-face node ordering, whose winding is the
+source element's own outward one, so the element normals need no orientation correction.
+
 The underlying :func:`buildContactFacets` is idempotent and re-runnable, so a
 :class:`~edelweissfe.models.meshdependent.MeshDependent` consumer of these facets (e.g.
 :mod:`~edelweissfe.constraints.nodetodeformablesurfacepenalty`) can regenerate them from the
@@ -575,7 +583,8 @@ refinement) as well as at setup time; the recipe is recorded in ``model.contactF
     [name] The prefix for the generated element/node sets. (<class 'str'>)
   optional arguments
     [triangulation] The facet triangulation of higher-order element faces: 'corner' (linear corner-node subset only; exact for straight-edged meshes) or 'midside' (triangulation of the full face boundary including midside nodes; strictly more accurate for curved faces). Linear element faces are unaffected by this option. (<class 'str'>, default = corner)
-    [nodalWeights] The per-node contact weighting of the generated facets: 'facetConsistent' (the consistent nodal loads of the flat facet tiling itself) or 'serendipityOptimal' (the resultant-exact, non-negative weighting that minimises the mismatch against a quadratic face's own consistent nodal loads, by reassigning each corner node's share to its two adjacent midside nodes -- the modified shape functions of Puso, Laursen & Solberg, CMAME 2008). Reduces the spurious corner/midside load pattern on hexa20 contact surfaces by a third, at the price of corner nodes ceasing to be contact points -- but NO measured benefit has been demonstrated, because a quadratic face under near-uniform pressure lifts its corner nodes off anyway, which makes their weight moot; see the contact theory documentation. Requires triangulation='midside'; linear element faces are unaffected by this option. (<class 'str'>, default = facetConsistent)
+    [nodalWeights] The per-node contact weighting of the generated facets: 'facetConsistent' (the consistent nodal loads of the flat facet tiling itself) or 'serendipityOptimal' (the resultant-exact, non-negative weighting that minimises the mismatch against a quadratic face's own consistent nodal loads, by reassigning each corner node's share to its two adjacent midside nodes). Reduces the spurious corner/midside load pattern on hexa20 contact surfaces by a third, at the price of corner nodes ceasing to be contact points -- but NO measured benefit has been demonstrated, because a quadratic face under near-uniform pressure lifts its corner nodes off anyway, which makes their weight moot; see the contact theory documentation. Requires triangulation='midside'; linear element faces are unaffected by this option. (<class 'str'>, default = facetConsistent)
+    [facets] What to emit per source face: 'triangulated' (flat Tria3/Line2 facets tiling the face) or 'wholeFace' (the face itself as one curved CONQUAD4/CONQUAD8/CONLINE2/CONLINE3 contact element). The mortar contact needs 'wholeFace'; the node- and segment-based contacts accept both. 'wholeFace' accepts neither triangulation nor nodalWeights: a face kept whole is not tiled. (<class 'str'>, default = triangulated)
 ===== module documentation: edelweissfe.modelmodifiers.adaptivity.hadaptivity =====
 Dynamic h-adaptivity model modifier for hanging-node AMR of HEX20 (3D) and QUAD8 (2D) elements.
 [hadaptivity] Dynamic hanging-node h-adaptivity model modifier for HEX20 and QUAD8 elements.
