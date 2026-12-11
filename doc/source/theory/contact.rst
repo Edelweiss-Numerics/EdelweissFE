@@ -1382,9 +1382,10 @@ In an explicit analysis the springs of the field enter the critical time step li
 field on both sides, add to the bound of the field's degrees of freedom. A nonlocal field with a micro-inertia is
 integrated by central differences, and the rows add to the squared frequencies, at the elements and at the particles.
 A first-order field (a nonlocal viscosity, no micro-inertia) is integrated by forward Euler; its rows, scaled by the
-damping, add to the rates of the particles' field block, while the elements' estimate holds no rate of a first-order
-field (Marmot's elements do not bound it) for them to add to. The tie of a nonlocal field of finite elements is
-therefore in the critical time step on the elements' side only with a micro-inertia. Under
+damping, are rates: they add to the rates of the particles' field block, and at the degrees of freedom of finite
+elements, whose estimate holds no rate of a first-order field (Marmot's elements do not bound it), they are bounded
+alone, :math:`\Delta t \le 2/\max_i r_i` (:doc:`/theory/criticaltimestep`, "A penalty on a field integrated by
+forward Euler"). The tie of a first-order nonlocal field is thus in the critical time step on both sides. Under
 ``carry-critical-time-step-weights`` the weights of a field a constraint acts on stay constant per field, so a tied
 nonlocal field keeps them, as the displacement does.
 The springs of the field store no mechanical energy: the energy, the forces and the tractions the tie reports are
