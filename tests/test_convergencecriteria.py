@@ -653,8 +653,25 @@ def test_abaqus_zero_flux_field_with_round_off_residual():
     roundOff = criterion.checkField("strain", np.array([1e-13]), np.array([4e-15]), dU, 1e-14, 1)
     assert roundOff.fluxResidualConverged and roundOff.correctionConverged
 
-    # a residual above the linear case still needs the zero flux correction criterion
-    assert not criterion.checkField("strain", np.array([1e-9]), np.array([4e-15]), dU, 1e-14, 1).correctionConverged
+    # a residual above the linear case but below epsilon q~ (1e-5 * 1e-2) is accepted by the zero flux residual check
+    assert criterion.checkField("strain", np.array([1e-9]), np.array([4e-15]), dU, 1e-14, 1).correctionConverged
+    # a residual above epsilon q~ still needs the zero flux correction criterion
+    assert not criterion.checkField("strain", np.array([1e-6]), np.array([4e-15]), dU, 1e-14, 1).correctionConverged
+
+
+def test_abaqus_zero_increment_with_round_off_residual():
+    # The zero increment of a model at rest: the field has not moved (du_max = 0), carries no flux, and its residual is
+    # round-off above the linear case (e.g., the penalty forces of a Gauss-point-to-surface contact with gaps of
+    # round-off size, 1e-8 > 1e-8 * 1e-2). The zero flux correction criterion can never hold with du_max = 0; the zero
+    # flux residual criterion r_max <= epsilon q~ accepts it.
+    criterion = abaqus()
+    dU = np.zeros(3)
+    zeroIncrement = criterion.checkField("displacement", np.array([1e-8, 0.0, 0.0]), np.full(3, 1e-12), dU, 1e-9, 1)
+    assert zeroIncrement.fluxResidualConverged and zeroIncrement.correctionConverged
+
+    # a real imbalance at rest (residual above epsilon q~ = 1e-7) still fails
+    imbalance = criterion.checkField("displacement", np.array([1e-6, 0.0, 0.0]), np.full(3, 1e-12), dU, 1e-9, 1)
+    assert not imbalance.correctionConverged
 
 
 def test_abaqus_linear_case_converges_without_correction():
