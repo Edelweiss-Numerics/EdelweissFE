@@ -49,7 +49,17 @@ cimport edelweissfe.elements.marmotelement.element
 mapLoadTypes={
         "pressure" : DistributedLoadTypes.Pressure,
         "surface torsion" : DistributedLoadTypes.SurfaceTorsion,
-        "surface traction" : DistributedLoadTypes.SurfaceTraction
+        "surface traction" : DistributedLoadTypes.SurfaceTraction,
+        "heat flux" : DistributedLoadTypes.HeatFlux,
+        "heat film" : DistributedLoadTypes.HeatFilm,
+        "heat radiation" : DistributedLoadTypes.HeatRadiation,
+     }
+
+# the number of load values of the transport loads: [q], [h, T_inf], [c, T_inf, T_0]
+requiredLoadSizes={
+        "heat flux" : 1,
+        "heat film" : 2,
+        "heat radiation" : 3,
      }
 
 mapStateTypes={
@@ -57,6 +67,11 @@ mapStateTypes={
         "sdvini" : StateTypes.MarmotMaterialStateVars,
         "initialize material": StateTypes.MarmotMaterialInitialization
      }
+
+
+#: Number of nodes of the Ensight shapes, see MarmotElementWrapper.visualizationNodes.
+_ENSIGHT_SHAPE_NODE_COUNTS = {"point": 1, "bar2": 2, "bar3": 3, "tria3": 3, "tria6": 6, "quad4": 4, "quad8": 8,
+                              "tetra4": 4, "tetra10": 10, "hexa8": 8, "hexa20": 20}
 
 
 @cython.final  # no subclassing -> cpdef with nogil possible
@@ -165,7 +180,10 @@ cdef class MarmotElementWrapper:
 
     @property
     def visualizationNodes(self):
-        return self._nodes
+        # elements coupling several geometries (e.g., a bond element: the nodes of a bar, followed by the nodes of
+        # its host element) are visualized by the leading nodes of their Ensight shape only
+        nShapeNodes = _ENSIGHT_SHAPE_NODE_COUNTS.get(self._ensightType, self._nNodes)
+        return self._nodes[:nShapeNodes] if nShapeNodes < self._nNodes else self._nodes
 
     @property
     def hasMaterial(self):
@@ -429,7 +447,8 @@ cdef class MarmotElementWrapper:
         faceID
             The face of the element the load acts on.
         load
-            The load: one entry for a pressure, ``nSpatialDimensions`` entries for a surface traction.
+            The load: one entry for a pressure, ``nSpatialDimensions`` entries for a surface traction, and for the
+            transport loads one (``heat flux``), two (``heat film``) or three (``heat radiation``) entries.
         U
             The current solution, ``nDof`` entries.
         time
@@ -451,6 +470,9 @@ cdef class MarmotElementWrapper:
             requireLength("computeDistributedLoad", "load", load.shape[0], 1)
         elif loadType == "surface traction":
             requireLength("computeDistributedLoad", "load", load.shape[0], self._nSpatialDimensions)
+        elif loadType in requiredLoadSizes:
+            # Marmot reads a fixed number of values for the transport loads from an unchecked pointer
+            requireLength("computeDistributedLoad", "load", load.shape[0], requiredLoadSizes[loadType])
 
         cdef double[::1] externalLoad = np.zeros(self._nDof)
         cdef Py_ssize_t i
@@ -486,7 +508,8 @@ cdef class MarmotElementWrapper:
         K
             The stiffness, ``nDof * nDof`` entries, augmented.
         load
-            The force per unit volume, ``nSpatialDimensions`` entries.
+            The force per unit volume, ``nSpatialDimensions`` entries, or, for an element without displacements
+            (e.g., heat conduction), the volumetric source, one entry per field of a node.
         U
             The current solution, ``nDof`` entries.
         time
@@ -500,9 +523,14 @@ cdef class MarmotElementWrapper:
             If a buffer does not have the required length.
         """
 
+        # Marmot reads a force (one value per spatial dimension) or, for elements without displacements, a volumetric
+        # source (one value per field of a node) from an unchecked pointer
+        cdef int requiredSize = (self._nSpatialDimensions if "displacement" in self._fields[0]
+                                 else len(self._fields[0]))
+
         requireLength("computeBodyForce", "P", P.shape[0], self._nDof)
         requireLength("computeBodyForce", "K", K.shape[0], self._nDof * self._nDof)
-        requireLength("computeBodyForce", "load", load.shape[0], self._nSpatialDimensions)
+        requireLength("computeBodyForce", "load", load.shape[0], requiredSize)
         requireLength("computeBodyForce", "U", U.shape[0], self._nDof)
 
         cdef double[::1] externalLoad = np.zeros(self._nDof)

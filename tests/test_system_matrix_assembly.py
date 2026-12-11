@@ -27,8 +27,15 @@
 matrix: from dense blocks and from blocks with entries of their own, from several worker threads, with blocks scaled
 by a factor, with whole matrices added during the assembly, and after an abandoned assembly; a matrix copied onto
 their sparsity pattern holds its values there; the constraints with entries of their own list them in their local
-numbering; and the worker loop deals out its chunks as documented."""
+numbering; and the worker loop deals out its chunks as documented, and leaves nothing of a failed chunk alive behind
+the exception it raises."""
 
+import gc
+import signal
+import sys
+import threading
+import time
+import weakref
 from types import SimpleNamespace
 
 import numpy as np
@@ -48,7 +55,10 @@ from edelweissfe.constraints.surfacetodeformablesurfacepenalty import (
 from edelweissfe.constraints.surfacetodiscreterigidbodypenalty import (
     Constraint as SurfaceToDiscreteRigidBodyPenalty,
 )
-from edelweissfe.numerics.parallelizationutilities import mapChunksOnWorkers
+from edelweissfe.numerics.parallelizationutilities import (
+    mapChunksOnWorkers,
+    mapTasksInParallel,
+)
 from edelweissfe.numerics.systemmatrixassembly import (
     DirectCSRSystemMatrixAssembly,
     VIJSystemMatrixAssembly,
@@ -462,6 +472,152 @@ def test_the_first_failing_chunk_raises():
     with pytest.raises(ValueError) as error:
         mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2)
     assert error.value.args[0] == 36
+
+
+class _FailureOfAChunk(ValueError):
+    """A ``ValueError`` that, unlike a ``ValueError`` itself, can be referenced weakly."""
+
+
+class _NotAnException(BaseException):
+    """A failure that is not an ``Exception`` (as ``SystemExit`` is not)."""
+
+
+def _knownWeakly(failure: BaseException, failuresMade: list) -> BaseException:
+    """Let ``failuresMade`` know of ``failure`` by a weak reference, and return it."""
+
+    failuresMade.append(weakref.ref(failure))
+    return failure
+
+
+def _workThatFails(failureOfChunk, failuresMade: list):
+    """A chunk's work that raises ``failureOfChunk(firstItem)(firstItem)`` if ``failureOfChunk`` returns an exception
+    class, and lets ``failuresMade`` know of every failure it raises.
+
+    The exception is raised as it is made, not first kept in a variable: a frame that holds its own exception is a
+    cycle of its own -- the exception's traceback holds the frame."""
+
+    def work(worker, chunk):
+        failure = failureOfChunk(chunk[0])
+        if failure is not None:
+            raise _knownWeakly(failure(chunk[0]), failuresMade)
+
+    return work
+
+
+def _whatHoldsTheFailuresAfter(run, failuresMade: list) -> list:
+    """Call ``run()`` with Python's cyclic garbage collector off, and return what holds one of the failures afterwards.
+
+    The traceback of a failure holds the frames of the worker, up to the frames of the pool; if any of them holds the
+    failure, it is a cycle, and the cycle keeps all of it alive until the cyclic garbage collector runs -- for a solver,
+    the arrays of every failed attempt at an increment. Once handled, nothing may hold a failure, the failures that
+    were not raised included.
+
+    The test looks at what holds a failure, not at whether it is freed yet: under free threading, an object that one
+    thread made and another let go of last is freed by the thread that made it, the next time that thread runs (biased
+    reference counting), and when a thread of the pool runs next is not up to the test."""
+
+    collectorWasOn = gc.isenabled()
+    gc.disable()
+    try:
+        run()
+        holders = []
+        for failureMade in failuresMade:
+            failure = failureMade()
+            if failure is not None:
+                holders += gc.get_referrers(failure)
+            failure = None
+        return holders
+    finally:
+        if collectorWasOn:
+            gc.enable()
+
+
+@pytest.mark.parametrize(
+    "mapOnThePool",
+    [
+        lambda work: mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2),
+        lambda work: mapTasksInParallel(lambda chunk: work(None, chunk), [(i,) for i in range(100)], numThreads=4),
+    ],
+    ids=["mapChunksOnWorkers", "mapTasksInParallel"],
+)
+def test_a_failure_leaves_no_cycle_behind(mapOnThePool):
+    """Once the exception of a failing chunk is handled, nothing holds it, or any other failure of a chunk.
+    (``pytest.raises`` keeps the exception, hence the plain ``try``.)"""
+
+    failuresMade = []
+    work = _workThatFails(lambda firstItem: _FailureOfAChunk if firstItem >= 30 else None, failuresMade)
+
+    def run():
+        try:
+            mapOnThePool(work)
+        except ValueError:
+            pass
+
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
+    assert failuresMade
+
+
+def test_a_failure_that_is_not_an_exception_takes_its_turn_like_any_other():
+    """A ``BaseException`` of a later chunk neither hides the exception of an earlier chunk nor stays behind it."""
+
+    def failureOfChunk(firstItem):
+        if firstItem >= 60:
+            return _NotAnException
+        if firstItem >= 30:
+            return _FailureOfAChunk
+        return None
+
+    failuresMade = []
+    work = _workThatFails(failureOfChunk, failuresMade)
+    firstFailingChunk = []
+
+    def run():
+        try:
+            mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=2)
+        except ValueError as error:
+            firstFailingChunk.append(error.args[0])
+
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
+    assert firstFailingChunk == [36]
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="a signal interrupts the wait of the calling thread reliably on Linux"
+)
+def test_an_interrupt_while_waiting_for_the_workers_leaves_no_cycle_behind():
+    """A ``KeyboardInterrupt`` that reaches the calling thread while it waits for the workers, after a chunk has
+    failed, leaves nothing behind that holds the failure either."""
+
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("only the main thread receives signals")
+
+    failuresMade = []
+    failingWork = _workThatFails(lambda firstItem: _FailureOfAChunk if firstItem == 0 else None, failuresMade)
+    theCallingThreadIsInterrupted = threading.Event()
+
+    def interrupt(signalNumber, frame):
+        theCallingThreadIsInterrupted.set()
+        raise KeyboardInterrupt
+
+    def work(worker, chunk):
+        if worker == 1:  # while worker 0 fails, worker 1 keeps the calling thread waiting until it is interrupted
+            time.sleep(0.1)
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+            assert theCallingThreadIsInterrupted.wait(timeout=10)
+        failingWork(worker, chunk)
+
+    def run():
+        handlerBefore = signal.signal(signal.SIGINT, interrupt)
+        try:
+            mapChunksOnWorkers(list(range(100)), work, numberOfWorkers=4, chunksPerWorker=1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            signal.signal(signal.SIGINT, handlerBefore)
+
+    assert _whatHoldsTheFailuresAfter(run, failuresMade) == []
+    assert theCallingThreadIsInterrupted.is_set()
+    assert len(failuresMade) == 1
 
 
 def test_an_error_in_the_view_of_an_entity_is_not_taken_for_an_array_index():

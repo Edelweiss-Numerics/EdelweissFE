@@ -181,6 +181,37 @@ def chunked_iterable(iterable, size):
         yield chunk
 
 
+def _raiseTheFirstFailure(failures: dict):
+    """Raise the exception of the failure with the lowest number -- the one a serial loop meets first -- and empty
+    ``failures``.
+
+    An exception carries its traceback, the traceback holds the frames the exception passed through, and each of these
+    frames holds the frame that called it. The traceback of an exception that a worker caught thus reaches every frame
+    of the worker's thread, up to the frames of the pool. Whatever these frames hold that holds the exception closes a
+    reference cycle: the exception holds the frames, the frames hold the exception. Reference counting never frees a
+    cycle, only Python's cyclic garbage collector does, at a time of its own choosing; until then the frames keep alive
+    everything they referenced -- in a solver, the arrays of a whole failed attempt at an increment, for every cutback
+    anew.
+
+    So a worker does not return its failure: what a call returns stays in the frames of the pool, and in the future of
+    the call. It puts the failure into a dictionary of the function that hands out the work -- which the frames of the
+    worker hold as well, through the closure -- and the calling thread empties the dictionary here, before the
+    exception is raised.
+
+    Parameters
+    ----------
+    failures
+        The exceptions, by the number of the task or chunk that raised them; emptied.
+    """
+
+    exception = failures[min(failures)]
+    failures.clear()
+    try:
+        raise exception
+    finally:
+        del exception
+
+
 def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     """Call ``work(task)`` for every task on the persistent thread pool, and return what the calls returned, in the
     order of the tasks.
@@ -216,38 +247,41 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     numThreads = max(1, numThreads)
     tasks = list(tasks)
     results = [None] * len(tasks)
+    failures = {}
     numbersOfTheTasksLeft = queue.SimpleQueue()
     for taskNumber in range(len(tasks)):
         numbersOfTheTasksLeft.put(taskNumber)
     aCallFailed = threading.Event()
 
     def takeTasksUntilNoneIsLeft():
-        """Call ``work`` for the next task that is left, until none is left or a call failed; return the number and
-        the exception of the task that failed here, or None."""
+        """Call ``work`` for the next task that is left, until none is left or a call failed; a failure goes to
+        ``failures``, under the number of its task (see :func:`_raiseTheFirstFailure`)."""
         while not aCallFailed.is_set():
             try:
                 taskNumber = numbersOfTheTasksLeft.get_nowait()
             except queue.Empty:
-                return None
+                return
             try:
                 results[taskNumber] = work(tasks[taskNumber])
-            except BaseException as exception:  # returned and raised in the calling thread, as a serial loop would
+            except BaseException as exception:  # raised in the calling thread, as a serial loop would
+                failures[taskNumber] = exception
                 aCallFailed.set()
-                return taskNumber, exception
-        return None
+                return
 
     pool = getThreadPool(numThreads)
     calls = [pool.submit(takeTasksUntilNoneIsLeft) for _ in range(min(numThreads, len(tasks)))]
 
     try:
-        failures = [failure for failure in (call.result() for call in calls) if failure is not None]
+        for call in calls:
+            call.result()
     except BaseException:  # also a KeyboardInterrupt while waiting must not leave workers running behind it
         aCallFailed.set()
         concurrent.futures.wait(calls)
+        failures.clear()  # a failure of a worker would stay behind this exception (see _raiseTheFirstFailure)
         raise
 
     if failures:
-        raise min(failures, key=lambda failure: failure[0])[1]
+        _raiseTheFirstFailure(failures)
 
     return results
 
@@ -336,20 +370,26 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
     chunkSize = max(1, len(items) // (numberOfWorkers * chunksPerWorker))
     chunks = list(chunked_iterable(items, chunkSize))
     results = [None] * len(chunks)
+    failures = {}
 
     def workOfWorker(worker):
+        """Call ``work`` for the chunks of this worker, in order, until one fails; a failure goes to ``failures``,
+        under the number of its chunk (see :func:`_raiseTheFirstFailure`)."""
         for chunkNumber in range(worker, len(chunks), numberOfWorkers):
             try:
                 results[chunkNumber] = work(worker, chunks[chunkNumber])
-            except Exception as e:
-                return chunkNumber, e
-        return None
+            except BaseException as exception:  # raised in the calling thread, as a serial loop would
+                failures[chunkNumber] = exception
+                return
 
-    failures = [
-        failure for failure in mapTasksInParallel(workOfWorker, range(numberOfWorkers), numberOfWorkers) if failure
-    ]
+    try:
+        mapTasksInParallel(workOfWorker, range(numberOfWorkers), numberOfWorkers)
+    except BaseException:  # e.g. a KeyboardInterrupt while waiting for the workers
+        failures.clear()  # a failure of a worker would stay behind this exception (see _raiseTheFirstFailure)
+        raise
+
     if failures:
-        raise min(failures, key=lambda failure: failure[0])[1]
+        _raiseTheFirstFailure(failures)
 
     return results
 
