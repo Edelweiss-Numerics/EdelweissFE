@@ -1103,13 +1103,15 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
 
         prescribed = {}
         for dirichlet in stepActions["dirichlet"].values():
-            if not dirichlet.active:
-                continue
             # the node set may have grown in place (adaptive refinement): let the BC catch up first
             dirichlet.reconcileIfSetChanged()
             indices, nodePositions = self._constrainedDofsOf(dirichlet)
-            # the prescribed values of the nodes that are part of the discrete system, one row per node of the set
+            # the prescribed values of the nodes that are part of the discrete system, one row per node of the set;
+            # a BC switched off at the end of an earlier step still holds its DOFs (the solver applies every
+            # Dirichlet BC of the step, an inactive one with a zero increment), so it prescribes zero
             values = np.asarray(dirichlet.delta)[nodePositions].flatten()
+            if not dirichlet.active:
+                values = np.zeros_like(values)
             if indices.shape != values.shape:
                 raise ValueError(
                     "Dirichlet '{:}': {:} constrained DOF(s) but {:} prescribed value(s) -- the DOF "
