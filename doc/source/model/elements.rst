@@ -189,6 +189,30 @@ reports ``True``, which is right for any element that carries a material.
 .. autoclass:: edelweissfe.elements.contactsurfaceelement.Line2ContactFacet
    :members:
 
+Whole-face contact elements
+---------------------------
+
+Relevant module: ``edelweissfe.elements.contactelement.element``
+
+Geometry-only elements (``CONLINE2``, ``CONLINE3``, ``CONQUAD4``, ``CONQUAD8``, ``CONQUAD9``,
+``CONTRI3``, ``CONTRI6``) sharing the ordinary displacement degrees of freedom of a deformable
+body's boundary nodes. Unlike the flat contact facets above they keep a whole source face, including
+its mid-side nodes and hence its curvature. The :doc:`mortar contact </theory/mortar>` requires them,
+since it integrates over the overlap of two curved faces with their own shape functions; the node-
+and segment-based contacts (:doc:`/theory/contact`) accept them as well. They carry no stiffness, no
+material and no quadrature contribution of their own; what a constraint asks of them is the
+interpolation they provide -- shape functions, a surface Jacobian, and for the mortar contact the
+dual basis. They are produced by the :doc:`surfaceElementGenerator <generators>` with
+``facets = wholeFace`` or come from a mesh generator.
+Like the facets above they report ``hasKernels = False``, so the model leaves them out of its discrete system: no
+block in the system matrix, no location, no mass for the implicit dynamic solver, and their nodes have rows only
+through the elements that carry kernels.
+
+.. autoclass:: edelweissfe.elements.contactelement.element.ContactElement
+   :members: getShapeFunctions, getShapeFunctionDerivatives, getNodalNaturalCoordinates,
+             getQuadraturePoints, getJacobianAndAreaWeight, getBasisTransformation,
+             computeLocalMassMatrices
+
 Implementing your own elements
 ------------------------------
 

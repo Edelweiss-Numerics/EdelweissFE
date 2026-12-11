@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -56,13 +57,20 @@ alone would achieve nothing: the flat facets' own linear shape functions are non
 distributing with those would leave the corners lifting off exactly as before. The parent-face
 basis (:mod:`~edelweissfe.utils.parentfacegeometry`) is the load-bearing half of the formulation.
 
-Scope of this implementation: frictionless normal penalty contact under ``sliding=small``, for both the implicit
-and the explicit solver path. The springs come from an exchangeable law
-(:mod:`~edelweissfe.constraints.base.penaltylaw`), which owns what differs between laws -- its springs, and whether it
-pairs the points once or anew in every search; the constraint owns everything the laws share. Coulomb friction and
-augmented Lagrange are *not* implemented (the node-based constraint has both); friction enters as a law with a
-per-point history (the module documentation of :mod:`~edelweissfe.constraints.base.penaltylaw` says what it
-implements). With the law ``type=tied`` the same constraint *ties* its points to the master surface instead, in every
+Scope of this implementation: normal penalty contact under ``sliding=small``, for both the implicit and the explicit
+solver path, with optional Coulomb friction (``mu``). The springs come from an exchangeable law
+(:mod:`~edelweissfe.constraints.base.penaltylaw`), which owns what differs between laws -- its springs, whether it
+pairs the points once or anew in every search, and, for a law with a history, its forces at the points beside the
+springs and its state per point; the constraint owns everything the laws share. The contact laws are ``linear`` and
+``quadratic``, shifted by a ``clearance``, and Abaqus' tabular pressure-overclosure relationship (``type=tabular``);
+Coulomb friction is :class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionLaw`, the law shared by all contact
+formulations (:mod:`~edelweissfe.utils.contactfriction`) evaluated at every contact point, whose history the
+constraint carries into the new tangent planes at every pairing, keeps in a checkpoint and hands on to regenerated
+points. Augmented Lagrange is *not* implemented (the node-based constraint has it). The slave surface is integrated
+over flat facets or whole element faces (``integration``, see
+:class:`~edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface`), and the points are
+projected onto the flat facets of the master or onto its curved parent faces (``masterGeometry``). With the law
+``type=tied`` the same constraint *ties* its points to the master surface instead, in every
 direction, with the gap or overlap at the pairing as the state at rest -- e.g. two independently meshed bodies, see
 :ref:`contact-tie`. ``sliding=finite`` is rejected rather than approximated, see :class:`Constraint`.
 
@@ -81,22 +89,44 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
+from edelweissfe.constraints.base.contactadjust import adjustField, adjustSlaveNodes
+from edelweissfe.constraints.base.contactdamping import (
+    ExplicitContactDamping,
+    contactDampingField,
+    criticalDampingCoefficient,
+)
 from edelweissfe.constraints.base.contactpoints import (
     ContactPoints,
     refusePointsMadeForAnotherKindOfModel,
 )
 from edelweissfe.constraints.base.contactpointsonslavesurface import (
-    checkFacetsCarryParentFaces,
+    numberOfParentFaces,
+    surfaceFaceNodes,
+    surfaceFaceType,
+    surfaceKind,
 )
 from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
     ForcesOnlyExplicitEvaluation,
 )
 from edelweissfe.constraints.base.frozencontactsearch import FrozenContactSearch
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw, penaltyLawsAndTheTie
+from edelweissfe.constraints.base.parentfacemaster import ParentFaceMaster
+from edelweissfe.constraints.base.penaltylaw import (
+    PairedContactPoints,
+    clearanceField,
+    contactPenaltyLaw,
+    frictionLaw,
+    penaltyLaw,
+    penaltyLawsAndTheTie,
+    pressureOverclosureTableField,
+    resolvePressureOverclosure,
+    validatedContactType,
+)
 from edelweissfe.constraints.base.penaltysprings import (
     PenaltySprings,
+    PointForces,
     SpringGradientOnOwnNodes,
     SpringGradientOnSharedNodes,
+    addBoundOfAbsoluteStiffnessOfPointForces,
     addBoundOfAbsoluteStiffnessOfSprings,
     smallestGapsWithin,
 )
@@ -104,6 +134,7 @@ from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
     SurfaceContactPenaltySchema,
     contactPointsOfTheSlaveSurface,
 )
+from edelweissfe.generators.surfaceelementgenerator import asFacets
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
@@ -111,10 +142,20 @@ from edelweissfe.numerics.systemmatrixcontributor import localEntriesOfSubBlocks
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.contactfriction import (
+    HISTORY_DISTANCE_FACTOR,
+    characteristicFacetSize,
+    frictionCoefficientField,
+    historyInterpolation,
+    slipToleranceField,
+    tangentPenaltyField,
+)
 from edelweissfe.utils.facetcontactgeometry import (
+    TIE_TOLERANCE_FACTOR,
     FacetedSurface,
     closestFacetCandidates,
     closestFacets,
+    facetHistoryPatches,
     facetNormalAndMeasure,
 )
 from edelweissfe.utils.meshtools import currentNodeCoordinates, currentNodeDisplacements
@@ -267,11 +308,23 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
     """
 
     masterSurface: str | None = schemaField(
-        description="The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) "
-        "forming the master surface.",
+        description="The element set forming the master surface: contact facets (Tria3ContactFacet/"
+        "Line2ContactFacet) from the surface element generator, or whole element faces "
+        "(CONQUAD4/CONQUAD8/CONLINE2/CONLINE3, from facets=wholeFace or a mesh generator), which are cut into the "
+        "facets the generator would cut from them unless masterGeometry=parentFaces.",
         dtype=str,
         default=None,
         required=True,
+    )
+    masterGeometry: str = schemaField(
+        description="What the contact points are projected onto. 'facets' (the default): the closest point of the "
+        "flat master facets, mapped into the parent face, the normal the facet's (at a crease the gradient of the "
+        "signed distance to the faceted surface). 'parentFaces': the closest point of the curved parent faces of "
+        "the master, by Newton's method from the closest point of the flat facets (Wriggers 2006, Eqs. 4.2-4.4 and "
+        "9.81-9.82), the normal the parent face's there; for curved masters, e.g. quadratic faces of a cylinder. "
+        "Not with type=tied.",
+        dtype=str,
+        default="facets",
     )
     initialOverlap: str = schemaField(
         description="What an overlap of a contact point found at the first contact search stands for. 'pushApart': a "
@@ -295,14 +348,28 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         "(quadratic force, linear stiffness), or 'tied': the contact points are tied to the master surface, in "
         "tension and compression and in every direction, by linear springs of the penalty stiffness; each point is "
         "paired once, at the first contact search, and the gap or overlap it has then is the state at rest. "
-        "searchDistance is then the distance within which points are tied, once: a point beyond it is never tied.",
+        "searchDistance is then the distance within which points are tied, once: a point beyond it is never tied. "
+        "'tabular': the pressure-overclosure table of pressureOverclosureTable (Abaqus' *Surface Behavior, "
+        "pressure-overclosure=TABULAR); no penalty then.",
         dtype=str,
         default="linear",
         optionName="type",
     )
+    pressureOverclosureTable: str | None = pressureOverclosureTableField()
+    clearance: float = clearanceField()
+    mu: float = frictionCoefficientField(" Evaluated at every contact point; not with type=tied.")
+    tangentPenalty: float = tangentPenaltyField("penalty")
+    slipTolerance: float | None = slipToleranceField()
+    contactDamping: float | None = contactDampingField()
+    adjust: float | None = adjustField(
+        " Unlike initialOverlap=adjust, which moves no node and keeps an overlap as a stress-free offset of the gap "
+        "of each contact point, this moves the slave nodes, once, before the contact points are built."
+    )
 
 
-class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
+class Constraint(
+    FrozenContactSearch, ExplicitContactDamping, ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent
+):
     """
     Penalty based unilateral contact between the contact points of a slave body and a deformable master surface, or a
     tie of the two (``type=tied``), distributed with the master's parent element face shape functions. The theory is
@@ -327,6 +394,25 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     resultants, the stored energy, :meth:`numberOfPointsWithASpring`). The state of each point is a
     :class:`ContactState`. The tie (``type=tied``) pairs once and holds its points in every direction
     (:ref:`contact-tie`; it is not the ``tie`` constraint, :ref:`contact-two-ties`).
+
+    A law with a history (Coulomb friction, ``mu`` > 0) adds forces at the points, each a vector :math:`\\boldsymbol{F}`
+    with its Jacobian :math:`\\boldsymbol{J}` with respect to the displacement from rest
+    (:class:`~edelweissfe.constraints.base.penaltysprings.PointForces`), which this class assembles as
+    :math:`G^T \\boldsymbol{F}` and :math:`G^T \\boldsymbol{J} G`, :math:`G = [c, -N^m] \\otimes \\boldsymbol{I}`,
+    bounds for ``NED``, and reports in the tractions and the resultants (not in the normal pressures); and it keeps a
+    state per point, which this class drives through the hooks of
+    :class:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw`: carried over at every pairing, promoted at the
+    acceptance of an increment, written to a checkpoint and handed on to regenerated points. Under explicit
+    integration, ``contactDamping`` adds a viscous damper in parallel to the normal spring of every closed point
+    (:mod:`~edelweissfe.constraints.base.contactdamping`), a force at the point outside the outputs of the law.
+
+    The master geometry (``masterGeometry``) is by default the flat facets: the closest point of the closest facet,
+    mapped into its parent face, and the facet's normal (at a crease the gradient of the signed distance). With
+    ``parentFaces`` the closest point and the normal are those of the curved parent faces, by Newton's method
+    (:class:`~edelweissfe.constraints.base.parentfacemaster.ParentFaceMaster`); the pairing rules are the same, without
+    the walk on this side of a convex crease. ``adjust`` moves the slave nodes onto the master surface before the
+    contact points are built (:mod:`~edelweissfe.constraints.base.contactadjust`); ``initialOverlap=adjust`` moves no
+    node, and keeps an overlap as an offset of the gap.
 
     The class is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: a new mesh of either side rebuilds that
     side
@@ -387,11 +473,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._masterSurfaceSetName = masterSurface.name
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
-            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
+        self.law = self._lawOfTheOptions(configuration)
 
-        self.law = penaltyLaw(configuration.contactType, penaltyLawsAndTheTie)
+        masterGeometry = configuration.masterGeometry.lower()
+        if masterGeometry not in ("facets", "parentfaces"):
+            raise ValueError(
+                f"Constraint '{name}': masterGeometry '{configuration.masterGeometry}' is not supported. Use 'facets' "
+                "or 'parentFaces'."
+            )
+        #: True if the points are projected onto the curved parent faces of the master (``masterGeometry=parentFaces``),
+        #: False if onto its flat facets.
+        self.projectsOntoParentFaces = masterGeometry == "parentfaces"
+        if self.projectsOntoParentFaces and self.law.pairsOnce:
+            raise ValueError(
+                f"Constraint '{name}': masterGeometry=parentFaces is for laws that pair anew in every search, not for "
+                f"type={self.law.name}."
+            )
+
+        self._initContactDamping(configuration.contactDamping)
 
         self.sliding = configuration.sliding.lower()
         if self.sliding != "small":
@@ -436,12 +535,124 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._buildMaster(masterSurface)
         self._resetContactPoints()
         self._resetPairing()
+        self.law.resize(self.nPoints)
+        self._reportOfTheLaw(self.law.setCharacteristicLength(self._sizeOfTheSlaveFaces()), level=1)
 
+        friction = f", mu={self.law.mu:g}" if hasattr(self.law, "mu") else ""
+        geometry = ", projected onto the curved parent faces" if self.projectsOntoParentFaces else ""
         self.journal.message(
-            f"contact '{self.name}': {self.slave.describe()}, {len(self.facetElements)} master facets, "
-            f"sliding={self.sliding}, type={self.law.name}",
+            f"contact '{self.name}': {self.slave.describe()}, {len(self.facetElements)} master "
+            f"{'elements' if self.projectsOntoParentFaces else 'facets'}{geometry}, sliding={self.sliding}, "
+            f"type={self.law.name}{friction}",
             self.identification,
         )
+
+    def _lawOfTheOptions(self, configuration: SurfaceToDeformableSurfacePenaltySchema):
+        """The law of the options, and the penalty: a contact law (``linear``, ``quadratic``, ``tabular``, shifted by a
+        ``clearance``, see :func:`~edelweissfe.constraints.base.penaltylaw.contactPenaltyLaw`), with Coulomb friction
+        for ``mu`` > 0 (:class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionLaw`), or another law of
+        :data:`~edelweissfe.constraints.base.penaltylaw.penaltyLawsAndTheTie` (the tie). With ``type=tabular`` the
+        table gives the pressures, and the penalty is 1: the springs take the area alone.
+
+        Parameters
+        ----------
+        configuration
+            The options.
+
+        Returns
+        -------
+        PenaltyLaw
+            The law.
+        """
+
+        name = self.name
+        contactType = configuration.contactType.lower()
+        isContact = contactType in ("linear", "quadratic", "tabular")
+        table, clearance = None, 0.0
+        if isContact:
+            contactType = validatedContactType(contactType, allowTabular=True)
+            table, clearance = resolvePressureOverclosure(
+                name,
+                contactType,
+                configuration.pressureOverclosureTable,
+                configuration.clearance,
+                penaltyGiven=configuration.penalty is not None,
+            )
+        elif configuration.pressureOverclosureTable is not None or configuration.clearance != 0.0:
+            raise ValueError(
+                f"Constraint '{name}': clearance and pressureOverclosureTable are options of contact, not of "
+                f"type={contactType}."
+            )
+
+        if table is not None:
+            # the springs multiply the pressure of the table by the area alone
+            self.penalty = 1.0
+        else:
+            self.penalty = configuration.penalty
+            if self.penalty is None:
+                raise ValueError(f"Constraint '{name}': the penalty is required unless type=tabular.")
+            if self.penalty <= 0.0:
+                raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
+
+        if not isContact:
+            if configuration.mu > 0.0:
+                raise ValueError(f"Constraint '{name}': friction (mu > 0) is for contact, not for type={contactType}.")
+            return penaltyLaw(contactType, penaltyLawsAndTheTie)
+        return frictionLaw(
+            contactPenaltyLaw(contactType, table, clearance),
+            contactType,
+            configuration.mu,
+            configuration.tangentPenalty,
+            configuration.slipTolerance,
+            self.penalty,
+            self.nDim,
+            name,
+        )
+
+    def _reportOfTheLaw(self, report: str | None, level: int):
+        """Write what the law reports in the journal, if anything."""
+
+        if report:
+            self.journal.message(f"contact '{self.name}': {report}", self.identification, level=level)
+
+    def _sizeOfTheSlaveFaces(self) -> float:
+        """The characteristic size :math:`h` of the faces of the slave surface, for ``slipTolerance``: the edge of its
+        mean element face, with the number of element faces it consists of
+        (:func:`~edelweissfe.constraints.base.contactpointsonslavesurface.numberOfParentFaces`), however a face is cut
+        into facets or integration cells.
+
+        Returns
+        -------
+        float
+            The size; 0 without a slave surface.
+        """
+
+        facets = list(getattr(self.slave, "facets", []))
+        if not facets:
+            return 0.0
+        return characteristicFacetSize(self._measureOfTheSlaveSurface(), max(numberOfParentFaces(facets), 1), self.nDim)
+
+    def _measureOfTheSlaveSurface(self) -> float:
+        """The reference measure of the slave surface in the model's own space (a length in 2D): the sum of the
+        weights of its quadrature points, or of the measures of its facets."""
+
+        measure = getattr(self.slave, "facetMeasure", None)
+        if measure is not None:
+            return measure
+        return float(
+            sum(
+                facetNormalAndMeasure(np.array([node.coordinates for node in facet.nodes]))[1]
+                for facet in getattr(self.slave, "facets", [])
+            )
+        )
+
+    def _sizeOfTheSlaveCells(self) -> float:
+        """The characteristic size of the cells of the slave surface (its facets, or element faces), for the tolerance
+        within which two master faces count as equally close (``masterGeometry=parentFaces``) and the distance over
+        which a state of the points is interpolated onto a new mesh."""
+
+        nCells = getattr(self.slave, "nCells", len(getattr(self.slave, "facets", [])))
+        return characteristicFacetSize(self._measureOfTheSlaveSurface(), max(nCells, 1), self.nDim)
 
     @classmethod
     def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal: Journal) -> "Constraint":
@@ -450,6 +661,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :class:`~edelweissfe.constraints.base.constraintbase.ConstraintBase` for why this is
         separate from ``__init__``."""
         configuration = buildSchemaFromOptions(cls.schema, definition)
+        if configuration.adjust is not None:
+            # before any geometry is cached, in the contact points or in the elements
+            adjustSlaveNodes(
+                model,
+                list(model.elementSets[configuration.slaveSurface]),
+                list(model.elementSets[configuration.masterSurface]),
+                configuration.adjust,
+                name,
+                journal,
+                cls.identification,
+            )
         return cls(
             name,
             model,
@@ -461,19 +683,25 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     def _buildMaster(self, masterSurface: ElementSet):
         """Build (or rebuild) everything cached about the master surface: its facets and their parent faces, the
-        master nodes, each once, and the facets as rows of indices into them.
+        master nodes, each once, and the facets as rows of indices into them. Whole element faces (``CON*`` contact
+        elements) are cut into the facets the surface element generator would cut from them, unless the points are
+        projected onto the curved parent faces (``masterGeometry=parentFaces``), which takes the faces as they are.
 
         Parameters
         ----------
         masterSurface
-            The element set of master contact facets.
+            The element set of the master surface: contact facets, or whole-face contact elements.
         """
 
-        self.facetElements = list(masterSurface)
+        elements = list(masterSurface)
+        masterKind = surfaceKind(elements, "master", self._masterSurfaceSetName, self.name)
+        self.facetElements = (
+            elements if self.projectsOntoParentFaces else asFacets(elements, self._masterSurfaceSetName)
+        )
+        #: The nodes of the parent face of each master element, in canonical order.
+        self._parentNodesOfFacet = [surfaceFaceNodes(element) for element in self.facetElements]
 
-        checkFacetsCarryParentFaces(self.facetElements, "master", self._masterSurfaceSetName, self.name)
-
-        parentFaceTypes = {facet.parentFaceType for facet in self.facetElements}
+        parentFaceTypes = {surfaceFaceType(facet) for facet in self.facetElements}
         if len(parentFaceTypes) > 1:
             raise ValueError(
                 f"Constraint '{self.name}': the master surface '{self._masterSurfaceSetName}' mixes parent faces "
@@ -481,12 +709,21 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             )
         self._masterParentFaceType = parentFaceTypes.pop() if parentFaceTypes else None
 
-        masterParentNodes = {node for facet in self.facetElements for node in facet.parentFaceNodes}
+        masterParentNodes = {node for nodes in self._parentNodesOfFacet for node in nodes}
         if not masterParentNodes.isdisjoint(self.slave.finiteElementNodes()):
             raise ValueError(
                 f"Constraint '{self.name}': the contact points and the master surface "
                 f"'{self._masterSurfaceSetName}' share nodes -- self-contact is not supported."
             )
+
+        self._masterParentRefCoords = np.array(
+            [[node.coordinates for node in nodes] for nodes in self._parentNodesOfFacet]
+        ).reshape((len(self.facetElements), -1, self.nDim))
+        self.nMasterParentNodes = self._masterParentRefCoords.shape[1] if self.facetElements else 0
+
+        if self.projectsOntoParentFaces:
+            self._parentFaceMaster = ParentFaceMaster(self.facetElements, masterKind, self.name)
+            return
 
         indexOfMasterNode = {}
         for facet in self.facetElements:
@@ -500,10 +737,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._masterFacets = FacetedSurface(self._masterNodesOfFacet)
 
         self._vertexParametricCoordsOfFacet = np.array([facet.vertexParametricCoords for facet in self.facetElements])
-        self._masterParentRefCoords = np.array(
-            [[node.coordinates for node in facet.parentFaceNodes] for facet in self.facetElements]
-        )
-        self.nMasterParentNodes = self._masterParentRefCoords.shape[1] if self.facetElements else 0
 
     def _resetContactPoints(self):
         """Size what the pairing learns about each contact point for the current contact points, which have not been
@@ -614,7 +847,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         slaveNodes = self.slave.locatePoints(located)
         facets = self._assignedFacetIdx[located]
-        masterNodes = [node for f in facets for node in self.facetElements[f].parentFaceNodes]
+        masterNodes = [node for f in facets for node in self._parentNodesOfFacet[f]]
         self._nodes = slaveNodes + masterNodes
         self._nSlaveDof = self.nDim * len(slaveNodes)
 
@@ -635,8 +868,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # acceptLastState promotes; none yet at these points.
         self._displacementsFromRestOfLocatedAtTheLastEvaluation = None
         self._blockSizes = None
-        # The springs of the last evaluation, at these located points: what the outputs report.
+        # The springs and the forces at the points of the law at the last evaluation, at these located points: what
+        # the outputs report.
         self._springs = []
+        self._pointForcesOfTheLaw = []
+        # The masses and areas of the contact damping at these located points, taken at their first damped evaluation.
+        self._dampingMassesOfLocated = None
 
     def _activeBlockSizes(self) -> list[int]:
         """The DOF count of each located contact point's dense block, in assembly order; cached per update of the
@@ -682,39 +919,208 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         All located points are evaluated at once: their displacements from rest, from the origins
         (:meth:`_displacementsFromRestOfLocatedPoints`), the springs the law puts there
         (:meth:`_springsOfLocatedPoints`: the contact's one along :math:`\\bar{n}` at every closed point, the tie's one
-        along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`).
-        The springs are kept for the outputs, and for a law that pairs once the displacements from rest, which
-        :meth:`acceptLastState` promotes if this is the evaluation at the accepted configuration.
+        along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`);
+        then the forces of a law with a history at the points (friction, from the increments of the displacements from
+        rest over the increment) and the contact damping (explicit only), each assembled with :meth:`_addPointForces`.
+        The springs and the forces of the law are kept for the outputs, and for a law that pairs once the displacements
+        from rest, which :meth:`acceptLastState` promotes if this is the evaluation at the accepted configuration.
         """
 
         self._springs = []
+        self._pointForcesOfTheLaw = []
+        self.law.beginEvaluation(timeStep)
         located = self._locatedPoints
-        if not len(located):
-            return
+        if len(located):
+            displacementsFromRest = self._displacementsFromRestOfLocatedPoints(U_np, dU)
+            gaps, springs = self._springsOfLocatedPoints(displacementsFromRest, timeStep)
+            for spring in springs:
+                self._addForcesOfSprings(P, K, spring)
 
-        displacementsFromRest = self._displacementsFromRestOfLocatedPoints(U_np, dU)
-        gaps, springs = self._springsOfLocatedPoints(displacementsFromRest, timeStep)
-        for spring in springs:
-            self._addForcesOfSprings(P, K, spring)
+            pairedPoints = self._pairedPointsOfTheLaw(gaps, displacementsFromRest, dU)
+            pointForces = self.law.pointForces(pairedPoints, springs, computeTangent=K is not None)
+            if pointForces is not None:
+                self._addPointForces(P, K, pointForces)
+                self._pointForcesOfTheLaw = [pointForces]
+            damping = self._dampingForces(pairedPoints, springs, K is None, timeStep)
+            if damping is not None:
+                self._addPointForces(P, K, damping)
 
-        # What the outputs report.
-        self._springs = springs
-        self._gapCurrent[located] = gaps
-        if self.law.pairsOnce:
-            # What the acceptance of the increment promotes, if this is the evaluation at the accepted configuration.
-            self._displacementsFromRestOfLocatedAtTheLastEvaluation = displacementsFromRest
+            # What the outputs report.
+            self._springs = springs
+            self._gapCurrent[located] = gaps
+            if self.law.pairsOnce:
+                # What the acceptance of the increment promotes, if this is the evaluation at the accepted
+                # configuration.
+                self._displacementsFromRestOfLocatedAtTheLastEvaluation = displacementsFromRest
+        self.law.endEvaluation()
+
+    def computeKernelsExplicit(self, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, timeStep: TimeStep):
+        """Refuse what the law cannot integrate explicitly (a pressure-dependent tangential modulus of friction), then
+        evaluate the forces as usual."""
+
+        self.law.checkExplicitIntegrability()
+        super().computeKernelsExplicit(U_np, dU, P, timeStep)
+
+    def _pairedPointsOfTheLaw(
+        self, gaps: np.ndarray, displacementsFromRest: np.ndarray, dU: np.ndarray
+    ) -> PairedContactPoints:
+        """What a law with a history is given about the located points (see
+        :class:`~edelweissfe.constraints.base.penaltylaw.PairedContactPoints`): with the increments of their
+        displacements from rest over the increment, :math:`G\\, \\Delta\\boldsymbol{u}` with the frozen pairing.
+
+        Parameters
+        ----------
+        gaps
+            The gaps the law sees.
+        displacementsFromRest
+            The displacements from rest.
+        dU
+            The increment of the constraint's block.
+
+        Returns
+        -------
+        PairedContactPoints
+            The located points.
+        """
+
+        return PairedContactPoints(
+            self._locatedPoints,
+            self.penalty * self._areasOfLocated,
+            self._areasOfLocated,
+            gaps,
+            self._normalsOfLocated,
+            displacementsFromRest,
+            self._relativeDisplacementsOfLocatedPoints(dU, dU),
+        )
+
+    def _addPointForces(self, P: np.ndarray, K: ContactStiffnessView | None, pointForces: PointForces):
+        """Add the residual contribution :math:`G^T \\boldsymbol{F}` of forces at located points, and their tangent
+        :math:`G^T \\boldsymbol{J} G` unless ``K`` (or the Jacobians) is None, with :math:`G = [c, -N^m] \\otimes
+        \\boldsymbol{I}` (see :class:`~edelweissfe.constraints.base.penaltysprings.PointForces`).
+
+        Parameters
+        ----------
+        P
+            The residual contribution of the constraint; augmented.
+        K
+            The tangent of the constraint, one dense block per located point; augmented. None on the explicit path.
+        pointForces
+            The forces.
+        """
+
+        points, forces = pointForces.points, pointForces.forces
+        nSlaveDof = self._nSlaveDof
+        self.slave.addForceResidual(P[:nSlaveDof], points, np.ones(len(points)), forces)
+        masterShapeFunctions = self._masterShapeFunctionsOfLocated[points]
+        P[nSlaveDof:].reshape((len(self._locatedPoints), -1))[points] += (
+            (-masterShapeFunctions)[:, :, None] * forces[:, None, :]
+        ).reshape((len(points), -1))
+
+        if K is not None and pointForces.jacobians is not None:
+            for i, k in enumerate(points):
+                c = np.concatenate((self.slave.interpolationOfLocatedPoint(k)[1], -masterShapeFunctions[i]))
+                K.blocks[k] += np.kron(np.outer(c, c), pointForces.jacobians[i])
+
+    def _dampingForces(
+        self, pairedPoints: PairedContactPoints, springs: list[PenaltySprings], explicit: bool, timeStep: TimeStep
+    ) -> PointForces | None:
+        """The forces of the viscous contact damping at the closed points (``contactDamping``, explicit only; see
+        :mod:`~edelweissfe.constraints.base.contactdamping`): a damper in parallel to the normal spring of every closed
+        point, :math:`\\boldsymbol{F} = c\\, (\\bar{n} \\cdot \\Delta\\boldsymbol{d} / \\Delta t)\\, \\bar{n}`,
+        which opposes the normal relative velocity of the increment, with the critical damping :math:`c` of the
+        stiffness of the spring times the share :math:`A_p / A_t` of the area of the slave node(s) the point is
+        interpolated from. None without damping.
+
+        Parameters
+        ----------
+        pairedPoints
+            The located points.
+        springs
+            The springs of the law.
+        explicit
+            Whether the evaluation is explicit.
+        timeStep
+            The time step of the evaluation.
+
+        Returns
+        -------
+        PointForces | None
+            The forces, without a Jacobian.
+        """
+
+        dampingRatio = self._dampingRatio(explicit=explicit)
+        timeIncrement = timeStep.timeIncrement if timeStep is not None else 0.0
+        # (the normal springs of a contact law: one set of them)
+        if dampingRatio <= 0.0 or timeIncrement <= 0.0 or self.law.pairsOnce or len(springs) != 1:
+            return None
+        (normalSprings,) = springs
+        points = normalSprings.points
+        if self._dampingMassesOfLocated is None:
+            self._dampingMassesOfLocated = self._dampingMasses()
+        trackedMass, referenceMass, trackedArea = self._dampingMassesOfLocated[points].T
+        share = pairedPoints.areas[points] / np.where(trackedArea > 0.0, trackedArea, np.inf)
+        damping = (
+            dampingRatio
+            * criticalDampingCoefficient(
+                normalSprings.stiffness / np.where(share > 0.0, share, np.inf), trackedMass, referenceMass
+            )
+            * share
+        )
+        normals = pairedPoints.normals[points]
+        relativeVelocity = (
+            np.einsum("aj,aj->a", normals, pairedPoints.incrementsOfDisplacementsFromRest[points]) / timeIncrement
+        )
+        return PointForces(points, (damping * relativeVelocity)[:, None] * normals)
+
+    def _dampingMasses(self) -> np.ndarray:
+        """The tracked and the reference mass and the tracked area of the contact damping at every located point:
+        the nodal masses and areas of the slave nodes it is interpolated from and the nodal masses of its master face,
+        each interpolated with the normalized moduli of its interpolation vector and of the master's shape functions.
+        The area of a slave node is :meth:`nodalAreas` of the contact points where they have it (the quadrature
+        points), else the point stands for its slave node alone.
+
+        Returns
+        -------
+        numpy.ndarray
+            (nLocated, 3).
+        """
+
+        nodalAreas = self.slave.nodalAreas() if hasattr(self.slave, "nodalAreas") else None
+        masses = np.zeros((len(self._locatedPoints), 3))
+        nMasterDof = self.nMasterParentNodes * self.nDim
+        for k in range(len(self._locatedPoints)):
+            dofs, c = self.slave.interpolationOfLocatedPoint(k)
+            slaveNodes = [self._nodes[dof // self.nDim] for dof in dofs[:: self.nDim]]
+            slaveWeights = np.abs(c) / np.abs(c).sum()
+            masterWeights = np.abs(self._masterShapeFunctionsOfLocated[k])
+            masterWeights = masterWeights / masterWeights.sum()
+            first = (self._nSlaveDof + k * nMasterDof) // self.nDim
+            masterNodes = self._nodes[first : first + self.nMasterParentNodes]
+            masses[k] = (
+                slaveWeights @ np.array([self._nodalMass(node) for node in slaveNodes]),
+                masterWeights @ np.array([self._nodalMass(node) for node in masterNodes]),
+                (
+                    slaveWeights @ np.array([nodalAreas[node] for node in slaveNodes])
+                    if nodalAreas is not None
+                    else self._areasOfLocated[k]
+                ),
+            )
+        return masses
 
     def acceptLastState(self):
         """For a law that pairs once, promote the displacements from rest of the last evaluation, the one at the
         accepted configuration (see
         :meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.acceptLastState`), to the state of the
         points, which a checkpoint holds and a new mesh hands on (see :ref:`contact-tie`). An
-        iterate, or an increment that is cut back, is never handed on."""
+        iterate, or an increment that is cut back, is never handed on. A law with a history promotes it
+        (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.accept`)."""
 
         if self._displacementsFromRestOfLocatedAtTheLastEvaluation is not None:
             self._displacementsFromRestAtTheLastAcceptedState[self._locatedPoints] = (
                 self._displacementsFromRestOfLocatedAtTheLastEvaluation
             )
+        # A law with a history promotes it.
+        self._reportOfTheLaw(self.law.accept(), level=1)
 
     def _displacementsFromRestOfLocatedPoints(self, U_np: np.ndarray, dU: np.ndarray) -> np.ndarray:
         """The displacements of the located points from where they rest,
@@ -890,23 +1296,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 w = np.concatenate(((c[:, None] * directions[i][None, :]).ravel(), wMaster[i]))
                 K.blocks[k] += stiffness[i] * np.outer(w, w)
 
-    def _sumOverTheSprings(self, termOfSprings) -> np.ndarray:
-        """The sum of a vector over the springs of the last evaluation; zero without a spring.
-
-        Parameters
-        ----------
-        termOfSprings
-            The vector of one set of springs, a function of the :class:`PenaltySprings`.
-
-        Returns
-        -------
-        numpy.ndarray
-            The sum, (nDim).
-        """
-
-        terms = [termOfSprings(springs) for springs in self._springs]
-        return sum(terms[1:], start=terms[0]) if terms else np.zeros(self.nDim)
-
     def _springForcesOfLocatedPoints(self) -> np.ndarray:
         """The force of the springs at each located point at the last evaluation, :math:`\\sum_s f_s
         \\boldsymbol{n}_s` over its springs: :math:`f_n \\bar{n}` of a closed contact point, :math:`k A_p
@@ -921,6 +1310,22 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         forces = np.zeros((len(self._locatedPoints), self.nDim))
         for springs in self._springs:
             forces[springs.points] += springs.forces[:, None] * springs.directions
+        return forces
+
+    def _forcesOfLocatedPoints(self) -> np.ndarray:
+        """The residual contribution of the law at each located point at the last evaluation: the force of its springs
+        (:meth:`_springForcesOfLocatedPoints`) plus the forces of the law at the points, the tangential forces of
+        friction. The force on the point is its negative. The force of the contact damping is not in it.
+
+        Returns
+        -------
+        numpy.ndarray
+            The forces, (nLocated, nDim).
+        """
+
+        forces = self._springForcesOfLocatedPoints()
+        for pointForces in self._pointForcesOfTheLaw:
+            forces[pointForces.points] += pointForces.forces
         return forces
 
     def _normalForcesOfPoints(self) -> np.ndarray:
@@ -965,8 +1370,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     @property
     def contactForceOnSlave(self) -> np.ndarray:
-        """The resultant force of the springs on the contact points at the last evaluation, :math:`-\\sum f\\,
-        \\boldsymbol{n}` over the springs.
+        """The resultant force of the law on the contact points at the last evaluation, :math:`-\\sum f\\,
+        \\boldsymbol{n}` over the springs and :math:`-\\sum \\boldsymbol{F}` over the forces at the points
+        (:meth:`_forcesOfLocatedPoints`).
 
         Returns
         -------
@@ -974,12 +1380,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The force.
         """
 
-        return -self._sumOverTheSprings(lambda springs: (springs.forces[:, None] * springs.directions).sum(axis=0))
+        return -self._forcesOfLocatedPoints().sum(axis=0)
 
     @property
     def contactForceOnMaster(self) -> np.ndarray:
-        """The resultant force of the springs on the master nodes at the last evaluation, the sum of the nodal forces
-        :math:`f N^m_a \\boldsymbol{n}` over the springs; equal and opposite to :attr:`contactForceOnSlave` to
+        """The resultant force of the law on the master nodes at the last evaluation, the sum of the nodal forces
+        :math:`f N^m_a \\boldsymbol{n}` over the springs and :math:`N^m_a \\boldsymbol{F}` over the forces at the
+        points; equal and opposite to :attr:`contactForceOnSlave` to
         round-off, since the parent face shape functions sum to one.
 
         Returns
@@ -988,11 +1395,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The force.
         """
 
-        def onTheMaster(springs: PenaltySprings) -> np.ndarray:
-            sumOfNm = self._masterShapeFunctionsOfLocated[springs.points].sum(axis=1)
-            return ((springs.forces * sumOfNm)[:, None] * springs.directions).sum(axis=0)
-
-        return self._sumOverTheSprings(onTheMaster)
+        sumOfNm = self._masterShapeFunctionsOfLocated.sum(axis=1)
+        return (sumOfNm[:, None] * self._forcesOfLocatedPoints()).sum(axis=0)
 
     @property
     def penaltyEnergy(self) -> float:
@@ -1047,10 +1451,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         return self.slave.normalPressures(self._normalForcesOfPoints())
 
     def getTractions(self) -> np.ndarray:
-        """The traction on each contact point at the last evaluation: the force of its springs on it per unit of the
-        area it stands for, :math:`-\\sum f\\, \\boldsymbol{n} / A_p` -- :math:`-f_n \\bar{n} / A_p` in contact,
-        :math:`-k \\boldsymbol{d}` in a tie --, with its normal and its tangential part; zero where a point has no
-        spring or no area. Ordered like :meth:`getNormalPressures`.
+        """The traction on each contact point at the last evaluation: the force of the law on it per unit of the
+        area it stands for, :math:`-(\\sum f\\, \\boldsymbol{n} + \\boldsymbol{F}) / A_p` -- :math:`-f_n \\bar{n} /
+        A_p` in contact, plus the frictional traction with friction, :math:`-k \\boldsymbol{d}` in a tie --, with its
+        normal and its tangential part; zero where a point has no spring or no area. Ordered like
+        :meth:`getNormalPressures`.
 
         Returns
         -------
@@ -1059,8 +1464,33 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """
 
         forces = np.zeros((self.nPoints, self.nDim))
-        forces[self._locatedPoints] = -self._springForcesOfLocatedPoints()
+        forces[self._locatedPoints] = -self._forcesOfLocatedPoints()
         return self.slave.perArea(forces)
+
+    def getTangentialTractions(self) -> np.ndarray:
+        """The magnitude of the tangential (frictional) traction at each contact point at the last evaluation, ordered
+        like :meth:`getNormalPressures`; zero without friction.
+
+        Returns
+        -------
+        numpy.ndarray
+            The magnitudes.
+        """
+
+        return self.law.tangentialTractions(self.nPoints)
+
+    def getSlipStates(self) -> np.ndarray:
+        """The stick/slip state of each contact point at the last accepted increment as a float for output -- 0 open,
+        1 stick, 2 slip (on the cone) -- ordered like :meth:`getNormalPressures`; zero without friction. See
+        :meth:`~edelweissfe.utils.contactfriction.CoulombFriction.slipStates`.
+
+        Returns
+        -------
+        numpy.ndarray
+            The states.
+        """
+
+        return self.law.slipStates(self.nPoints)
 
     def getGaps(self) -> np.ndarray:
         """The current gap at each contact point (negative when penetrating) as the law sees it: along the normal
@@ -1104,7 +1534,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Called once per increment by the solver, before the discrete system is (re)built. The
         candidate search runs on the *flat* master facets, which keeps it robust; what is frozen from it is the
         parametric location of the closest point within the facet's *parent* face, from which the parent-face
-        shape functions -- the ones that may go negative at a corner -- are evaluated.
+        shape functions -- the ones that may go negative at a corner -- are evaluated. With
+        ``masterGeometry=parentFaces`` the closest point and the normal are those of the curved parent faces instead
+        (:meth:`_pairWithTheParentFaces`). A law with a history carries it over to the new pairing
+        (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.carry`).
 
         Parameters
         ----------
@@ -1125,6 +1558,38 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             # A tied point stays with its master point; it is only located anew, for a kind of contact point whose
             # nodes change as it moves.
             return self._assignMasterFacets(self._assignedFacetIdx)
+
+        # The frozen normals before the update, NaN where a point was not paired, for the history of the law.
+        previousNormals = np.where((self._assignedFacetIdx >= 0)[:, None], self._frozenNormals, np.nan)
+        firstSearch = not self._searchedBefore
+
+        if self.projectsOntoParentFaces:
+            hasChanged, paired = self._pairWithTheParentFaces(model)
+        else:
+            hasChanged, paired = self._pairWithTheFacets(model)
+
+        self._reportOfTheLaw(self.law.carry(self._frozenNormals, previousNormals, paired), level=2)
+
+        offsetsTheInitialOverlap = self.adjustsTheInitialOverlap or self.initialOverlapRampTime > 0.0
+        if firstSearch and self._initialOverlapTime is None and offsetsTheInitialOverlap:
+            self._recordTheInitialOverlap(model)
+
+        return hasChanged
+
+    def _pairWithTheFacets(self, model: FEModel) -> tuple[bool, np.ndarray]:
+        """Pair the contact points with the flat facets of the master, freeze their projections and locate them (see
+        :meth:`updateConnectivity`).
+
+        Parameters
+        ----------
+        model
+            The model, whose node field ``displacement`` places both sides.
+
+        Returns
+        -------
+        tuple[bool, numpy.ndarray]
+            True if the nodes of the constraint changed, and which points are paired.
+        """
 
         coordinatesOfPoint = self.slave.currentPointCoordinates(model)
         coordinatesOfFacet, normalOfFacet, features = self._masterFacetsInTheConfigurationOf(model)
@@ -1199,6 +1664,50 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 features,
             )
 
+        paired = self._statesOfThePoints(
+            previousState, firstSearch, reached, penetrating, wasSeen, withinTheSearchDistance, gap
+        )
+        newAssignment = np.where(paired, closestFacet, -1)
+        pairedFacet = newAssignment[paired]
+        self._freezeProjections(paired, pairedFacet, weights[paired], dGap_dPoint[paired])
+        return self._assignMasterFacets(newAssignment), paired
+
+    def _statesOfThePoints(
+        self,
+        previousState: np.ndarray,
+        firstSearch: bool,
+        reached: np.ndarray,
+        penetrating: np.ndarray,
+        wasSeen: np.ndarray,
+        withinTheSearchDistance: np.ndarray,
+        gap: np.ndarray,
+    ) -> np.ndarray:
+        """The new states of the points (:class:`ContactState`), from where the search found them; reports the points
+        found inside and deep entries, and keeps the states.
+
+        Parameters
+        ----------
+        previousState
+            The states before this update.
+        firstSearch
+            True at the first contact search of these points.
+        reached
+            Which points the search reached.
+        penetrating
+            Which of them are inside the master body.
+        wasSeen
+            Which points were seen outside of it before.
+        withinTheSearchDistance
+            Which points are within the search distance.
+        gap
+            The gap of every point.
+
+        Returns
+        -------
+        numpy.ndarray
+            Which points are paired: approaching or in contact.
+        """
+
         state = np.full(self.nPoints, ContactState.FREE, dtype=np.int8)
         # (a point searched at any depth that is outside the master body is free beyond the search distance)
         state[reached & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
@@ -1211,17 +1720,71 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._stateOfPoint = state
         self._searchedBefore = True
 
-        paired = (state == ContactState.APPROACHING) | (state == ContactState.IN_CONTACT)
-        newAssignment = np.where(paired, closestFacet, -1)
-        pairedFacet = newAssignment[paired]
-        self._freezeProjections(paired, pairedFacet, weights[paired], dGap_dPoint[paired])
-        hasChanged = self._assignMasterFacets(newAssignment)
+        return (state == ContactState.APPROACHING) | (state == ContactState.IN_CONTACT)
 
-        offsetsTheInitialOverlap = self.adjustsTheInitialOverlap or self.initialOverlapRampTime > 0.0
-        if firstSearch and self._initialOverlapTime is None and offsetsTheInitialOverlap:
-            self._recordTheInitialOverlap(model)
+    def _pairWithTheParentFaces(self, model: FEModel) -> tuple[bool, np.ndarray]:
+        """Pair the contact points with the curved parent faces of the master (``masterGeometry=parentFaces``), freeze
+        their projections and locate them: the closest point of each point on the curved faces, by Newton's method
+        from the closest point of the flat facets (or of a sampling of whole faces), see
+        :class:`~edelweissfe.constraints.base.parentfacemaster.ParentFaceMaster`, and the normal of the face there.
+        The gap :math:`\\bar{n} \\cdot (\\boldsymbol{x}_p - \\boldsymbol{x}^m)` to the closest point tells inside
+        from outside; the states of the points are those of the flat facets (:meth:`_pairWithTheFacets`), except
+        that a point in contact is not held on this side of a convex crease: the curved faces' own normals are smooth
+        within a face, and a point paired across an edge of two faces takes the normal of the face it lies over.
 
-        return hasChanged
+        Parameters
+        ----------
+        model
+            The model, whose node field ``displacement`` places both sides.
+
+        Returns
+        -------
+        tuple[bool, numpy.ndarray]
+            True if the nodes of the constraint changed, and which points are paired.
+        """
+
+        coordinatesOfPoint = self.slave.currentPointCoordinates(model)
+        previousState = self._stateOfPoint
+        firstSearch = not self._searchedBefore
+        wasInContact = previousState == ContactState.IN_CONTACT
+        tieTolerance = TIE_TOLERANCE_FACTOR * self._sizeOfTheSlaveCells()
+
+        # A point in contact looks for its closest face however deep it is, and so does every point at the first
+        # update; every other point looks within the search distance.
+        searchedAtAnyDepth = wasInContact | firstSearch
+        face = np.full(self.nPoints, -1, dtype=np.intp)
+        xi = np.zeros((self.nPoints, self._parentFaceMaster.localDimension))
+        normal = np.zeros((self.nPoints, self.nDim))
+        closest = np.zeros((self.nPoints, self.nDim))
+        distance = np.full(self.nPoints, np.inf)
+        for points, searchDistance in (
+            (np.flatnonzero(searchedAtAnyDepth), None),
+            (np.flatnonzero(~searchedAtAnyDepth), self.searchDistance),
+        ):
+            if len(points):
+                face[points], xi[points], normal[points], closest[points], distance[points] = (
+                    self._parentFaceMaster.project(model, coordinatesOfPoint[points], searchDistance, tieTolerance)
+                )
+
+        withinTheSearchDistance = (
+            np.ones(self.nPoints, dtype=bool) if self.searchDistance is None else distance <= self.searchDistance
+        )
+        reached = (face >= 0) & (searchedAtAnyDepth | withinTheSearchDistance)
+        wasSeen = wasInContact | (previousState == ContactState.APPROACHING) | (firstSearch & withinTheSearchDistance)
+        gap = np.where(reached, np.einsum("aj,aj->a", normal, coordinatesOfPoint - closest), 0.0)
+        penetrating = reached & (gap < 0.0)
+
+        paired = self._statesOfThePoints(
+            previousState, firstSearch, reached, penetrating, wasSeen, withinTheSearchDistance, gap
+        )
+        newAssignment = np.full(self.nPoints, -1, dtype=np.intp)
+        newAssignment[paired] = [self._parentFaceMaster.faceFacets[f][0] for f in face[paired]]
+        self._frozenMasterShapeFunctions[:] = 0.0
+        self._frozenNormals[:] = 0.0
+        if paired.any():
+            self._frozenMasterShapeFunctions[paired] = parentFaceShapeFunctions(self._masterParentFaceType, xi[paired])
+            self._frozenNormals[paired] = normal[paired]
+        return self._assignMasterFacets(newAssignment), paired
 
     def _closestFacetsOnThisSideOfTheConvexCreases(
         self,
@@ -1630,9 +2193,42 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         return hasChanged
 
     def _searchLayout(self) -> dict[str, np.ndarray]:
-        return self.slave.searchLayout() | {
+        layout = self.slave.searchLayout() | {
             "masterFacets": np.array([facet.elNumber for facet in self.facetElements], dtype=np.int64),
         }
+        if self.projectsOntoParentFaces:
+            # Marks the frozen projection as one onto the curved master faces, so that a checkpoint of a projection
+            # onto the flat facets is refused, and the other way round.
+            layout["curvedProjection"] = np.array([1], dtype=np.int64)
+        return layout
+
+    def getRestartData(self) -> dict[str, np.ndarray]:
+        """The frozen projection and the state of the points (:class:`FrozenContactSearch`), and the state of a law
+        with a history, e.g. the converged frictional history of every contact point.
+
+        Returns
+        -------
+        dict[str, numpy.ndarray]
+            The state.
+        """
+
+        return super().getRestartData() | self.law.restartData()
+
+    def setRestartData(self, data: dict[str, np.ndarray]):
+        """Restore the frozen projection, the state of the points and the state of the law. Called after the topology
+        replay and after the mesh dependents caught up with it (see
+        :meth:`~edelweissfe.models.femodel.FEModel.readRestart`), so the contact points are those of the checkpoint,
+        which :class:`FrozenContactSearch` verifies. The history of the law was carried into the frozen tangent
+        planes by the search that froze them.
+
+        Parameters
+        ----------
+        data
+            The state.
+        """
+
+        super().setRestartData(data)
+        self.law.setRestartData(data)
 
     def _frozenProjection(self) -> dict[str, np.ndarray]:
         return {
@@ -1710,8 +2306,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         if touchedSlave:
             initialOverlap = self._initialOverlap
             originsOfTheOldPoints = self.slave.referenceCoordinates() if tieOfThePoints is not None else None
+            # The state of a law with a history, keyed by the points, and where they lay on the old surface.
+            oldKeys = self._keysOfThePoints()
+            oldPatches = self._historyPatchesOfThePoints() if self.law.interpolatesItsStateOntoANewMesh else None
             self.slave = self.slave.regenerated(model)
             refusePointsMadeForAnotherKindOfModel(self.slave, model, self.name)
+            self._handTheStateOfTheLawOn(oldKeys, oldPatches)
             lost = (
                 f"; the offsets of their initial overlap (deepest {-initialOverlap.min():.3e}) are lost, and an "
                 "overlap they still have is pushed apart at once"
@@ -1736,12 +2336,19 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         pairedFromScratch = touchedSlave or self.law.pairsOnce
 
         # The paired points that are kept, and where their facets lay on the master (the centroids).
+        # (the curved parent faces pair a point without a walk from its facet)
         keptPairedPoints = (
-            np.flatnonzero(self._assignedFacetIdx >= 0) if not pairedFromScratch else np.zeros(0, np.intp)
+            np.flatnonzero(self._assignedFacetIdx >= 0)
+            if not (pairedFromScratch or self.projectsOntoParentFaces)
+            else np.zeros(0, np.intp)
         )
-        whereTheirFacetsLay = self._referenceCoordinatesOfMasterNodes[
-            self._masterNodesOfFacet[self._assignedFacetIdx[keptPairedPoints]]
-        ].mean(axis=1)
+        whereTheirFacetsLay = (
+            self._referenceCoordinatesOfMasterNodes[
+                self._masterNodesOfFacet[self._assignedFacetIdx[keptPairedPoints]]
+            ].mean(axis=1)
+            if len(keptPairedPoints)
+            else None
+        )
 
         self._buildMaster(model.elementSets[self._masterSurfaceSetName])
         if pairedFromScratch:
@@ -1757,6 +2364,61 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             # Where the next update starts the walk of a point in contact, as from the facet of the previous update.
             self._assignedFacetIdx[keptPairedPoints], _ = self._closestPointsOfTheMasterAt(whereTheirFacetsLay)
         return True
+
+    def _keysOfThePoints(self) -> list:
+        """What identifies each contact point across a new mesh, for the state of a law with a history: the nodes of
+        its cell and its quadrature point (:meth:`~edelweissfe.constraints.base.contactpointsonslavesurface.\
+ContactPointsOnSlaveSurface.pointKeys`), or its node.
+
+        Returns
+        -------
+        list
+            The keys, one per point.
+        """
+
+        if hasattr(self.slave, "pointKeys"):
+            return self.slave.pointKeys()
+        return list(getattr(self.slave, "slaveNodes", range(self.nPoints)))
+
+    def _historyPatchesOfThePoints(self) -> list:
+        """Where the contact points lie on their surface, for the interpolation of the state of a law with a history
+        onto the points of a new mesh (:func:`~edelweissfe.utils.contactfriction.historyInterpolation`): the cells of
+        the quadrature points, or the facets of the nodes.
+
+        Returns
+        -------
+        list
+            The patches.
+        """
+
+        if hasattr(self.slave, "historyPatches"):
+            return self.slave.historyPatches()
+        return facetHistoryPatches(list(getattr(self.slave, "facets", [])))
+
+    def _handTheStateOfTheLawOn(self, oldKeys: list, oldPatches: list | None):
+        """Hand the state of a law with a history on to regenerated contact points: a point of a cell that survives
+        the new mesh keeps its state, a new point takes it interpolated from the old points of the cell it lies on
+        (Wriggers 2006, Section 14.7.2; :func:`~edelweissfe.utils.contactfriction.historyInterpolation`).
+
+        Parameters
+        ----------
+        oldKeys
+            The keys of the old points.
+        oldPatches
+            Where the old points lay, see :meth:`_historyPatchesOfThePoints`; None for no interpolation.
+        """
+
+        newKeys = self._keysOfThePoints()
+        interpolation = None
+        if oldPatches is not None:
+            interpolation = historyInterpolation(
+                self.slave.referenceCoordinates(),
+                newKeys,
+                oldKeys,
+                oldPatches,
+                HISTORY_DISTANCE_FACTOR * self._sizeOfTheSlaveCells(),
+            )
+        self.law.remap(oldKeys, newKeys, interpolation)
 
     def _closestPointsOfTheMasterAt(self, referencePoints: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The closest point of the master to each point, in the reference configuration: its facet, and its
@@ -1896,9 +2558,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         smallestGaps = None
         if nextIncrement is not None:
             smallestGaps = smallestGapsWithin(nextIncrement, self._gapsOfLocatedPointsAt, U_np, dU, timeStep)
-        _, springs = self._springsOfLocatedPoints(
-            self._displacementsFromRestOfLocatedPoints(U_np, dU), timeStep, smallestGaps
-        )
+        displacementsFromRest = self._displacementsFromRestOfLocatedPoints(U_np, dU)
+        _, springs = self._springsOfLocatedPoints(displacementsFromRest, timeStep, smallestGaps)
         if not springs:
             return
 
@@ -1908,12 +2569,31 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         dofsOfMasterNodesOfLocated = nSlaveDof + np.arange(len(located) * self.nMasterParentNodes * self.nDim).reshape(
             (len(located), self.nMasterParentNodes, self.nDim)
         )
-        for spring in springs:
-            points = spring.points
-            gradient = [
-                SpringGradientOnSharedNodes(slaveInterpolationOfLocated[points], spring.directions, dofsOfSlaveNodes),
+
+        def gradientOf(points: np.ndarray, directions: np.ndarray) -> list:
+            return [
+                SpringGradientOnSharedNodes(slaveInterpolationOfLocated[points], directions, dofsOfSlaveNodes),
                 SpringGradientOnOwnNodes(
-                    -self._masterShapeFunctionsOfLocated[points], spring.directions, dofsOfMasterNodesOfLocated[points]
+                    -self._masterShapeFunctionsOfLocated[points], directions, dofsOfMasterNodesOfLocated[points]
                 ),
             ]
-            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffness, gradient)
+
+        for spring in springs:
+            addBoundOfAbsoluteStiffnessOfSprings(
+                bound, weights, spring.stiffness, gradientOf(spring.points, spring.directions)
+            )
+
+        # The forces of a law at the points (friction), at the springs of the bound.
+        gaps = smallestGaps if smallestGaps is not None else self._gapsOfLocatedPoints(displacementsFromRest, timeStep)
+        pointForces = self.law.pointForcesForTheBound(
+            self._pairedPointsOfTheLaw(gaps, displacementsFromRest, dU), springs
+        )
+        if pointForces is not None and pointForces.jacobians is not None and len(pointForces.points):
+            points = pointForces.points
+            axes = np.eye(self.nDim)
+            addBoundOfAbsoluteStiffnessOfPointForces(
+                bound,
+                weights,
+                pointForces.jacobians,
+                [gradientOf(points, np.broadcast_to(axis, (len(points), self.nDim))) for axis in axes],
+            )

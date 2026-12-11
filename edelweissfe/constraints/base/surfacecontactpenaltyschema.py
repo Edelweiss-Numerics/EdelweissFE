@@ -60,18 +60,19 @@ class SurfaceContactPenaltySchema:
     """
 
     slaveSurface: str | None = schemaField(
-        description="The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) "
-        "forming the slave surface; the contact points lie on these facets, by default at quadrature points. "
-        "The facets must come from the surface element generator, which stamps their parent faces.",
+        description="The element set forming the slave surface: flat contact facets from the surface element "
+        "generator (facets=triangulated, carrying their parent faces), or whole element faces "
+        "(CONQUAD4/CONQUAD8/CONLINE2/CONLINE3, from facets=wholeFace or a mesh generator). The contact points lie "
+        "on it, by default at quadrature points, see integration.",
         dtype=str,
         default=None,
         required=True,
     )
     penalty: float | None = schemaField(
-        description="The numerical penalty value, an interface stiffness modulus per unit slave " "surface area.",
+        description="The numerical penalty value, an interface stiffness modulus per unit slave surface area. "
+        "Required, except for type=tabular (where supported), where the table gives the pressures.",
         dtype=float,
         default=None,
-        required=True,
     )
     contactType: str = schemaField(
         description="The formulation type: 'linear' (linear force, constant stiffness with jump) "
@@ -80,11 +81,28 @@ class SurfaceContactPenaltySchema:
         default="linear",
         optionName="type",
     )
+    integration: str = schemaField(
+        description="How the slave surface is integrated with contactPoints=quadraturePoints, whatever it is given "
+        "as (flat facets or whole element faces): 'triangles' (the default; every element face cut into flat "
+        "facets as by the surface element generator, each a sub-cell of the face with nQuadraturePoints points "
+        "weighted with the face's own surface Jacobian) or 'wholeFace' (the native Gauss rule of "
+        "gaussPointsPerDirection points per direction on every element face).",
+        dtype=str,
+        default="triangles",
+    )
     nQuadraturePoints: int = schemaField(
-        description="The number of quadrature points per slave facet: 1, 3 or 6 for a Tria3 facet "
-        "(3D), 1, 2 or 3 for a Line2 facet (2D). The default of 3 integrates the parent face's "
-        "shape functions exactly over a facet, which is what makes the consistent nodal loads -- "
-        "including the negative corner loads of a serendipity face -- come out exactly.",
+        description="For integration='triangles', the number of quadrature points per slave facet: 1, 3 or 6 for "
+        "a Tria3 facet (3D), 1, 2 or 3 for a Line2 facet (2D). Each facet is a sub-cell of its parent face and its "
+        "points are weighted with the parent face's own surface Jacobian, so the rule integrates the parent face's "
+        "geometry, curved or distorted, to the order of the facet rule. The default of 3 integrates the parent "
+        "face's shape functions exactly over a facet, which is what makes the consistent nodal loads -- including "
+        "the negative corner loads of a serendipity face -- come out exactly.",
+        dtype=int,
+        default=3,
+    )
+    gaussPointsPerDirection: int = schemaField(
+        description="For integration='wholeFace', the number of Gauss points per parametric direction of an "
+        "element face (1 to 4): n x n on a quadrilateral face, n on an edge face.",
         dtype=int,
         default=3,
     )
@@ -114,15 +132,23 @@ class SurfaceContactPenaltySchema:
 
 #: The kinds of contact points an input file can choose, by the value of the ``contactPoints`` option.
 _contactPointsFromInput = {
-    "quadraturepoints": lambda facets, nQuadraturePoints, model, name: ContactPointsOnSlaveSurface(
-        facets, nQuadraturePoints, model, name
+    "quadraturepoints": lambda facets, nQuadraturePoints, model, name, integration, gaussPointsPerDirection: (
+        ContactPointsOnSlaveSurface(facets, nQuadraturePoints, model, name, integration, gaussPointsPerDirection)
     ),
-    "nodes": lambda facets, nQuadraturePoints, model, name: ContactPointsAtSlaveNodes(facets, model, name),
+    "nodes": lambda facets, nQuadraturePoints, model, name, integration, gaussPointsPerDirection: (
+        ContactPointsAtSlaveNodes(facets, model, name)
+    ),
 }
 
 
 def contactPointsOnFacets(
-    kind: str, facets: ElementSet, nQuadraturePoints: int, model: FEModel, constraintName: str
+    kind: str,
+    facets: ElementSet,
+    nQuadraturePoints: int,
+    model: FEModel,
+    constraintName: str,
+    integration: str = "triangles",
+    gaussPointsPerDirection: int = 3,
 ) -> ContactPoints:
     """The contact points an input file chooses on a set of contact facets: their quadrature points or their nodes
     (option ``contactPoints``), with their areas measured from the model
@@ -140,6 +166,12 @@ def contactPointsOnFacets(
         The model, holding the elements the areas are measured as.
     constraintName
         The name of the constraint, for error messages.
+    integration
+        How the quadrature points integrate the surface, see
+        :class:`~edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface`; unused for
+        nodes.
+    gaussPointsPerDirection
+        The Gauss points per direction of ``integration='wholeFace'``; unused for nodes.
 
     Returns
     -------
@@ -152,7 +184,9 @@ def contactPointsOnFacets(
         raise ValueError(
             f"Constraint '{constraintName}': contactPoints '{kind}' is not supported. Use 'quadraturePoints' or 'nodes'."
         )
-    return contactPointsOfSurface(facets, nQuadraturePoints, model, constraintName)
+    return contactPointsOfSurface(
+        facets, nQuadraturePoints, model, constraintName, integration, gaussPointsPerDirection
+    )
 
 
 def contactPointsOfTheSlaveSurface(
@@ -183,4 +217,6 @@ def contactPointsOfTheSlaveSurface(
         configuration.nQuadraturePoints,
         model,
         constraintName,
+        configuration.integration,
+        configuration.gaussPointsPerDirection,
     )
