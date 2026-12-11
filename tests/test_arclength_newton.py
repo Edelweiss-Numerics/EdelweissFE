@@ -745,3 +745,31 @@ def test_the_re_equilibration_after_a_model_change_holds_the_controlled_quantity
         history[-1].fluxResidualConverged and history[-1].correctionConverged for history in residualHistory.values()
     )
     np.testing.assert_allclose(tipDisplacement(model), -0.25, rtol=1e-10)
+
+
+@pytest.mark.parametrize("controller", ["tipDisplacement", "off"])
+def test_a_model_change_before_the_zero_increment_is_settled_by_the_zero_increment_itself(
+    tmp_path, attempts, monkeypatch, controller
+):
+    """The zero increment that opens a step holds every load, as the re-equilibration after a model change does: with a
+    model change before it (e.g., a refinement by the last increment of the step before), the zero increment is itself
+    the re-equilibration that ``equilibrateAfterModelChange`` asks for, and is solved once. Solved twice, the second
+    zero increment started from a state the first one had already settled: nothing was left to move, and a correction
+    criterion relative to the increment of the field (``convergenceCriterion=abaqus``) was never met by the round-off
+    corrections of an inexact linear solver."""
+
+    reference = run(tmp_path, deck(controller=controller))
+    attempts.made.clear()
+
+    originalPrepareIncrement = NISTPArcLength.prepareIncrement
+
+    def prepareIncrement(self, step, model, isRetry):
+        originalPrepareIncrement(self, step, model, isRetry)
+        if step.timeStepper.numberOfIncrementsDone() == 0 and not isRetry:
+            self._change = Change.MESH
+
+    monkeypatch.setattr(NISTPArcLength, "prepareIncrement", prepareIncrement)
+    model = run(tmp_path, deck(controller=controller, solverOptions=", equilibrateAfterModelChange=True"))
+
+    assert [attempt for attempt in attempts.made if attempt[0] == 0] == [(0, 0.0, False)]
+    assertSameEndState(model, reference)
