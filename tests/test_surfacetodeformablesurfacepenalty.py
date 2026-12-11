@@ -688,7 +688,7 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, -0.05)
         constraint = self._constraint(model, slaveSurface, masterSurface)
-        nSlaveDof = constraint._nSlaveDof
+        nSlaveDof = constraint._fieldsInTheBlock[0].slave.stop
         zero = np.zeros(constraint.nDof)
         weights = np.random.default_rng(3).uniform(0.5, 2.0, constraint.nDof)
         timeStep = TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1)
@@ -737,7 +737,9 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
         """The block's solution with the contact points' nodes displaced uniformly, the master at rest."""
 
         U = np.zeros(constraint.nDof)
-        U[: constraint._nSlaveDof] = np.tile(displacement, constraint._nSlaveDof // 3)
+        U[: constraint._fieldsInTheBlock[0].slave.stop] = np.tile(
+            displacement, constraint._fieldsInTheBlock[0].slave.stop // 3
+        )
         return U
 
     def test_an_adjusted_initial_overlap_is_the_state_at_rest(self):
@@ -1664,7 +1666,7 @@ class TestTie(unittest.TestCase):
 
         for contactPoints in ("nodes", "quadraturePoints"):
             model, tie = self._tie(-0.05, contactPoints=contactPoints)
-            nSlave = tie._nSlaveDof
+            nSlave = tie._fieldsInTheBlock[0].slave.stop
             masses = np.repeat(np.random.default_rng(7).uniform(1.0, 3.0, nSlave // 3), 3)
             weights = np.zeros(tie.nDof)
             weights[:nSlave] = 1.0 / np.sqrt(masses)

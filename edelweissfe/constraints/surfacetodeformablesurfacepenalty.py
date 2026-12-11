@@ -80,9 +80,11 @@ from enum import IntEnum
 import numpy as np
 from scipy.spatial import cKDTree
 
+from edelweissfe.config.phenomena import phenomena
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.constraints.base.contactpoints import (
     ContactPoints,
+    dofsOfNodes,
     refusePointsMadeForAnotherKindOfModel,
 )
 from edelweissfe.constraints.base.contactpointsonslavesurface import (
@@ -118,7 +120,10 @@ from edelweissfe.utils.facetcontactgeometry import (
     facetNormalAndMeasure,
 )
 from edelweissfe.utils.meshtools import currentNodeCoordinates, currentNodeDisplacements
-from edelweissfe.utils.parentfacegeometry import parentFaceShapeFunctions
+from edelweissfe.utils.parentfacegeometry import (
+    parentFaceShapeFunctions,
+    sizesOfParentFaces,
+)
 from edelweissfe.utils.schema import buildSchemaFromOptions, schemaField
 
 #: The fraction of the search distance beyond which the depth at which a point enters contact is reported: a point
@@ -230,14 +235,16 @@ class ContactStiffnessView:
     """Provides structured 2-D sub-views for the sparse stiffness matrix slice of :class:`Constraint`.
 
     Each located contact point couples the nodes its interpolation vector acts on to the nodes of its assigned master
-    facet's parent face, and to nothing else -- so the contribution is one dense square block per located point, over
-    that point's own ``[slave nodes, master parent face nodes]``, zero while the point has no spring.
+    facet's parent face, and to nothing else, and each field only with itself -- so the contribution is one dense
+    square block per tied field and located point, over that point's own ``[slave nodes, master parent face nodes]``,
+    zero while the point has no spring: the blocks of the displacement first, then those of every tied scalar field
+    (:class:`TiedFieldInTheBlock`).
 
     Attributes
     ----------
     blocks : list[numpy.ndarray]
-        One view per located contact point, of shape ``(m, m)`` with
-        ``m = (nSlaveNodesOfThePoint + nMasterParentNodes) * nDim``.
+        One view per tied field and located contact point, of shape ``(m, m)`` with
+        ``m = (nSlaveNodesOfThePoint + nMasterParentNodes) * nComponents``.
     """
 
     def __init__(self, flat_array: np.ndarray, blockSizes: list[int]):
@@ -248,7 +255,7 @@ class ContactStiffnessView:
         flat_array
             This constraint's slice of the global VIJ value array.
         blockSizes
-            The DOF count ``m`` of each located contact point's block, in assembly order.
+            The DOF count ``m`` of each block, in assembly order.
         """
 
         self.blocks = []
@@ -256,6 +263,24 @@ class ContactStiffnessView:
         for m in blockSizes:
             self.blocks.append(flat_array[offset : offset + m * m].reshape((m, m)))
             offset += m * m
+
+
+@dataclass(frozen=True)
+class TiedFieldInTheBlock:
+    """Where a field the constraint acts on sits in its block: the displacement, and every tied scalar field after it
+    (see :ref:`a nonlocal field across the tie <contact-tie-fields>`). Each field holds all nodes of the block -- the
+    slave nodes, then the parent face nodes of the master facets, point after point --, node by node, with its
+    components per node; and each located point has one dense block of the tangent per field."""
+
+    #: The number of components of the field per node: :math:`n_\\mathrm{dim}` for the displacement, one for a scalar
+    #: field.
+    nComponents: int
+    #: Its degrees of freedom at the slave nodes.
+    slave: slice
+    #: Its degrees of freedom at the parent face nodes of the master facets.
+    master: slice
+    #: The index of the dense block of the tangent of the first located point, in this field.
+    firstBlock: int
 
 
 @dataclass(frozen=True)
@@ -300,6 +325,25 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         default="linear",
         optionName="type",
     )
+    tiedScalarFields: str = schemaField(
+        description="With type=tied: the scalar fields the tie holds equal across the interface besides the "
+        "displacement, which it always ties, each with the coefficient D of its gradient term, separated by ';': "
+        "'nonlocal damage: 4.0; temperature: 2.5'. D is the coefficient of the term D grad(phi) . grad(delta phi) of "
+        "the field's balance as the elements integrate it -- the squared nonlocal radius l^2 for the nonlocal field of "
+        "gradient-enhanced elements and particles, the conductivity for the temperature --; where the two sides differ, "
+        "the larger. The penalty per unit area is scalarPenaltyFactor * D / h, h the size of the master face. The "
+        "nodes of both sides must carry the displacement as well, since the tie always ties it: the temperature of "
+        "heat-transfer elements, whose nodes carry no displacement, cannot be tied.",
+        dtype=str,
+        default="",
+    )
+    scalarPenaltyFactor: float = schemaField(
+        description="With tied scalar fields: the factor beta of their penalty per unit area, beta * D / h. The jump of a "
+        "field across the tie is then 1/beta of the change of the field over one master face; a larger beta closes it "
+        "further and lowers the critical time step of the field.",
+        dtype=float,
+        default=10.0,
+    )
 
 
 class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
@@ -327,6 +371,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     resultants, the stored energy, :meth:`numberOfPointsWithASpring`). The state of each point is a
     :class:`ContactState`. The tie (``type=tied``) pairs once and holds its points in every direction
     (:ref:`contact-tie`; it is not the ``tie`` constraint, :ref:`contact-two-ties`).
+
+    **Tied scalar fields.** The tie also holds the scalar fields ``tiedScalarFields`` names -- the nonlocal field of
+    gradient-enhanced bodies -- equal across the interface (:ref:`a nonlocal field across the tie
+    <contact-tie-fields>`): one more spring of the law per point and field, along its one component, stretched by the
+    jump :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m`, of
+    the stiffness :math:`\\kappa A_p` with :math:`\\kappa = \\beta\\, D / h` (``scalarPenaltyFactor``, the
+    coefficient :math:`D` of the field's gradient term, the size of the master face). Each field holds all nodes of the block in a part of its own, and
+    each field couples only with itself (:class:`TiedFieldInTheBlock`). Its springs enter the force, the tangent and the
+    bound of the stiffness; they store no mechanical energy, and the outputs are those of the displacement springs
+    alone. The displacement is always tied, so the nodes of both sides carry it besides the tied fields: the
+    temperature of heat-transfer elements, whose nodes carry no displacement, cannot be tied.
 
     The class is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: a new mesh of either side rebuilds that
     side
@@ -432,6 +487,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._initialOverlapTime = None
 
         refusePointsMadeForAnotherKindOfModel(contactPoints, model, name)
+
+        #: The scalar fields the tie holds equal across the interface besides the displacement (see
+        #: :ref:`a nonlocal field across the tie <contact-tie-fields>`), in the order of their parts of the block.
+        self.tiedScalarFields, self.gradientCoefficientsOfTiedScalarFields = self._tiedScalarFieldsOf(configuration)
+        #: The factor :math:`\\beta` of the penalty of the tied scalar fields per unit area, :math:`\\beta D / h`.
+        self.scalarPenaltyFactor = configuration.scalarPenaltyFactor
+
         self.slave = contactPoints
         self._buildMaster(masterSurface)
         self._resetContactPoints()
@@ -458,6 +520,62 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             journal,
             configuration=configuration,
         )
+
+    def _tiedScalarFieldsOf(
+        self, configuration: SurfaceToDeformableSurfacePenaltySchema
+    ) -> tuple[list[str], list[float]]:
+        """The scalar fields ``tiedScalarFields`` names, each with the coefficient :math:`D` of its gradient term,
+        checked: every entry is ``field: D`` with a scalar field (:data:`~edelweissfe.config.phenomena.phenomena`),
+        named once, not the displacement (which the tie always ties), and a positive :math:`D`; only a law that pairs
+        once ties them, and their factor is positive (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
+
+        Parameters
+        ----------
+        configuration
+            The options of the constraint.
+
+        Returns
+        -------
+        tuple[list[str], list[float]]
+            The scalar fields, in the order given, and the coefficient :math:`D` of each.
+        """
+
+        def refuse(why: str):
+            raise ValueError(
+                f"Constraint '{self.name}': tiedScalarFields '{configuration.tiedScalarFields}': {why}. Give each field "
+                "with the coefficient D of its gradient term, 'field: D', separated by ';' (e.g. 'nonlocal damage: "
+                "4.0'); the displacement is always tied."
+            )
+
+        fields, coefficients = [], []
+        for entry in filter(None, (entry.strip() for entry in configuration.tiedScalarFields.split(";"))):
+            field, separator, coefficient = (part.strip() for part in entry.rpartition(":"))
+            if not separator or not field:
+                refuse(f"'{entry}' has no coefficient")
+            try:
+                coefficient = float(coefficient)
+            except ValueError:
+                refuse(f"the coefficient of '{field}' is not a number")
+            if field == "displacement":
+                refuse("the displacement is not a scalar field")
+            if phenomena.get(field) != "scalar":
+                refuse(f"'{field}' is not a scalar field")
+            if field in fields:
+                refuse(f"'{field}' is named twice")
+            if not coefficient > 0.0:
+                refuse(
+                    f"the coefficient of '{field}' must be positive: a field without a gradient term has no flux to "
+                    "carry across the tie"
+                )
+            fields.append(field)
+            coefficients.append(coefficient)
+        if fields and not self.law.pairsOnce:
+            raise ValueError(
+                f"Constraint '{self.name}': only a tie (type=tied) ties scalar fields; type={self.law.name} touches."
+            )
+        if fields and not configuration.scalarPenaltyFactor > 0.0:
+            raise ValueError(f"Constraint '{self.name}': scalarPenaltyFactor must be positive.")
+        return fields, coefficients
 
     def _buildMaster(self, masterSurface: ElementSet):
         """Build (or rebuild) everything cached about the master surface: its facets and their parent faces, the
@@ -504,6 +622,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             [[node.coordinates for node in facet.parentFaceNodes] for facet in self.facetElements]
         )
         self.nMasterParentNodes = self._masterParentRefCoords.shape[1] if self.facetElements else 0
+        # The size h of each master face, in the penalty of a tied scalar field (see :ref:`a nonlocal field across the
+        # tie <contact-tie-fields>`).
+        self._sizesOfMasterFaces = (
+            sizesOfParentFaces(self._masterParentFaceType, self._masterParentRefCoords)
+            if self.facetElements
+            else np.zeros(0)
+        )
 
     def _resetContactPoints(self):
         """Size what the pairing learns about each contact point for the current contact points, which have not been
@@ -552,15 +677,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     @property
     def nodes(self) -> list:
-        return self._nodes
+        return self._nodes * (1 + len(self.tiedScalarFields))
 
     @property
     def fields(self) -> list:
-        return [["displacement"]] * len(self._nodes)
+        return [[field] for field in ["displacement"] + self.tiedScalarFields for _ in range(len(self._nodes))]
 
     @property
     def nDof(self) -> int:
-        return self.nDim * len(self._nodes)
+        return (self.nDim + len(self.tiedScalarFields)) * len(self._nodes)
 
     @property
     def nPoints(self) -> int:
@@ -616,7 +741,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         facets = self._assignedFacetIdx[located]
         masterNodes = [node for f in facets for node in self.facetElements[f].parentFaceNodes]
         self._nodes = slaveNodes + masterNodes
-        self._nSlaveDof = self.nDim * len(slaveNodes)
+        self._nSlaveNodes = len(slaveNodes)
+        self._fieldsInTheBlock = self._tiedFieldsInTheBlock()
 
         self._masterShapeFunctionsOfLocated = self._frozenMasterShapeFunctions[located]
         self._normalsOfLocated = self._frozenNormals[located]
@@ -631,6 +757,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             "ai,aij->aj", self._masterShapeFunctionsOfLocated, masterReferenceCoordinatesOfLocated
         )
         self._areasOfLocated = self.slave.areas[located]
+        # Every tied scalar field: its penalty per unit area beta D / h times the area of each point, and its values at
+        # the origins of the points (see :ref:`a nonlocal field across the tie <contact-tie-fields>`), which change only
+        # when the points are located anew -- particles, at the configuration of an update.
+        self._scalarPenaltyTimesAreaOfLocated = [
+            self.scalarPenaltyFactor * coefficient / self._sizesOfMasterFaces[facets] * self._areasOfLocated
+            for coefficient in self.gradientCoefficientsOfTiedScalarFields
+        ]
+        self._valuesAtTheOriginsOfLocated = [
+            self.slave.valuesOfAFieldAtTheOriginsOfLocatedPoints(field) for field in self.tiedScalarFields
+        ]
         # For a law that pairs once: the displacements from rest of the located points at the last evaluation, which
         # acceptLastState promotes; none yet at these points.
         self._displacementsFromRestOfLocatedAtTheLastEvaluation = None
@@ -638,8 +774,32 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # The springs of the last evaluation, at these located points: what the outputs report.
         self._springs = []
 
+    def _tiedFieldsInTheBlock(self) -> list[TiedFieldInTheBlock]:
+        """Where the displacement and each tied scalar field sit in the block, for the nodes as located now.
+
+        Returns
+        -------
+        list[TiedFieldInTheBlock]
+            The displacement first, then the tied scalar fields in their order.
+        """
+
+        nNodes, nLocated = len(self._nodes), len(self._locatedPoints)
+        fieldsInTheBlock, start = [], 0
+        for index, nComponents in enumerate([self.nDim] + [1] * len(self.tiedScalarFields)):
+            endOfTheSlave = start + nComponents * self._nSlaveNodes
+            fieldsInTheBlock.append(
+                TiedFieldInTheBlock(
+                    nComponents,
+                    slice(start, endOfTheSlave),
+                    slice(endOfTheSlave, start + nComponents * nNodes),
+                    index * nLocated,
+                )
+            )
+            start += nComponents * nNodes
+        return fieldsInTheBlock
+
     def _activeBlockSizes(self) -> list[int]:
-        """The DOF count of each located contact point's dense block, in assembly order; cached per update of the
+        """The DOF count of each dense block (per tied field and located contact point), in assembly order; cached per update of the
         connectivity, since the implicit path asks for it twice per evaluation."""
 
         if self._blockSizes is None:
@@ -647,22 +807,27 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         return self._blockSizes
 
     def _dofsOfLocatedPoints(self) -> list[np.ndarray]:
-        """Per located point, its degrees of freedom in the block: those of its slave nodes, then those of the parent
-        face nodes of its master facet."""
+        """Per tied field and located point, in the order of the dense blocks of the tangent, the point's degrees of
+        freedom of the field in the block: those of its slave nodes, then those of the parent face nodes of its master
+        facet."""
 
-        nMasterDof = self.nMasterParentNodes * self.nDim
-        return [
-            np.concatenate(
-                (
-                    self.slave.interpolationOfLocatedPoint(k)[0],
-                    self._nSlaveDof + k * nMasterDof + np.arange(nMasterDof),
+        nodesOfLocated = [self.slave.interpolationOfLocatedPoint(k)[0] for k in range(len(self._locatedPoints))]
+        dofs = []
+        for field in self._fieldsInTheBlock:
+            nMasterDof = self.nMasterParentNodes * field.nComponents
+            dofs += [
+                np.concatenate(
+                    (
+                        field.slave.start + dofsOfNodes(nodes, field.nComponents),
+                        field.master.start + k * nMasterDof + np.arange(nMasterDof),
+                    )
                 )
-            )
-            for k in range(len(self._locatedPoints))
-        ]
+                for k, nodes in enumerate(nodesOfLocated)
+            ]
+        return dofs
 
     def localEntriesOfBlock(self) -> tuple[np.ndarray, np.ndarray]:
-        """One dense block per located contact point, row by row, over its slave and master DOFs."""
+        """One dense block per tied field and located contact point, row by row, over its slave and master DOFs."""
         return localEntriesOfSubBlocks([(dofs, dofs) for dofs in self._dofsOfLocatedPoints()])
 
     def shapeBlock(self, values: np.ndarray) -> ContactStiffnessView:
@@ -682,7 +847,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         All located points are evaluated at once: their displacements from rest, from the origins
         (:meth:`_displacementsFromRestOfLocatedPoints`), the springs the law puts there
         (:meth:`_springsOfLocatedPoints`: the contact's one along :math:`\\bar{n}` at every closed point, the tie's one
-        along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`).
+        along every axis at every point), and the forces of the springs on the nodes (:meth:`_addForcesOfSprings`);
+        then the springs of every tied scalar field (:meth:`_springsOfATiedScalarField`).
         The springs are kept for the outputs, and for a law that pairs once the displacements from rest, which
         :meth:`acceptLastState` promotes if this is the evaluation at the accepted configuration.
         """
@@ -695,7 +861,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         displacementsFromRest = self._displacementsFromRestOfLocatedPoints(U_np, dU)
         gaps, springs = self._springsOfLocatedPoints(displacementsFromRest, timeStep)
         for spring in springs:
-            self._addForcesOfSprings(P, K, spring)
+            self._addForcesOfSprings(P, K, spring, self._fieldsInTheBlock[0])
+        for index, field in enumerate(self._fieldsInTheBlock[1:]):
+            for spring in self._springsOfATiedScalarField(index, U_np, dU):
+                self._addForcesOfSprings(P, K, spring, field)
 
         # What the outputs report.
         self._springs = springs
@@ -721,7 +890,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :math:`\\boldsymbol{d} = \\boldsymbol{x}_p - N^m \\cdot x^m - \\boldsymbol{r}_0`, told from the origins (see :ref:`contact-origins`): the displacement from rest
         at the zero solution of the block, the same in every evaluation until the
         points are located anew, plus the difference of the displacements of the points and of their master points
-        (:meth:`_relativeDisplacementsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero unless
+        (:meth:`_changesRelativeToTheMasterPointsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero unless
         the law pairs once: a contact point rests on its master point.
 
         Parameters
@@ -740,16 +909,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         displacementsFromRestAtZeroSolution = (
             self._relativePositionsAtZeroSolutionOfLocated - self._restingOffsetOfLocated
         )
-        return displacementsFromRestAtZeroSolution + self._relativeDisplacementsOfLocatedPoints(U_np, dU)
+        return displacementsFromRestAtZeroSolution + self._changesRelativeToTheMasterPointsOfLocatedPoints(
+            self._fieldsInTheBlock[0], U_np, dU
+        )
 
-    def _relativeDisplacementsOfLocatedPoints(self, U_np: np.ndarray, dU: np.ndarray) -> np.ndarray:
-        """How far the located points have moved relative to their master points since the zero solution of the block:
-        :math:`c \\cdot \\boldsymbol{u} - N^m \\cdot U^m`, the displacements of the points from their origins less
-        those of their master points, which ride the *curved* parent surfaces (see the class docstring on why the master
-        point must not be taken on the flat facet instead).
+    def _changesRelativeToTheMasterPointsOfLocatedPoints(
+        self, field: TiedFieldInTheBlock, U_np: np.ndarray, dU: np.ndarray
+    ) -> np.ndarray:
+        """How far a field the constraint acts on has changed at the located points relative to their master points
+        since the zero solution of the block: :math:`c \\cdot \\boldsymbol{u} - N^m \\cdot U^m`, the changes of the
+        field at the points from their origins less its values at their master points, which carry the total and ride
+        the *curved* parent surfaces (see the class docstring on why the master point must not be taken on the flat
+        facet instead). For the displacement, the relative displacements; for a tied scalar field, its jump less the
+        value at the origins of the points (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
 
         Parameters
         ----------
+        field
+            The field, where it sits in the block: the displacement or a tied scalar field.
         U_np
             The solution of the constraint's block.
         dU
@@ -758,17 +935,46 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Returns
         -------
         numpy.ndarray
-            The relative displacements, (nLocated, nDim).
+            The relative changes, (nLocated, nComponents).
         """
 
-        nSlaveDof = self._nSlaveDof
-        displacementsOfPoints = self.slave.displacementsOfLocatedPoints(U_np[:nSlaveDof], dU[:nSlaveDof])
-        displacementsOfMasterPoints = np.einsum(
+        changesOfPoints = self.slave.changesFromTheOriginsOfLocatedPoints(
+            U_np[field.slave], dU[field.slave], field.nComponents
+        )
+        valuesOfMasterPoints = np.einsum(
             "ai,aij->aj",
             self._masterShapeFunctionsOfLocated,
-            U_np[nSlaveDof:].reshape((len(self._locatedPoints), self.nMasterParentNodes, self.nDim)),
+            U_np[field.master].reshape((len(self._locatedPoints), self.nMasterParentNodes, field.nComponents)),
         )
-        return displacementsOfPoints - displacementsOfMasterPoints
+        return changesOfPoints - valuesOfMasterPoints
+
+    def _springsOfATiedScalarField(self, index: int, U_np: np.ndarray, dU: np.ndarray) -> list[PenaltySprings]:
+        """The springs of the law that hold a tied scalar field across the tie: one at every located point, along the
+        one component of the field, stretched by the jump of the field, :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot
+        \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m` -- its value at the origin of the point plus
+        its change relative to the master point (:meth:`_changesRelativeToTheMasterPointsOfLocatedPoints`) --, of the
+        stiffness :math:`\\kappa A_p`, :math:`\\kappa = \\beta D / h` with the coefficient :math:`D` of the field's
+        gradient term (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
+
+        Parameters
+        ----------
+        index
+            The index of the field in :attr:`tiedScalarFields`.
+        U_np
+            The solution of the constraint's block.
+        dU
+            The increment of the constraint's block.
+
+        Returns
+        -------
+        list[PenaltySprings]
+            The springs.
+        """
+
+        field = self._fieldsInTheBlock[1 + index]
+        changes = self._changesRelativeToTheMasterPointsOfLocatedPoints(field, U_np, dU)
+        jumps = self._valuesAtTheOriginsOfLocated[index][:, None] + changes
+        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated[index], None, None, jumps)
 
     def _springsOfLocatedPoints(
         self, displacementsFromRest: np.ndarray, timeStep: TimeStep | None, smallestGaps: np.ndarray | None = None
@@ -856,9 +1062,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             gaps = gaps - uncountedFraction * self._initialOverlapOfLocated
         return gaps
 
-    def _addForcesOfSprings(self, P: np.ndarray, K: ContactStiffnessView | None, springs: PenaltySprings):
+    def _addForcesOfSprings(
+        self, P: np.ndarray, K: ContactStiffnessView | None, springs: PenaltySprings, field: TiedFieldInTheBlock
+    ):
         """Add the residual contribution of penalty springs at located points, each along a unit direction
-        :math:`\\bar{n}` (the normal of a contact point, an axis of a tie), and their tangent unless ``K`` is None.
+        :math:`\\bar{n}` of the components of a field (the normal of a contact point, an axis of a tie, the one
+        component of a tied scalar field), and their tangent unless ``K`` is None.
 
         The residual contribution is the negative of the force on the nodes, :math:`f\\, w` with
         :math:`w = [c, -N^m] \\otimes \\bar{n}`: the contact points distribute their part with their interpolation
@@ -870,25 +1079,27 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         P
             The residual contribution of the constraint; augmented.
         K
-            The tangent of the constraint, one dense block per located point; augmented. None on the explicit path.
+            The tangent of the constraint, one dense block per tied field and located point; augmented. None on the
+            explicit path.
         springs
-            The springs, see :meth:`_springsOfLocatedPoints`.
+            The springs, see :meth:`_springsOfLocatedPoints` and :meth:`_springsOfATiedScalarField`.
+        field
+            The field the springs act on, where it sits in the block.
         """
 
         points, directions, forces, stiffness = springs.points, springs.directions, springs.forces, springs.stiffness
-        nSlaveDof = self._nSlaveDof
-        self.slave.addForceResidual(P[:nSlaveDof], points, forces, directions)
+        self.slave.addForceResidual(P[field.slave], points, forces, directions)
         wMaster = ((-self._masterShapeFunctionsOfLocated[points])[:, :, None] * directions[:, None, :]).reshape(
             (len(points), -1)
         )
-        P[nSlaveDof:].reshape((len(self._locatedPoints), -1))[points] += forces[:, None] * wMaster
+        P[field.master].reshape((len(self._locatedPoints), -1))[points] += forces[:, None] * wMaster
 
         if K is not None:
-            # The tangent is only requested by the implicit path: one dense block per located point.
+            # The tangent is only requested by the implicit path: one dense block per located point and field.
             for i, k in enumerate(points):
                 c = self.slave.interpolationOfLocatedPoint(k)[1]
                 w = np.concatenate(((c[:, None] * directions[i][None, :]).ravel(), wMaster[i]))
-                K.blocks[k] += stiffness[i] * np.outer(w, w)
+                K.blocks[field.firstBlock + k] += stiffness[i] * np.outer(w, w)
 
     def _sumOverTheSprings(self, termOfSprings) -> np.ndarray:
         """The sum of a vector over the springs of the last evaluation; zero without a spring.
@@ -1477,8 +1688,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         assignment[tied] = facets
         hasChanged = self._assignMasterFacets(assignment)
 
-        relativePositions = self._relativePositionsAtZeroSolutionOfLocated + self._relativeDisplacementsOfLocatedPoints(
-            *self._solutionOfTheBlockInTheModel(model)
+        relativePositions = (
+            self._relativePositionsAtZeroSolutionOfLocated
+            + self._changesRelativeToTheMasterPointsOfLocatedPoints(
+                self._fieldsInTheBlock[0], *self._solutionOfTheBlockInTheModel(model)
+            )
         )
         self._restingOffset[tied] = relativePositions - displacementsFromRest
         self._restingOffsetOfLocated = self._restingOffset[self._locatedPoints]
@@ -1886,7 +2100,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         points' interpolation over their slave nodes, which they may share (the points of a kind of another library,
         such as the faces of particles), and the parent face nodes of each point's master facet, a copy of its own per
         point. The points of finite elements have a copy of their own of their slave nodes as well.
-        The tie's springs along different axes act on different components of the nodes.
+        The tie's springs along different axes act on different components of the nodes, and the springs of a tied
+        scalar field on the nodes' part of that field.
         """
 
         located = self._locatedPoints
@@ -1899,21 +2114,31 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         _, springs = self._springsOfLocatedPoints(
             self._displacementsFromRestOfLocatedPoints(U_np, dU), timeStep, smallestGaps
         )
-        if not springs:
+        springsOfTheFields = [(springs, self._fieldsInTheBlock[0])] + [
+            (self._springsOfATiedScalarField(index, U_np, dU), field)
+            for index, field in enumerate(self._fieldsInTheBlock[1:])
+        ]
+        if not any(springsOfTheField for springsOfTheField, _ in springsOfTheFields):
             return
 
-        nSlaveDof = self._nSlaveDof
         slaveInterpolationOfLocated = self.slave.interpolationMatrixOfLocatedPoints()
-        dofsOfSlaveNodes = np.arange(nSlaveDof).reshape((-1, self.nDim))
-        dofsOfMasterNodesOfLocated = nSlaveDof + np.arange(len(located) * self.nMasterParentNodes * self.nDim).reshape(
-            (len(located), self.nMasterParentNodes, self.nDim)
-        )
-        for spring in springs:
-            points = spring.points
-            gradient = [
-                SpringGradientOnSharedNodes(slaveInterpolationOfLocated[points], spring.directions, dofsOfSlaveNodes),
-                SpringGradientOnOwnNodes(
-                    -self._masterShapeFunctionsOfLocated[points], spring.directions, dofsOfMasterNodesOfLocated[points]
-                ),
-            ]
-            addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffness, gradient)
+        for springsOfTheField, field in springsOfTheFields:
+            if not springsOfTheField:
+                continue
+            dofsOfSlaveNodes = np.arange(field.slave.start, field.slave.stop).reshape((-1, field.nComponents))
+            dofsOfMasterNodesOfLocated = np.arange(field.master.start, field.master.stop).reshape(
+                (len(located), self.nMasterParentNodes, field.nComponents)
+            )
+            for spring in springsOfTheField:
+                points = spring.points
+                gradient = [
+                    SpringGradientOnSharedNodes(
+                        slaveInterpolationOfLocated[points], spring.directions, dofsOfSlaveNodes
+                    ),
+                    SpringGradientOnOwnNodes(
+                        -self._masterShapeFunctionsOfLocated[points],
+                        spring.directions,
+                        dofsOfMasterNodesOfLocated[points],
+                    ),
+                ]
+                addBoundOfAbsoluteStiffnessOfSprings(bound, weights, spring.stiffness, gradient)
