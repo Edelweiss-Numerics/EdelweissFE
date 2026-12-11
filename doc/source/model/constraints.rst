@@ -292,7 +292,8 @@ Both keep a gap at rest, the ``tie`` with ``adjust=False``. Which to use when: :
 term, e.g. the nonlocal field of gradient-enhanced elements and particles with ``D`` the squared nonlocal radius
 (``tiedScalarFields=nonlocal damage: 4.0``), with a penalty per unit area ``scalarPenaltyFactor * D / h``, ``h`` the
 size of the master face, so that the field and its flux cross the tie instead of ending at it
-(:ref:`a nonlocal field across the tie <contact-tie-fields>`).
+(:ref:`a nonlocal field across the tie <contact-tie-fields>`). The displacement is always tied, so the nodes of both
+sides must carry it: the temperature of heat-transfer elements, whose nodes carry no displacement, cannot be tied.
 
 Scope: frictionless normal penalty contact, or a tie, under ``sliding=small``, on both the implicit and the explicit
 solver path, in 3D, plane and axisymmetric models. Coulomb friction and augmented Lagrange are **not** implemented here

@@ -328,10 +328,12 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
     tiedScalarFields: str = schemaField(
         description="With type=tied: the scalar fields the tie holds equal across the interface besides the "
         "displacement, which it always ties, each with the coefficient D of its gradient term, separated by ';': "
-        "'nonlocal damage: 4.0; thermal: 2.5'. D is the coefficient of the term D grad(phi) . grad(delta phi) of the "
-        "field's balance as the elements integrate it -- the squared nonlocal radius l^2 for the nonlocal field of "
+        "'nonlocal damage: 4.0; temperature: 2.5'. D is the coefficient of the term D grad(phi) . grad(delta phi) of "
+        "the field's balance as the elements integrate it -- the squared nonlocal radius l^2 for the nonlocal field of "
         "gradient-enhanced elements and particles, the conductivity for the temperature --; where the two sides differ, "
-        "the larger. The penalty per unit area is scalarPenaltyFactor * D / h, h the size of the master face.",
+        "the larger. The penalty per unit area is scalarPenaltyFactor * D / h, h the size of the master face. The "
+        "nodes of both sides must carry the displacement as well, since the tie always ties it: the temperature of "
+        "heat-transfer elements, whose nodes carry no displacement, cannot be tied.",
         dtype=str,
         default="",
     )
@@ -378,7 +380,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     coefficient :math:`D` of the field's gradient term, the size of the master face). Each field holds all nodes of the block in a part of its own, and
     each field couples only with itself (:class:`TiedFieldInTheBlock`). Its springs enter the force, the tangent and the
     bound of the stiffness; they store no mechanical energy, and the outputs are those of the displacement springs
-    alone.
+    alone. The displacement is always tied, so the nodes of both sides carry it besides the tied fields: the
+    temperature of heat-transfer elements, whose nodes carry no displacement, cannot be tied.
 
     The class is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: a new mesh of either side rebuilds that
     side
@@ -887,7 +890,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :math:`\\boldsymbol{d} = \\boldsymbol{x}_p - N^m \\cdot x^m - \\boldsymbol{r}_0`, told from the origins (see :ref:`contact-origins`): the displacement from rest
         at the zero solution of the block, the same in every evaluation until the
         points are located anew, plus the difference of the displacements of the points and of their master points
-        (:meth:`_relativeDisplacementsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero unless
+        (:meth:`_changesRelativeToTheMasterPointsOfLocatedPoints`). The resting offset :math:`\\boldsymbol{r}_0` is zero unless
         the law pairs once: a contact point rests on its master point.
 
         Parameters
@@ -906,16 +909,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         displacementsFromRestAtZeroSolution = (
             self._relativePositionsAtZeroSolutionOfLocated - self._restingOffsetOfLocated
         )
-        return displacementsFromRestAtZeroSolution + self._relativeDisplacementsOfLocatedPoints(U_np, dU)
+        return displacementsFromRestAtZeroSolution + self._changesRelativeToTheMasterPointsOfLocatedPoints(
+            self._fieldsInTheBlock[0], U_np, dU
+        )
 
-    def _relativeDisplacementsOfLocatedPoints(self, U_np: np.ndarray, dU: np.ndarray) -> np.ndarray:
-        """How far the located points have moved relative to their master points since the zero solution of the block:
-        :math:`c \\cdot \\boldsymbol{u} - N^m \\cdot U^m`, the displacements of the points from their origins less
-        those of their master points, which ride the *curved* parent surfaces (see the class docstring on why the master
-        point must not be taken on the flat facet instead).
+    def _changesRelativeToTheMasterPointsOfLocatedPoints(
+        self, field: TiedFieldInTheBlock, U_np: np.ndarray, dU: np.ndarray
+    ) -> np.ndarray:
+        """How far a field the constraint acts on has changed at the located points relative to their master points
+        since the zero solution of the block: :math:`c \\cdot \\boldsymbol{u} - N^m \\cdot U^m`, the changes of the
+        field at the points from their origins less its values at their master points, which carry the total and ride
+        the *curved* parent surfaces (see the class docstring on why the master point must not be taken on the flat
+        facet instead). For the displacement, the relative displacements; for a tied scalar field, its jump less the
+        value at the origins of the points (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
 
         Parameters
         ----------
+        field
+            The field, where it sits in the block: the displacement or a tied scalar field.
         U_np
             The solution of the constraint's block.
         dU
@@ -924,58 +935,26 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Returns
         -------
         numpy.ndarray
-            The relative displacements, (nLocated, nDim).
+            The relative changes, (nLocated, nComponents).
         """
 
-        displacement = self._fieldsInTheBlock[0]
-        displacementsOfPoints = self.slave.changesFromTheOriginsOfLocatedPoints(
-            U_np[displacement.slave], dU[displacement.slave], self.nDim
-        )
-        displacementsOfMasterPoints = np.einsum(
-            "ai,aij->aj",
-            self._masterShapeFunctionsOfLocated,
-            U_np[displacement.master].reshape((len(self._locatedPoints), self.nMasterParentNodes, self.nDim)),
-        )
-        return displacementsOfPoints - displacementsOfMasterPoints
-
-    def _jumpsOfATiedScalarFieldAtLocatedPoints(self, index: int, U_np: np.ndarray, dU: np.ndarray) -> np.ndarray:
-        """The jump of a tied scalar field at the located points, :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot
-        \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m`: the value of the slave side at the point, from its
-        origin, less the value of the master at its material point, which carries the total (see
-        :ref:`a nonlocal field across the tie <contact-tie-fields>`).
-
-        Parameters
-        ----------
-        index
-            The index of the field in :attr:`tiedScalarFields`.
-        U_np
-            The solution of the constraint's block.
-        dU
-            The increment of the constraint's block.
-
-        Returns
-        -------
-        numpy.ndarray
-            The jumps, (nLocated).
-        """
-
-        field = self._fieldsInTheBlock[1 + index]
-        valuesOfPoints = (
-            self._valuesAtTheOriginsOfLocated[index]
-            + self.slave.changesFromTheOriginsOfLocatedPoints(U_np[field.slave], dU[field.slave], 1)[:, 0]
+        changesOfPoints = self.slave.changesFromTheOriginsOfLocatedPoints(
+            U_np[field.slave], dU[field.slave], field.nComponents
         )
         valuesOfMasterPoints = np.einsum(
-            "ai,ai->a",
+            "ai,aij->aj",
             self._masterShapeFunctionsOfLocated,
-            U_np[field.master].reshape((len(self._locatedPoints), self.nMasterParentNodes)),
+            U_np[field.master].reshape((len(self._locatedPoints), self.nMasterParentNodes, field.nComponents)),
         )
-        return valuesOfPoints - valuesOfMasterPoints
+        return changesOfPoints - valuesOfMasterPoints
 
     def _springsOfATiedScalarField(self, index: int, U_np: np.ndarray, dU: np.ndarray) -> list[PenaltySprings]:
         """The springs of the law that hold a tied scalar field across the tie: one at every located point, along the
-        one component of the field, stretched by the jump of the field
-        (:meth:`_jumpsOfATiedScalarFieldAtLocatedPoints`), of the stiffness :math:`\\kappa A_p`, :math:`\\kappa = \\beta
-        D / h` with the coefficient :math:`D` of the field's gradient term.
+        one component of the field, stretched by the jump of the field, :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot
+        \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m` -- its value at the origin of the point plus
+        its change relative to the master point (:meth:`_changesRelativeToTheMasterPointsOfLocatedPoints`) --, of the
+        stiffness :math:`\\kappa A_p`, :math:`\\kappa = \\beta D / h` with the coefficient :math:`D` of the field's
+        gradient term (see :ref:`a nonlocal field across the tie <contact-tie-fields>`).
 
         Parameters
         ----------
@@ -992,8 +971,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The springs.
         """
 
-        jumps = self._jumpsOfATiedScalarFieldAtLocatedPoints(index, U_np, dU)
-        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated[index], None, None, jumps[:, None])
+        field = self._fieldsInTheBlock[1 + index]
+        changes = self._changesRelativeToTheMasterPointsOfLocatedPoints(field, U_np, dU)
+        jumps = self._valuesAtTheOriginsOfLocated[index][:, None] + changes
+        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated[index], None, None, jumps)
 
     def _springsOfLocatedPoints(
         self, displacementsFromRest: np.ndarray, timeStep: TimeStep | None, smallestGaps: np.ndarray | None = None
@@ -1707,8 +1688,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         assignment[tied] = facets
         hasChanged = self._assignMasterFacets(assignment)
 
-        relativePositions = self._relativePositionsAtZeroSolutionOfLocated + self._relativeDisplacementsOfLocatedPoints(
-            *self._solutionOfTheBlockInTheModel(model)
+        relativePositions = (
+            self._relativePositionsAtZeroSolutionOfLocated
+            + self._changesRelativeToTheMasterPointsOfLocatedPoints(
+                self._fieldsInTheBlock[0], *self._solutionOfTheBlockInTheModel(model)
+            )
         )
         self._restingOffset[tied] = relativePositions - displacementsFromRest
         self._restingOffsetOfLocated = self._restingOffset[self._locatedPoints]

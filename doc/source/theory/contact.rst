@@ -1335,7 +1335,9 @@ displacement, balanced by :math:`\eta \dot{\bar{N}} + \bar{N} - l^2 \nabla^2 \ba
 balance, :math:`l^2 \nabla\bar{N} \cdot \boldsymbol{n} = 0`: no flux crosses, the damage of the particles ends at
 the tie in a sharp edge, and a crack that reaches the tie cannot grow across it. ``tiedScalarFields`` names the scalar
 fields the tie holds equal across the interface besides the displacement, each with the coefficient of its gradient
-term (``tiedScalarFields=nonlocal damage: 4.0`` for :math:`l = 2`). It is the same tie once more, one spring per
+term (``tiedScalarFields=nonlocal damage: 4.0`` for :math:`l = 2`). The tie always ties the displacement, so the nodes
+of both sides must carry it besides the tied fields: the temperature of the heat-transfer elements (``DC3D20T``, ...),
+whose nodes carry no displacement, cannot be tied. It is the same tie once more, one spring per
 point along the one component of the field, stretched by the *jump* of the field between the point and its master
 point,
 

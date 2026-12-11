@@ -329,13 +329,13 @@ class TestTiedScalarField(unittest.TestCase):
         :math:`\\beta D / h` with its own :math:`D`."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="nonlocal damage: 4.0; thermal: 2.5")
+        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="nonlocal damage: 4.0; temperature: 2.5")
         nNodes = len(tie._nodes)
-        self.assertEqual(tie.tiedScalarFields, ["nonlocal damage", "thermal"])
+        self.assertEqual(tie.tiedScalarFields, ["nonlocal damage", "temperature"])
         self.assertEqual(tie.gradientCoefficientsOfTiedScalarFields, [4.0, 2.5])
         self.assertEqual(tie.nDof, 5 * nNodes)
         self.assertEqual(
-            tie.fields, [["displacement"]] * nNodes + [["nonlocal damage"]] * nNodes + [["thermal"]] * nNodes
+            tie.fields, [["displacement"]] * nNodes + [["nonlocal damage"]] * nNodes + [["temperature"]] * nNodes
         )
         for coefficient, penaltyTimesArea in zip((4.0, 2.5), tie._scalarPenaltyTimesAreaOfLocated):
             np.testing.assert_allclose(penaltyTimesArea, FACTOR * coefficient / _SIDE * tie.slave.areas, rtol=1e-14)
