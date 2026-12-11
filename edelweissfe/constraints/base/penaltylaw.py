@@ -61,6 +61,24 @@ then positive for :math:`g < 0`. ``penaltyTimesArea`` is the penalty modulus tim
 represents: a nodal tributary area in node-based formulations, a quadrature weight times the facet measure in integrated
 ones, each times the out-of-plane extent :math:`b` (1 in 3D, the thickness of a plane model, :math:`2 \\pi r` in an
 axisymmetric one; :ref:`contact-out-of-plane`).
+
+Two more contact laws take the relations of Abaqus' ``*Surface Behavior`` (Abaqus Keywords Guide 2027x,
+``*SURFACE BEHAVIOR``; Abaqus Interactions Guide 2027x, "Contact Pressure-Overclosure Relationships"):
+:class:`ClearancePenaltyLaw`, a linear or quadratic law shifted so that the contact closes at the gap :math:`c_0`
+(``clearance``), and :class:`TabularPenaltyLaw`, a piecewise linear pressure-overclosure table (``type=tabular``);
+:func:`contactPenaltyLaw` makes the law of a constraint's options, :func:`resolvePressureOverclosure` checks them
+against each other.
+
+The same laws as functions of a single point (:func:`normalPenaltyForce` and the pressure form
+:func:`penetrationPressure`) serve the formulations that do not pair points with springs: the node-to-surface
+contact and the mortar contact, whose point is a non-mortar node with the weighted gap of
+:func:`weightedScale`. For augmented Lagrange the law is continued to an open gap (:math:`\\delta < 0`) as an odd
+function, :func:`continuedPressure`, so that the trial pressure of a not yet released multiplier stays continuous at
+:math:`\\delta = 0`; the Uzawa increment (:func:`uzawaPressure`) is the penalty pressure at a closed point and a
+linear release measure at an open one. The pressure form takes the penetration :math:`\\delta = -g` positive and
+the pressure positive in compression (the convention of the mortar constraint and of the friction law); the force
+form is the pressure form with :math:`f_n = -p`, and negation is exact in floating point, so both give bit-identical
+numbers. The laws of the spring classes and these functions are the same formulas.
 """
 
 from abc import ABC, abstractmethod
@@ -68,6 +86,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 from edelweissfe.constraints.base.penaltysprings import PenaltySprings
+from edelweissfe.utils.schema import schemaField
 
 
 class PenaltyLaw(ABC):
@@ -283,3 +302,510 @@ def penaltyLaw(contactType: str, laws: dict = penaltyLaws) -> PenaltyLaw:
             + "."
         )
     return law()
+
+
+#: The supported penalty force laws.
+contactTypes = ("linear", "quadratic")
+
+
+def validatedContactType(contactType: str, allowTabular: bool = False) -> str:
+    """Normalize a contact type option to lower case, and reject unsupported laws.
+
+    Parameters
+    ----------
+    contactType
+        The contact type as given in the input file.
+    allowTabular
+        Whether the calling constraint supports the ``tabular`` law (:class:`TabularPressureOverclosure`).
+
+    Returns
+    -------
+    str
+        The lower-case contact type.
+    """
+    contactType = contactType.lower()
+    supported = contactTypes + (("tabular",) if allowTabular else ())
+    if contactType not in supported:
+        raise ValueError(f"Constraint type '{contactType}' is not supported. Use one of {', '.join(supported)}.")
+    return contactType
+
+
+class TabularPressureOverclosure:
+    """A tabular pressure-overclosure law, as Abaqus' ``*Surface Behavior, pressure-overclosure=TABULAR``.
+
+    The contact pressure :math:`p` is piecewise linear in the overclosure :math:`h = -g` between the table
+    points, zero for :math:`h \\le h_1` (the overclosure of the first point, whose pressure is 0) and
+    extrapolated with the slope of the last segment beyond the table. A negative :math:`h_1` is a clearance,
+    as in Abaqus: the contact closes at the gap :math:`-h_1`. The normal force of a contact point of area
+    :math:`A` is :math:`f_n = -A \\, p(-g)`, with the stiffness :math:`\\mathrm{d}f_n/\\mathrm{d}g = A \\, p'(-g)`,
+    which is piecewise constant.
+
+    Parameters
+    ----------
+    pressures
+        The pressures of the table points, starting with 0 and non-decreasing.
+    overclosures
+        The overclosures of the table points, strictly increasing; the first, :math:`h_1`, may be negative
+        (a clearance) or positive.
+    """
+
+    def __init__(self, pressures: np.ndarray, overclosures: np.ndarray):
+        pressures = np.asarray(pressures, dtype=float)
+        overclosures = np.asarray(overclosures, dtype=float)
+        if pressures.ndim != 1 or pressures.shape != overclosures.shape or len(pressures) < 2:
+            raise ValueError("A pressure-overclosure table needs at least two (pressure, overclosure) points.")
+        if pressures[0] != 0.0:
+            raise ValueError("A pressure-overclosure table must start at the pressure 0.")
+        if np.any(np.diff(overclosures) <= 0.0) or np.any(np.diff(pressures) < 0.0):
+            raise ValueError(
+                "The overclosures of a pressure-overclosure table must increase strictly, the pressures must not "
+                "decrease."
+            )
+        if pressures[-1] <= 0.0:
+            raise ValueError("A pressure-overclosure table must reach a positive pressure.")
+        self.pressures = pressures
+        self.overclosures = overclosures
+        self.slopes = np.diff(pressures) / np.diff(overclosures)
+
+    @classmethod
+    def fromFile(cls, fileName: str) -> "TabularPressureOverclosure":
+        """Read a table from a text file with one ``pressure, overclosure`` pair per line (Abaqus' order);
+        commas or whitespace separate the columns, and lines starting with ``#`` or ``**`` are comments."""
+        rows = []
+        with open(fileName) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or line.startswith("**"):
+                    continue
+                rows.append([float(v) for v in line.replace(",", " ").split()[:2]])
+        table = np.array(rows)
+        return cls(table[:, 0], table[:, 1])
+
+    @property
+    def clearance(self) -> float:
+        """The gap at which the contact closes, :math:`-h_1`."""
+        return -float(self.overclosures[0])
+
+    def pressure(self, overclosure: float | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The pressure and its derivative with respect to the overclosure, element-wise.
+
+        Parameters
+        ----------
+        overclosure
+            The overclosure(s) :math:`h = -g`.
+
+        Returns
+        -------
+        tuple
+            :math:`p(h)` and :math:`p'(h)`.
+        """
+        h = np.asarray(overclosure, dtype=float)
+        segment = np.clip(np.searchsorted(self.overclosures, h, side="right") - 1, 0, len(self.slopes) - 1)
+        slope = self.slopes[segment]
+        p = self.pressures[segment] + slope * (h - self.overclosures[segment])
+        closed = h > self.overclosures[0]
+        return np.where(closed, p, 0.0), np.where(closed, slope, 0.0)
+
+    def energy(self, overclosure: float | np.ndarray) -> np.ndarray:
+        """The integral of the pressure from the first overclosure of the table to ``overclosure``, element-wise:
+        the energy per area stored at that overclosure, zero below the first."""
+
+        h = np.asarray(overclosure, dtype=float)
+        # the energy at each table point, then the trapezoid of the segment the overclosure lies in
+        atPoints = np.concatenate(
+            ([0.0], np.cumsum(0.5 * (self.pressures[1:] + self.pressures[:-1]) * np.diff(self.overclosures)))
+        )
+        segment = np.clip(np.searchsorted(self.overclosures, h, side="right") - 1, 0, len(self.slopes) - 1)
+        p, _ = self.pressure(h)
+        e = atPoints[segment] + 0.5 * (self.pressures[segment] + p) * (h - self.overclosures[segment])
+        return np.where(h > self.overclosures[0], e, 0.0)
+
+
+def pressureOverclosureTableField():
+    """The schema field ``pressureOverclosureTable`` of the penalty contacts with ``type=tabular``, documented
+    once."""
+
+    return schemaField(
+        description="For type=tabular: a text file with the pressure-overclosure table, one 'pressure, overclosure' "
+        "pair per line (the order of Abaqus' *Surface Behavior, pressure-overclosure=TABULAR), starting at the "
+        "pressure 0; a negative first overclosure is a clearance, as in Abaqus. The pressure is interpolated "
+        "linearly and extrapolated with the last slope; see "
+        "edelweissfe.constraints.base.penaltylaw.TabularPressureOverclosure. No penalty is given then.",
+        dtype=str,
+        default=None,
+    )
+
+
+def clearanceField():
+    """The schema field ``clearance`` of the penalty contacts, documented once."""
+
+    return schemaField(
+        description="Abaqus' clearance c0 at which the contact pressure is zero (*Surface Behavior, penalty=linear, "
+        "second field): the linear or quadratic law is shifted so that the contact closes at the gap c0 instead of "
+        "at 0, and surfaces that start out touching (gap 0) are closed and carry the pressure penalty * c0 (linear) "
+        "from the first iteration. Separated surfaces settle at gaps up to c0. For type=tabular, the clearance is "
+        "the negative first overclosure of the table instead. Not with augmentedLagrange. The default 0 closes a "
+        "point only once it penetrates.",
+        dtype=float,
+        default=0.0,
+    )
+
+
+def resolvePressureOverclosure(
+    owner: str,
+    contactType: str,
+    tableFile: str | None,
+    clearance: float,
+    penaltyGiven: bool,
+    penaltyOption: str = "penalty",
+    augmentedLagrange: bool = False,
+) -> tuple[TabularPressureOverclosure | None, float]:
+    """Check the options of the normal law against each other and read the pressure-overclosure table.
+
+    Parameters
+    ----------
+    owner
+        The name of the constraint, for the error messages.
+    contactType
+        The validated contact type, see :func:`validatedContactType`.
+    tableFile
+        The option ``pressureOverclosureTable``, None if not given.
+    clearance
+        The option ``clearance``.
+    penaltyGiven
+        Whether the penalty modulus was given.
+    penaltyOption
+        The name of the penalty option of the constraint.
+    augmentedLagrange
+        Whether the constraint enforces the contact with an augmented Lagrangian, which drives the
+        penetration to zero and is defined without clearance (as Abaqus' augmented Lagrange method, which is
+        an enforcement method of its own, not a pressure-overclosure relationship).
+
+    Returns
+    -------
+    tuple
+        The table (None unless ``type=tabular``) and the gap :math:`c_0` at which the contact closes: the option
+        ``clearance`` (>= 0), or the negative first overclosure of the table, which is negative for a table that
+        starts at a positive overclosure.
+    """
+    table = None
+    if contactType == "tabular":
+        if tableFile is None:
+            raise ValueError(f"Constraint '{owner}': type=tabular requires a pressureOverclosureTable.")
+        if penaltyGiven:
+            raise ValueError(
+                f"Constraint '{owner}': type=tabular takes its pressures from the table; do not give {penaltyOption}."
+            )
+        table = TabularPressureOverclosure.fromFile(tableFile)
+    elif tableFile is not None:
+        raise ValueError(f"Constraint '{owner}': a pressureOverclosureTable requires type=tabular.")
+
+    if clearance < 0.0:
+        raise ValueError(f"Constraint '{owner}': the clearance must not be negative.")
+    if table is not None and clearance != 0.0:
+        raise ValueError(
+            f"Constraint '{owner}': with type=tabular the clearance is the negative first overclosure of the "
+            "pressure-overclosure table; do not give a clearance."
+        )
+    if table is not None:
+        clearance = table.clearance
+    if augmentedLagrange and (table is not None or clearance != 0.0):
+        raise ValueError(
+            f"Constraint '{owner}': augmentedLagrange drives the penetration to zero and is not combined with a "
+            "clearance or a pressure-overclosure table; use the plain penalty law."
+        )
+    return table, float(clearance)
+
+
+def normalPenaltyForce(
+    contactType: str,
+    penaltyTimesArea: float | np.ndarray,
+    gap: float | np.ndarray,
+    table: TabularPressureOverclosure | None = None,
+    clearance: float = 0.0,
+) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """The normal penalty force and its derivative with respect to the gap, at a closed contact point.
+
+    Works element-wise on arrays of points as well as on single points.
+
+    - ``linear``: :math:`f_n = k A \\, (g - c_0)`, with constant stiffness :math:`k A`.
+    - ``quadratic``: :math:`f_n = -\\tfrac{1}{2} k A \\, (g - c_0)^2`, with stiffness :math:`-k A \\, (g - c_0)`.
+    - ``tabular``: :math:`f_n = -A \\, p(-g)`, see :class:`TabularPressureOverclosure`; its clearance is the
+      first overclosure of the table.
+
+    The clearance :math:`c_0` (Abaqus' clearance at which the contact pressure is zero) shifts the law, so
+    that the contact closes at the gap :math:`c_0` instead of at 0; the stiffness jumps there as at 0.
+
+    Parameters
+    ----------
+    contactType
+        'linear', 'quadratic' or 'tabular', see :func:`validatedContactType`.
+    penaltyTimesArea
+        The penalty modulus times the area of the contact point(s); the area alone for 'tabular'.
+    gap
+        The gap(s), negative in contact.
+    table
+        The pressure-overclosure table, for 'tabular' only.
+    clearance
+        The clearance :math:`c_0`, for 'linear' and 'quadratic' only.
+
+    Returns
+    -------
+    tuple
+        The normal force(s) :math:`f_n` and the stiffness :math:`\\mathrm{d}f_n/\\mathrm{d}g`.
+    """
+    if contactType == "tabular":
+        p, dp = table.pressure(-np.asarray(gap, dtype=float))
+        normalForce, dNormalForce_dGap = -penaltyTimesArea * p, penaltyTimesArea * dp
+        if np.ndim(normalForce) == 0:
+            return float(normalForce), float(dNormalForce_dGap)
+        return normalForce, dNormalForce_dGap
+    pressure, dPressure_dPenetration = penetrationPressure(contactType, penaltyTimesArea, clearance - gap)
+    return -pressure, dPressure_dPenetration
+
+
+def contactTypeField(remark: str = "", allowTabular: bool = False):
+    """The schema field ``type`` (stored as ``contactType``) every penalty contact constraint declares,
+    documented once; ``allowTabular`` for the constraints that support ``type=tabular``."""
+
+    laws = "'linear' (linear force, constant stiffness with jump)"
+    if allowTabular:
+        laws += (
+            ", 'quadratic' (quadratic force, linear stiffness) or 'tabular' (the pressure-overclosure table of "
+            "pressureOverclosureTable, as Abaqus' *Surface Behavior, pressure-overclosure=TABULAR)"
+        )
+    else:
+        laws += " or 'quadratic' (quadratic force, linear stiffness)"
+    return schemaField(
+        description="The formulation type: " + laws + "." + remark,
+        dtype=str,
+        default="linear",
+        optionName="type",
+    )
+
+
+def penetrationPressure(
+    contactType: str, scale: float | np.ndarray, penetration: float | np.ndarray
+) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """The contact pressure and its derivative at a closed point (penetration >= 0), pressure form.
+
+    - ``linear``: :math:`p = s\\,\\delta`, :math:`\\mathrm{d}p/\\mathrm{d}\\delta = s`.
+    - ``quadratic``: :math:`p = \\tfrac{1}{2} s\\,\\delta^2`, :math:`\\mathrm{d}p/\\mathrm{d}\\delta = s\\,\\delta`.
+
+    Works element-wise on arrays as well as on single points.
+
+    Parameters
+    ----------
+    contactType
+        'linear' or 'quadratic', see :func:`validatedContactType`.
+    scale
+        The scale :math:`s` of the point (see the module documentation).
+    penetration
+        The penetration(s) :math:`\\delta`, positive in contact.
+
+    Returns
+    -------
+    tuple
+        The pressure(s) and their derivative with respect to the penetration.
+    """
+    if contactType == "linear":
+        return scale * penetration, scale
+    return 0.5 * scale * penetration**2, scale * penetration
+
+
+def continuedPressure(
+    contactType: str, scale: float | np.ndarray, penetration: float | np.ndarray
+) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """The penalty law continued to an open gap as an odd function, pressure form: for penetration >= 0
+    it is :func:`penetrationPressure`, for penetration < 0 its point reflection.
+
+    - ``linear``: :math:`s\\,\\delta`, derivative :math:`s`.
+    - ``quadratic``: :math:`\\tfrac{1}{2} s\\,\\delta\\,|\\delta|`, derivative :math:`s\\,|\\delta|`.
+
+    Used for the augmented-Lagrange trial pressure of a not yet released multiplier at an open gap (Simo &
+    Laursen 1992, Eq. 3.16, p. 105; the case distinction of the functional of Wriggers 2006, Eq. 6.58, p. 126):
+    the value and, for the quadratic law, its derivative stay continuous at the contact point.
+    """
+    if contactType == "linear":
+        return scale * penetration, scale
+    magnitude = np.abs(penetration)
+    return 0.5 * scale * penetration * magnitude, scale * magnitude
+
+
+def continuedPenaltyForce(
+    contactType: str, penaltyTimesArea: float | np.ndarray, gap: float | np.ndarray
+) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """:func:`continuedPressure` in the force form of :func:`normalPenaltyForce`: the normal force and
+    its derivative with respect to the gap, for a gap of either sign."""
+    pressure, dPressure_dPenetration = continuedPressure(contactType, penaltyTimesArea, -gap)
+    return -pressure, dPressure_dPenetration
+
+
+def uzawaPressure(contactType: str, scale: float | np.ndarray, penetration: float | np.ndarray) -> float | np.ndarray:
+    """The increment of a normal pressure multiplier at an accepted state (incremental Uzawa), pressure form.
+
+    - Closed point (penetration > 0): the converged penalty pressure, :func:`penetrationPressure`. Updating
+      by the penalty PRESSURE (not by scale x penetration) is what transfers the spring force to the
+      multiplier in one step under both laws; see the augmented-Lagrange section of the contact theory
+      documentation.
+    - Open point (penetration <= 0): the linear release measure ``scale x penetration`` (negative), for both
+      laws. Under the quadratic law this is not the law continued to the open gap -- its unit is that of the
+      linear law -- but a deliberately fast release: with the odd continuation ``scale delta |delta| / 2``
+      the release is quadratically slow near the contact point, and a multiplier lingers and presses across
+      an opened gap for many increments (observed: most of the normal force carried across open gaps when a
+      block slides off an edge). The release only empties a multiplier; it never makes one tensile.
+    """
+    if np.ndim(penetration) == 0:
+        if penetration > 0.0:
+            return penetrationPressure(contactType, scale, penetration)[0]
+        return scale * penetration
+    penetration = np.asarray(penetration)
+    return np.where(penetration > 0.0, penetrationPressure(contactType, scale, penetration)[0], scale * penetration)
+
+
+def uzawaPenaltyForce(
+    contactType: str, penaltyTimesArea: float | np.ndarray, gap: float | np.ndarray
+) -> float | np.ndarray:
+    """:func:`uzawaPressure` in the force form of :func:`normalPenaltyForce`: the converged penalty force at
+    a closed gap, the linear release ``penaltyTimesArea x gap`` at an open one."""
+    return -uzawaPressure(contactType, penaltyTimesArea, -gap)
+
+
+def activationThreshold(contactType: str, scale: float | np.ndarray, gapTolerance: float) -> float | np.ndarray:
+    """The pressure below which a trial pressure counts as no contact, for a point whose gap lies within
+    the noise floor ``gapTolerance`` of contact: the magnitude of :func:`continuedPressure` at a
+    penetration of ``-gapTolerance``. A point is closed if its trial pressure is ``>= -threshold``;
+    without a multiplier that is ``penetration >= -gapTolerance`` for both laws.
+
+    - ``linear``: :math:`s\\,\\mathrm{tol}`; ``quadratic``: :math:`\\tfrac{1}{2} s\\,\\mathrm{tol}^2`.
+    """
+    if contactType == "linear":
+        return scale * gapTolerance
+    return 0.5 * scale * gapTolerance**2
+
+
+def weightedScale(contactType: str, modulus: float, weights: float | np.ndarray) -> float | np.ndarray:
+    """The scale of a point whose penetration is measured as a weighted integral, ``g_pen = |w| delta``
+    (the mortar weighted gap, with the nodal weight ``w = |D_II|``): ``modulus / |w|`` (linear) and
+    ``modulus / |w|^2`` (quadratic), so that the pressure is the law of the pointwise penetration
+    ``g_pen / |w|`` with the given modulus.
+
+    Parameters
+    ----------
+    contactType
+        'linear' or 'quadratic'.
+    modulus
+        The penalty modulus (force / length^3 linear, force / length^4 quadratic).
+    weights
+        The positive weight(s) ``|w|``.
+    """
+    if contactType == "linear":
+        return modulus / weights
+    return modulus / weights**2
+
+
+def checkPenaltyModulus(contactType: str, modulus: float, owner: str, optionName: str = "penalty"):
+    """Refuse a quadratic law without a given penalty modulus. A default modulus is derived from a Young's
+    modulus and a length (force / length^3), which is the unit of the linear law only; the quadratic one
+    needs force / length^4 and is to be given.
+
+    Parameters
+    ----------
+    contactType
+        'linear' or 'quadratic'.
+    modulus
+        The modulus as given (<= 0: not given, to be derived).
+    owner
+        The name of the constraint, for the error message.
+    optionName
+        The name of the modulus option of the constraint.
+    """
+    if contactType == "quadratic" and not modulus > 0.0:
+        raise ValueError(
+            f"Constraint '{owner}': type=quadratic needs {optionName} > 0. Its modulus is a pressure per "
+            "length^2 of penetration (force / length^4) and cannot be derived from a Young's modulus and a "
+            "length like the linear one."
+        )
+
+
+class ClearancePenaltyLaw(ContactPenaltyLaw):
+    """A linear or quadratic contact law shifted by Abaqus' clearance :math:`c_0` (``*Surface Behavior``, the pressure
+    is zero at the gap :math:`c_0`): a point is closed while :math:`g < c_0`, and its force is that of the law at
+    :math:`g - c_0`, see :func:`normalPenaltyForce`.
+
+    Parameters
+    ----------
+    law
+        The unshifted law, :class:`LinearPenaltyLaw` or :class:`QuadraticPenaltyLaw`.
+    clearance
+        The clearance :math:`c_0 \\ge 0`.
+    """
+
+    def __init__(self, law: ContactPenaltyLaw, clearance: float):
+        self.law = law
+        self.name = law.name
+        self.clearance = float(clearance)
+
+    def isClosed(self, gap):
+        return gap < self.clearance
+
+    def normalForce(self, penaltyTimesArea, gap):
+        return normalPenaltyForce(self.name, penaltyTimesArea, gap, clearance=self.clearance)
+
+    def storedEnergy(self, penaltyTimesArea, gap):
+        return self.law.storedEnergy(penaltyTimesArea, gap - self.clearance)
+
+
+class TabularPenaltyLaw(ContactPenaltyLaw):
+    """Abaqus' tabular pressure-overclosure relationship (``type=tabular``): the force of a point of area :math:`A` is
+    :math:`f_n = -A \\, p(-g)` with the piecewise linear :math:`p` of a :class:`TabularPressureOverclosure`; a point
+    is closed while :math:`g` is below the table's clearance. ``penaltyTimesArea`` is the area alone.
+
+    Parameters
+    ----------
+    table
+        The pressure-overclosure table.
+    """
+
+    name = "tabular"
+
+    def __init__(self, table: "TabularPressureOverclosure"):
+        self.table = table
+
+    def isClosed(self, gap):
+        return gap < self.table.clearance
+
+    def normalForce(self, penaltyTimesArea, gap):
+        return normalPenaltyForce("tabular", penaltyTimesArea, gap, table=self.table)
+
+    def storedEnergy(self, penaltyTimesArea, gap):
+        """:math:`A \\int_{h_1}^{-g} p(h) \\, \\mathrm{d}h`, exactly for the piecewise linear :math:`p`."""
+
+        return penaltyTimesArea * self.table.energy(-np.asarray(gap, dtype=float))
+
+
+def contactPenaltyLaw(
+    contactType: str, table: "TabularPressureOverclosure | None" = None, clearance: float = 0.0
+) -> ContactPenaltyLaw:
+    """The contact law of a constraint's options: :func:`penaltyLaw` for 'linear' and 'quadratic', shifted by a
+    clearance if one is given (:class:`ClearancePenaltyLaw`), or the :class:`TabularPenaltyLaw` of a table.
+
+    Parameters
+    ----------
+    contactType
+        'linear', 'quadratic' or 'tabular', see :func:`validatedContactType`.
+    table
+        The pressure-overclosure table, for 'tabular' only.
+    clearance
+        The clearance :math:`c_0`, for 'linear' and 'quadratic' only.
+
+    Returns
+    -------
+    ContactPenaltyLaw
+        The law.
+    """
+
+    if contactType == "tabular":
+        return TabularPenaltyLaw(table)
+    law = penaltyLaw(contactType)
+    return ClearancePenaltyLaw(law, clearance) if clearance != 0.0 else law
