@@ -163,11 +163,6 @@
 <span class="c1">#  The full text of the license can be found in the file LICENSE.md at</span>
 <span class="c1">#  the top level directory of EdelweissFE.</span>
 <span class="c1">#  ---------------------------------------------------------------------</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.trianglequadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">TRIANGLE_RULES_BY_POINTS</span>
-
 <span class="sd">"""</span>
 <span class="sd">Parametric geometry of a *parent face*: the element face a contact facet was cut from, together</span>
 <span class="sd">with its own (possibly quadratic) shape functions and the quadrature rules needed to integrate</span>
@@ -196,23 +191,21 @@
 <span class="sd">:func:`~edelweissfe.generators.surfaceelementgenerator.canonicalParentFace`.</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.isoparametricshapes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">NODE_PARAMETRIC_COORDINATES</span><span class="p">,</span>
+    <span class="n">shapeFunctions</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.trianglequadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">TRIANGLE_RULES_BY_POINTS</span>
+
+<span class="c1">#: The shape (Ensight name, see :mod:`edelweissfe.utils.isoparametricshapes`) of each parent-face type: the shape</span>
+<span class="c1">#: functions of EdelweissFE live in one place, with the same node orderings.</span>
+<span class="n">_SHAPE_OF_PARENT_FACE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"quad8"</span><span class="p">:</span> <span class="s2">"quad8"</span><span class="p">,</span> <span class="s2">"quad4"</span><span class="p">:</span> <span class="s2">"quad4"</span><span class="p">,</span> <span class="s2">"line3"</span><span class="p">:</span> <span class="s2">"bar3"</span><span class="p">,</span> <span class="s2">"line2"</span><span class="p">:</span> <span class="s2">"bar2"</span><span class="p">}</span>
+
 <span class="c1">#: Parametric coordinates of each canonical parent-face node ordering, shape ``(nNodes, nDim - 1)``.</span>
 <span class="n">PARENT_FACE_PARAMETRIC_COORDS</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">"quad8"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
-        <span class="p">[</span>
-            <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">+</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">0.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">+</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">1.0</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">0.0</span><span class="p">],</span>
-        <span class="p">]</span>
-    <span class="p">),</span>
-    <span class="s2">"quad4"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">+</span><span class="mf">1.0</span><span class="p">]]),</span>
-    <span class="s2">"line3"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]]),</span>
-    <span class="s2">"line2"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="o">+</span><span class="mf">1.0</span><span class="p">]]),</span>
+    <span class="n">faceType</span><span class="p">:</span> <span class="n">NODE_PARAMETRIC_COORDINATES</span><span class="p">[</span><span class="n">shape</span><span class="p">]</span> <span class="k">for</span> <span class="n">faceType</span><span class="p">,</span> <span class="n">shape</span> <span class="ow">in</span> <span class="n">_SHAPE_OF_PARENT_FACE</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
 <span class="p">}</span>
 
 
@@ -236,37 +229,9 @@
 <span class="sd">        ``(nNodes,)``, or ``(..., nNodes)`` for many points. For ``quad8`` and ``line3`` these take *negative* values</span>
 <span class="sd">        near the corners, which is the whole point of this module.</span>
 <span class="sd">    """</span>
-
-    <span class="n">nodes</span> <span class="o">=</span> <span class="n">PARENT_FACE_PARAMETRIC_COORDS</span><span class="p">[</span><span class="n">faceType</span><span class="p">]</span>
-    <span class="n">parametricCoords</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">parametricCoords</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">faceType</span> <span class="o">==</span> <span class="s2">"quad8"</span><span class="p">:</span>
-        <span class="n">xi</span><span class="p">,</span> <span class="n">eta</span> <span class="o">=</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="n">N</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="n">parametricCoords</span><span class="o">.</span><span class="n">shape</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="mi">8</span><span class="p">,))</span>
-        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">):</span>
-            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">nodes</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
-            <span class="n">N</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.25</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">xi</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">eta</span> <span class="o">*</span> <span class="n">b</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">xi</span> <span class="o">*</span> <span class="n">a</span> <span class="o">+</span> <span class="n">eta</span> <span class="o">*</span> <span class="n">b</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">):</span>
-            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">nodes</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
-            <span class="k">if</span> <span class="n">a</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">:</span>
-                <span class="n">N</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">xi</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">eta</span> <span class="o">*</span> <span class="n">b</span><span class="p">)</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">N</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">xi</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">eta</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">N</span>
-
-    <span class="k">if</span> <span class="n">faceType</span> <span class="o">==</span> <span class="s2">"quad4"</span><span class="p">:</span>
-        <span class="n">xi</span><span class="p">,</span> <span class="n">eta</span> <span class="o">=</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="mf">0.25</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">xi</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">eta</span> <span class="o">*</span> <span class="n">b</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">faceType</span> <span class="o">==</span> <span class="s2">"line3"</span><span class="p">:</span>
-        <span class="n">xi</span> <span class="o">=</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">xi</span> <span class="o">*</span> <span class="p">(</span><span class="n">xi</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">),</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">xi</span> <span class="o">*</span> <span class="p">(</span><span class="n">xi</span> <span class="o">+</span> <span class="mf">1.0</span><span class="p">),</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">xi</span><span class="o">**</span><span class="mi">2</span><span class="p">],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">faceType</span> <span class="o">==</span> <span class="s2">"line2"</span><span class="p">:</span>
-        <span class="n">xi</span> <span class="o">=</span> <span class="n">parametricCoords</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">xi</span><span class="p">),</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">xi</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-
-    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"parentFaceShapeFunctions: unsupported parent face type '</span><span class="si">{</span><span class="n">faceType</span><span class="si">}</span><span class="s2">'."</span><span class="p">)</span></div>
+    <span class="k">if</span> <span class="n">faceType</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SHAPE_OF_PARENT_FACE</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"parentFaceShapeFunctions: unsupported parent face type '</span><span class="si">{</span><span class="n">faceType</span><span class="si">}</span><span class="s2">'."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">shapeFunctions</span><span class="p">(</span><span class="n">_SHAPE_OF_PARENT_FACE</span><span class="p">[</span><span class="n">faceType</span><span class="p">],</span> <span class="n">parametricCoords</span><span class="p">)</span></div>
 
 
 

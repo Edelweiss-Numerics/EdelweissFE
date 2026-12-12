@@ -499,7 +499,9 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">resetToLastValidState</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
     <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Reset to the last valid state."""</span></div>
+<span class="w">        </span><span class="sd">"""Reset to the last valid state."""</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[:]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span></div>
 
 
 <div class="viewcode-block" id="DisplacementElementBase.getResultArray">
@@ -520,13 +522,13 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        np.ndarray</span>
-<span class="sd">            The result.</span>
+<span class="sd">            The result; a persistent view is a view of the trial state, which :meth:`acceptLastState` commits.</span>
 <span class="sd">        """</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVars</span><span class="p">[</span><span class="n">quadraturePoint</span><span class="p">][</span><span class="n">result</span><span class="p">]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>  <span class="c1"># result in material</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">assignCurrentStateVars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[</span><span class="n">quadraturePoint</span><span class="p">][</span><span class="mi">12</span><span class="p">:])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">assignCurrentStateVars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">quadraturePoint</span><span class="p">][</span><span class="mi">12</span><span class="p">:])</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">getResult</span><span class="p">(</span><span class="n">result</span><span class="p">)</span></div>
 
 
@@ -593,18 +595,20 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">_matrixVoigtIndices</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_matrixSize</span><span class="p">)</span>
         <span class="n">stateVarsSize</span> <span class="o">=</span> <span class="mi">12</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">getNumberOfRequiredStateVars</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_hasMaterial</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="c1"># the converged state and the trial state; both are fixed arrays, updated in place, since the named result</span>
+        <span class="c1"># views of the trial state are handed out as persistent views (see getResultArray)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="n">stateVarsSize</span><span class="p">])</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="n">stateVarsSize</span><span class="p">])</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_stateVars</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">CaseInsensitiveDict</span><span class="p">(</span>
                 <span class="p">{</span>
-                    <span class="s2">"stress"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">:</span><span class="mi">6</span><span class="p">],</span>
-                    <span class="s2">"strain"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">6</span><span class="p">:</span><span class="mi">12</span><span class="p">],</span>
-                    <span class="s2">"materialstate"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">12</span><span class="p">:],</span>
+                    <span class="s2">"stress"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">:</span><span class="mi">6</span><span class="p">],</span>
+                    <span class="s2">"strain"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">6</span><span class="p">:</span><span class="mi">12</span><span class="p">],</span>
+                    <span class="s2">"materialstate"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">12</span><span class="p">:],</span>
                 <span class="p">}</span>
             <span class="p">)</span>
             <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">)</span>
         <span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="n">stateVarsSize</span><span class="p">])</span>
         <span class="k">if</span> <span class="nb">issubclass</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="p">),</span> <span class="n">BaseHyperElasticMaterial</span><span class="p">):</span>  <span class="c1"># check if material is hyperelastic</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_isHyperelastic</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="k">else</span><span class="p">:</span>
@@ -640,8 +644,7 @@
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Accept the computed state (in nonlinear iteration schemes)."""</span>
 
-        <span class="c1"># copy every array in array (complete copying)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[:]</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][:]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">)]</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[:]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span></div>
 
 
 <div class="viewcode-block" id="DisplacementElementBase.getStateVars">
@@ -656,7 +659,7 @@
 <a class="viewcode-back" href="../../../../model/elements.html#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.setStateVars">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">setStateVars</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">values</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Overwrite the converged quadrature-point state-variable buffer in place, so</span>
-<span class="sd">        the ``_stateVars`` per-quadrature-point views (stress/strain/materialstate) stay valid.</span>
+<span class="sd">        the ``_stateVars`` per-quadrature-point views (stress/strain/materialstate) of the working buffer stay valid.</span>
 
 <span class="sd">        The working buffer is seeded from it as well. :meth:`acceptLastState` copies</span>
 <span class="sd">        ``_stateVarsTemp`` *over* ``_stateVarsRef``, and it can run before any element computation</span>
@@ -668,7 +671,7 @@
 <span class="sd">        """</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">values</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[:]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsRef</span></div>
 </div>
 
 </pre></div>

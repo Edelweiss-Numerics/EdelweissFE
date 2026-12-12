@@ -511,6 +511,9 @@ enters the critical time step before it closes, not half an increment late, wher
 one, the entities have not been estimated yet or report none, and no penalty constraint couples a degree of freedom --
 there is nothing to follow, and the step keeps its own increment.
 
+``NED`` runs on an explicit step (``*step, type=adaptiveForExplicitSimulations``), whose time stepper takes the time
+increment the solver enforces; it refuses any other step type.
+
 **What following gives up.** Between two critical time steps taken, the increment is trusted: the courant number covers
 the gradual change of the model in between. Lowered only, the increment of a run that has met a stiff state once stays
 low, and is ready for the next time that state returns. The states this option is meant for are brief, but they tend to

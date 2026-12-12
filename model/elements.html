@@ -436,7 +436,7 @@ element type, which lets a third party contribute an element type through an ent
 <td><p>Reset to the last valid state.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setInitialCondition" title="edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setInitialCondition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setInitialCondition</span></code></a>(stateType, values)</p></td>
-<td><p>Assign initial conditions to the underlying Marmot element</p></td>
+<td><p>Assign initial conditions to the underlying Marmot element.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setMaterial" title="edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setMaterial"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setMaterial</span></code></a>(materialName, materialProperties)</p></td>
 <td><p>Assign a material and material properties to the underlying MarmotElement.</p></td>
@@ -727,7 +727,16 @@ strategies (copy / project / reset).</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setInitialCondition">
 <span class="sig-name descname"><span class="pre">setInitialCondition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stateType</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#edelweissfe.elements.marmotelement.element.MarmotElementWrapper.setInitialCondition" title="Link to this definition"></a></dt>
-<dd><p>Assign initial conditions to the underlying Marmot element</p>
+<dd><p>Assign initial conditions to the underlying Marmot element.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>stateType</strong> – The initial condition, one of <code class="docutils literal notranslate"><span class="pre">mapStateTypes</span></code>.</p></li>
+<li><p><strong>values</strong> – Its values, as many as <code class="docutils literal notranslate"><span class="pre">requiredInitialConditionSizes</span></code> names; any for <code class="docutils literal notranslate"><span class="pre">&quot;initialize</span> <span class="pre">material&quot;</span></code>,
+which reads none.</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -1225,7 +1234,8 @@ updated by the element.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The result.</p>
+<dd class="field-even"><p>The result. A persistent view is a view of the element’s trial state, which <a class="reference internal" href="#edelweissfe.elements.marmotsingleqpelement.element.MarmotMaterialWrappingElement.acceptLastState" title="edelweissfe.elements.marmotsingleqpelement.element.MarmotMaterialWrappingElement.acceptLastState"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptLastState()</span></code></a>
+commits: a value written into it and accepted (as <code class="docutils literal notranslate"><span class="pre">&gt;&gt;setfield</span></code> does) becomes the converged state.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.ndarray</p>
@@ -1663,7 +1673,7 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <td><p>Assign a set of properties to the element.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.setStateVars" title="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.setStateVars"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setStateVars</span></code></a>(values)</p></td>
-<td><p>Overwrite the converged quadrature-point state-variable buffer in place, so the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) stay valid.</p></td>
+<td><p>Overwrite the converged quadrature-point state-variable buffer in place, so the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) of the working buffer stay valid.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">shapeBlock</span></code>(values)</p></td>
 <td><p>The entity's view of the flat array of the values of its block, which it writes its tangent into.</p></td>
@@ -1840,7 +1850,7 @@ updated by the element.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The result.</p>
+<dd class="field-even"><p>The result; a persistent view is a view of the trial state, which <a class="reference internal" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.acceptLastState" title="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.acceptLastState"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptLastState()</span></code></a> commits.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.ndarray</p>
@@ -1922,7 +1932,7 @@ updated by the element.</p>
 <dt class="sig sig-object py" id="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.setStateVars">
 <span class="sig-name descname"><span class="pre">setStateVars</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/elements/base/displacementelementbase.html#DisplacementElementBase.setStateVars"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.setStateVars" title="Link to this definition"></a></dt>
 <dd><p>Overwrite the converged quadrature-point state-variable buffer in place, so
-the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) stay valid.</p>
+the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) of the working buffer stay valid.</p>
 <p>The working buffer is seeded from it as well. <a class="reference internal" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.acceptLastState" title="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.acceptLastState"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptLastState()</span></code></a> copies
 <code class="docutils literal notranslate"><span class="pre">_stateVarsTemp</span></code> <em>over</em> <code class="docutils literal notranslate"><span class="pre">_stateVarsRef</span></code>, and it can run before any element computation
 has populated that working buffer: both explicit solvers process a zero increment first,
@@ -2172,7 +2182,7 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <td><p>Assign a set of properties to the element.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">setStateVars</span></code>(values)</p></td>
-<td><p>Overwrite the converged quadrature-point state-variable buffer in place, so the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) stay valid.</p></td>
+<td><p>Overwrite the converged quadrature-point state-variable buffer in place, so the <code class="docutils literal notranslate"><span class="pre">_stateVars</span></code> per-quadrature-point views (stress/strain/materialstate) of the working buffer stay valid.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">shapeBlock</span></code>(values)</p></td>
 <td><p>The entity's view of the flat array of the values of its block, which it writes its tangent into.</p></td>
@@ -3577,7 +3587,8 @@ updated by the element.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The result.</p>
+<dd class="field-even"><p>The result. A persistent view is a view of the element’s trial state, which <a class="reference internal" href="#edelweissfe.elements.base.baseelement.BaseElement.acceptLastState" title="edelweissfe.elements.base.baseelement.BaseElement.acceptLastState"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptLastState()</span></code></a>
+commits: a value written into it and accepted (as <code class="docutils literal notranslate"><span class="pre">&gt;&gt;setfield</span></code> does) becomes the converged state.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.ndarray</p>

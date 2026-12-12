@@ -7905,6 +7905,9 @@ system is built by the first <a class="reference internal" href="#edelweissfe.so
 <li><p><strong>outputmanagers</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><a class="reference internal" href="../developer/inputsystem.html#edelweissfe.outputmanagers.base.outputmanagerbase.OutputManagerBase" title="edelweissfe.outputmanagers.base.outputmanagerbase.OutputManagerBase"><em>OutputManagerBase</em></a><em>]</em>) – The output managers.</p></li>
 </ul>
 </dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If the step’s time stepper cannot run on the critical time step this solver enforces.</p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -8549,6 +8552,8 @@ enters the critical time step before it closes, not half an increment late, wher
 (<a class="reference internal" href="../theory/criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>, “Over the next increment”). As long as no estimate is known – no element reports
 one, the entities have not been estimated yet or report none, and no penalty constraint couples a degree of freedom –
 there is nothing to follow, and the step keeps its own increment.</p>
+<p><code class="docutils literal notranslate"><span class="pre">NED</span></code> runs on an explicit step (<code class="docutils literal notranslate"><span class="pre">*step,</span> <span class="pre">type=adaptiveForExplicitSimulations</span></code>), whose time stepper takes the time
+increment the solver enforces; it refuses any other step type.</p>
 <p><strong>What following gives up.</strong> Between two critical time steps taken, the increment is trusted: the courant number covers
 the gradual change of the model in between. Lowered only, the increment of a run that has met a stiff state once stays
 low, and is ready for the next time that state returns. The states this option is meant for are brief, but they tend to

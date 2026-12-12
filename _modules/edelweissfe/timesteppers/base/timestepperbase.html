@@ -207,6 +207,13 @@
     <span class="c1">#: from its own input file.</span>
     <span class="n">checkpointedState</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
+    <span class="c1">#: Whether the stepper can run on a time increment the solver enforces (:meth:`enforceTimeIncrement`), as an</span>
+    <span class="c1">#: explicit solver needs.</span>
+    <span class="n">canEnforceTimeIncrement</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="c1">#: The time increment the solver enforces, or None; set only by a stepper that :attr:`canEnforceTimeIncrement`.</span>
+    <span class="n">enforcedTimeIncrement</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
 <div class="viewcode-block" id="TimeStepperBase.isFinished">
 <a class="viewcode-back" href="../../../../developer/utils.html#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.isFinished">[docs]</a>
     <span class="nd">@abstractmethod</span>

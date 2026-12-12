@@ -137,7 +137,9 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.proposeTimeStep"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.proposeTimeStep()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.rejectTimeStep"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.rejectTimeStep()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.setRestartData"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.setRestartData()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.canEnforceTimeIncrement"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.canEnforceTimeIncrement</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.checkpointedState"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.checkpointedState</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.enforcedTimeIncrement"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.enforcedTimeIncrement</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.identification"><code class="docutils literal notranslate"><span class="pre">TimeStepperBase.identification</span></code></a></li>
 </ul>
 </li>
@@ -170,9 +172,9 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.preventIncrementIncrease"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.preventIncrementIncrease()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.proposeTimeStep"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.proposeTimeStep()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.rejectTimeStep"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.rejectTimeStep()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.canEnforceTimeIncrement"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.canEnforceTimeIncrement</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.checkpointedState"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.checkpointedState</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.currentTime"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.currentTime</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.enforcedTimeIncrement"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.enforcedTimeIncrement</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.finishedStepProgress"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.finishedStepProgress</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.identification"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.identification</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.increment"><code class="docutils literal notranslate"><span class="pre">SimpleTimeStepper.increment</span></code></a></li>
@@ -525,6 +527,7 @@ the incrementation of a simulation step.</p>
 <dt class="field-odd">Attributes<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>checkpointedState</strong></dt><dd></dd>
+<dt><strong>enforcedTimeIncrement</strong></dt><dd></dd>
 </dl>
 </dd>
 </dl>
@@ -716,11 +719,24 @@ increment of a step, the remainder of the step, may be below it.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.canEnforceTimeIncrement">
+<span class="sig-name descname"><span class="pre">canEnforceTimeIncrement</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.canEnforceTimeIncrement" title="Link to this definition"></a></dt>
+<dd><p>Whether the stepper can run on a time increment the solver enforces (<a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.enforceTimeIncrement" title="edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.enforceTimeIncrement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforceTimeIncrement()</span></code></a>), as an
+explicit solver needs.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.checkpointedState">
 <span class="sig-name descname"><span class="pre">checkpointedState</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.checkpointedState" title="Link to this definition"></a></dt>
 <dd><p>The attributes that make up the stepper’s progress within the step, by type; see
 <a class="reference internal" href="../output/outputmanagers.html#module-edelweissfe.utils.checkpointedstate" title="edelweissfe.utils.checkpointedstate"><code class="xref py py-mod docutils literal notranslate"><span class="pre">checkpointedstate</span></code></a>. Not its configuration, which a resumed run takes
 from its own input file.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.enforcedTimeIncrement">
+<span class="sig-name descname"><span class="pre">enforcedTimeIncrement</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.enforcedTimeIncrement" title="Link to this definition"></a></dt>
+<dd><p>The time increment the solver enforces, or None; set only by a stepper that <a class="reference internal" href="#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.canEnforceTimeIncrement" title="edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase.canEnforceTimeIncrement"><code class="xref py py-attr docutils literal notranslate"><span class="pre">canEnforceTimeIncrement</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -753,6 +769,11 @@ after good increments and is cut back after failed ones.</p>
 grow: counted from the step start (the zero increment included), or from the last cutback, which itself counts
 as one. From then on, every further good increment lets the next one grow.</p></li>
 </ul>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>enforcedTimeIncrement</strong></dt><dd></dd>
+</dl>
 </dd>
 </dl>
 <p class="rubric">Methods</p>
@@ -974,6 +995,11 @@ of the stepper’s state.</p>
 <li><p><strong>journal</strong> (<a class="reference internal" href="journal.html#edelweissfe.journal.journal.Journal" title="edelweissfe.journal.journal.Journal"><em>Journal</em></a>) – The journal instance for logging purposes.</p></li>
 </ul>
 </dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>enforcedTimeIncrement</strong></dt><dd></dd>
+</dl>
+</dd>
 </dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
@@ -1137,6 +1163,13 @@ increment of a step, the remainder of the step, may be below it.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.canEnforceTimeIncrement">
+<span class="sig-name descname"><span class="pre">canEnforceTimeIncrement</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.canEnforceTimeIncrement" title="Link to this definition"></a></dt>
+<dd><p>Whether the stepper can run on a time increment the solver enforces (<a class="reference internal" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.enforceTimeIncrement" title="edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.enforceTimeIncrement"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforceTimeIncrement()</span></code></a>), as an
+explicit solver needs.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.checkpointedState">
 <span class="sig-name descname"><span class="pre">checkpointedState</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'currentTime':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'enforcedTimeIncrement':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'finishedStepProgress':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'increment':</span> <span class="pre">&lt;class</span> <span class="pre">'float'&gt;,</span> <span class="pre">'totalIncrements':</span> <span class="pre">&lt;class</span> <span class="pre">'int'&gt;,</span> <span class="pre">'zeroIncrementDone':</span> <span class="pre">&lt;class</span> <span class="pre">'bool'&gt;}</span></span><a class="headerlink" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.checkpointedState" title="Link to this definition"></a></dt>
 <dd><p>The attributes that make up the stepper’s progress within the step, by type; see
@@ -1148,12 +1181,6 @@ from its own input file.</p>
 <dt class="sig sig-object py" id="edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.currentTime">
 <span class="sig-name descname"><span class="pre">currentTime</span></span><a class="headerlink" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.currentTime" title="Link to this definition"></a></dt>
 <dd><p>The start time of the step.</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.enforcedTimeIncrement">
-<span class="sig-name descname"><span class="pre">enforcedTimeIncrement</span></span><a class="headerlink" href="#edelweissfe.timesteppers.simpletimestepper.SimpleTimeStepper.enforcedTimeIncrement" title="Link to this definition"></a></dt>
-<dd><p>The time increment the solver enforces, or None.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1195,7 +1222,30 @@ from its own input file.</p>
 (<a class="reference internal" href="../theory/contact.html#integrated-contact-algorithm"><span class="std std-ref">The integrated formulation, step by step</span></a>): the shape functions of a facet’s <em>parent element face</em>, and
 the quadrature rules used to integrate against them over a flat contact facet.</p>
 <p>Module <code class="docutils literal notranslate"><span class="pre">edelweissfe.utils.parentfacegeometry</span></code></p>
-<span class="target" id="module-edelweissfe.utils.parentfacegeometry"></span><dl class="py function">
+<p id="module-edelweissfe.utils.parentfacegeometry">Parametric geometry of a <em>parent face</em>: the element face a contact facet was cut from, together
+with its own (possibly quadratic) shape functions and the quadrature rules needed to integrate
+over the facets tiling it.</p>
+<p>This is what separates Gauss-point-to-segment contact from the node-based formulation. A node-based
+scheme can only ever deliver a non-negative force to a node, because the force <em>is</em> the spring
+force there. An integrated scheme evaluates a non-negative pressure at quadrature points and
+distributes it with the parent face’s own shape functions, so a node whose shape function is
+negative over part of the face receives a <em>tensile</em> nodal force – which is exactly the consistent
+load of a uniform pressure on a serendipity face (<span class="math notranslate nohighlight">\(-pA/12\)</span> at the corners) and exactly what a
+per-node scheme cannot produce. Without the parent-face basis, quadrature alone changes nothing:
+the flat facets’ own linear shape functions are non-negative, so the corner nodes would keep
+lifting off. See the contact theory documentation.</p>
+<p>Canonical parent-face node orderings, and the parametric coordinates they carry:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">quad8</span></code>: corners <code class="docutils literal notranslate"><span class="pre">c0..c3</span></code> counter-cycling the face, then midsides <code class="docutils literal notranslate"><span class="pre">m0..m3</span></code> with <code class="docutils literal notranslate"><span class="pre">mk</span></code>
+between <code class="docutils literal notranslate"><span class="pre">ck</span></code> and <code class="docutils literal notranslate"><span class="pre">c(k+1)</span></code>; corners at <span class="math notranslate nohighlight">\((\pm 1, \pm 1)\)</span>, midsides at the edge centres.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">quad4</span></code>: corners <code class="docutils literal notranslate"><span class="pre">c0..c3</span></code> only.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">line3</span></code>: end nodes at <span class="math notranslate nohighlight">\(\xi = \mp 1\)</span>, midside at <span class="math notranslate nohighlight">\(\xi = 0\)</span>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">line2</span></code>: end nodes at <span class="math notranslate nohighlight">\(\xi = \mp 1\)</span>.</p></li>
+</ul>
+<p>The mapping from an element’s local node indices to this canonical order is <em>derived</em> from the
+surface element generator’s own face tables rather than transcribed again – see
+<code class="xref py py-func docutils literal notranslate"><span class="pre">canonicalParentFace()</span></code>.</p>
+<dl class="py function">
 <dt class="sig sig-object py" id="edelweissfe.utils.parentfacegeometry.facetQuadratureRule">
 <span class="sig-prename descclassname"><span class="pre">edelweissfe.utils.parentfacegeometry.</span></span><span class="sig-name descname"><span class="pre">facetQuadratureRule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nFacetNodes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nPoints</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/parentfacegeometry.html#facetQuadratureRule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.parentfacegeometry.facetQuadratureRule" title="Link to this definition"></a></dt>
 <dd><p>The quadrature rule for one contact facet, in the facet’s own barycentric coordinates.</p>

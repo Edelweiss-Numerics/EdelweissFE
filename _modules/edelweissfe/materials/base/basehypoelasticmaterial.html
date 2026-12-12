@@ -176,6 +176,10 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">BaseHypoElasticMaterial</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Base material class for a hypo elastic material.</span>
 
+<span class="sd">    Stresses and strain increments are 6 component Voigt vectors in Marmot's order ``(11, 22, 33, 12, 13, 23)``, the</span>
+<span class="sd">    strains with engineering shear strains, and the tangent ``dStress_dStrain`` follows the same order (see</span>
+<span class="sd">    :mod:`edelweissfe.utils.voigtnotation`). This makes a Python material and a Marmot material interchangeable.</span>
+
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    materialProperties</span>

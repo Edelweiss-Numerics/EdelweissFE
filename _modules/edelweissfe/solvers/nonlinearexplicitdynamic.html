@@ -876,7 +876,20 @@
 <span class="sd">            The field output controller.</span>
 <span class="sd">        outputmanagers</span>
 <span class="sd">            The output managers.</span>
+
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">        ValueError</span>
+<span class="sd">            If the step's time stepper cannot run on the critical time step this solver enforces.</span>
 <span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">step</span><span class="o">.</span><span class="n">timeStepper</span><span class="o">.</span><span class="n">canEnforceTimeIncrement</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"</span><span class="si">{:}</span><span class="s2">: step </span><span class="si">{:}</span><span class="s2"> runs on a </span><span class="si">{:}</span><span class="s2">, which cannot take the critical time step this solver enforces; use "</span>
+                <span class="s2">"'*step, type=adaptiveForExplicitSimulations'"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">identification</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">number</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">timeStepper</span><span class="o">.</span><span class="n">identification</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">validateModelCapabilities</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 
