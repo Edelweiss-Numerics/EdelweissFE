@@ -583,7 +583,8 @@ class BaseElement(BaseNodeCouplingEntity, SystemMatrixContributorBase):
         Returns
         -------
         np.ndarray
-            The result.
+            The result. A persistent view is a view of the element's trial state, which :meth:`acceptLastState`
+            commits: a value written into it and accepted (as ``>>setfield`` does) becomes the converged state.
         """
 
     @abstractmethod

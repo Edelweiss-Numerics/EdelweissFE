@@ -207,8 +207,8 @@ class DisplacementTLElement(DisplacementElementBase):
         # assume it's plain strain if it's not given by user
         K = K_ if K_.ndim == 2 else np.reshape(K_, (self._nDof, self._nDof))
 
-        # get current state Vars
-        self._stateVarsTemp = [self._stateVarsRef[i].copy() for i in range(self._nInt)].copy()
+        # the trial state starts from the converged state
+        self._stateVarsTemp[:] = self._stateVarsRef
         # compute the deformation gradient
         self._F = computeDeformationGradient(U, self.nablaN, self._nInt, self._nNodes, dim)
         if not self._isHyperelastic:
@@ -285,8 +285,8 @@ class DisplacementTLElement(DisplacementElementBase):
         """
 
         dim = self.nSpatialDimensions
-        # get current state Vars
-        self._stateVarsTemp = [self._stateVarsRef[i].copy() for i in range(self._nInt)].copy()
+        # the trial state starts from the converged state
+        self._stateVarsTemp[:] = self._stateVarsRef
         # compute the deformation gradient
         self._F = computeDeformationGradient(U, self.nablaN, self._nInt, self._nNodes, dim)
         if not self._isHyperelastic:
@@ -384,5 +384,5 @@ class DisplacementTLElement(DisplacementElementBase):
         nStateVars = self._stateVarsRef.size
         self._stateVarsRef[:] = values[:nStateVars].reshape(self._stateVarsRef.shape)
         self._Eold[:] = values[nStateVars:].reshape(self._Eold.shape)
-        self._stateVarsTemp = self._stateVarsRef.copy()
+        self._stateVarsTemp[:] = self._stateVarsRef
         self._E = self._Eold.copy()
