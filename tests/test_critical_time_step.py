@@ -121,7 +121,7 @@ class _Entities:
     def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
         M = np.asarray(M)
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            _gershgorinEstimate(self.K, M), np.arange(len(M)), _rowSums(self.K, M)
+            _gershgorinEstimate(self.K, M), np.arange(len(M)), _rowSums(self.K, M), np.ones(len(M), dtype=bool)
         )
 
 
@@ -454,7 +454,7 @@ def test_the_penalty_springs_added_where_they_act_bound_the_exact_eigenvalue(sti
         ofTheElements.estimate(system, {element: None for element in elements})
         ofTheEntities = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
         ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-        ofTheConstraints.estimate(system, s * (np.abs(Kc) @ s), ofTheElements, ofTheEntities)
+        ofTheConstraints.estimate(system, s * (np.abs(Kc) @ s), ofTheElements, ofTheEntities, np.ones(nDof))
 
         estimate = min(ofTheElements.value, ofTheConstraints.value)
         assert estimate <= exact * (1 + 1e-12)
@@ -477,11 +477,15 @@ def test_a_constraint_at_degrees_of_freedom_of_slow_elements_does_not_lower_the_
 
     rowSums = np.array([0.0, 0.0, 10.0, 10.0])
     ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-    ofTheConstraints.estimate(system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA))
+    ofTheConstraints.estimate(
+        system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA), np.ones(4)
+    )
     assert ofTheConstraints.value == ofTheElements.value == stiff.criticalTimeStep
 
     rowSums[1] = 10.0
-    ofTheConstraints.estimate(system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA))
+    ofTheConstraints.estimate(
+        system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA), np.ones(4)
+    )
     assert ofTheConstraints.value == pytest.approx(2 / np.sqrt((2 / stiff.criticalTimeStep) ** 2 + 10.0), rel=1e-14)
 
 
@@ -558,6 +562,68 @@ def test_the_default_bound_over_the_next_increment_takes_the_largest_entries_of_
     assert lastU is U and lastTimeStep is timeStep
 
 
+def test_the_elements_add_the_rows_of_a_field_integrated_by_forward_euler_to_a_rate():
+    """A penalty on a field integrated by forward Euler at the degrees of freedom of finite elements (a tied first-order
+    nonlocal field) has its row scaled by the damping, :math:`r = k/c`: a rate, which the elements' estimate takes as
+    :math:`2/r` -- the elements bound no rate of their own there --, exact for a dashpot held by the penalty alone,
+    whose forward Euler step amplifies by :math:`|1 - \\Delta t\\, k/c|`; the same row at a degree of freedom
+    integrated by central differences adds to the squared frequency of the elements there."""
+
+    stiff = _ElementWithItsEigenvalue(np.array([0, 1]), np.array([[100.0, -100.0], [-100.0, 100.0]]), np.ones(2))
+    system = _systemOf([stiff], 2)
+    ofTheElements = CriticalTimeStepOfTheElements()
+    ofTheElements.estimate(system, {stiff: None})
+    penalty, damping = 1e6, 2.0
+    rowSums = np.array([0.0, penalty / damping])
+
+    ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
+    entities = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
+    ofTheConstraints.estimate(system, rowSums, ofTheElements, entities, np.array([1.0, 0.0]))
+    assert ofTheConstraints.value == pytest.approx(2 * damping / penalty, rel=1e-14)
+    assert ofTheConstraints.value < stiff.criticalTimeStep
+    assert abs(1 - ofTheConstraints.value * penalty / damping) == pytest.approx(1.0, rel=1e-12)
+
+    ofTheConstraints.estimate(system, rowSums, ofTheElements, entities, np.ones(2))
+    assert ofTheConstraints.value == pytest.approx(
+        2 / np.sqrt((2 / stiff.criticalTimeStep) ** 2 + penalty / damping), rel=1e-14
+    )
+
+
+class _EntitiesWithAFirstOrderDegreeOfFreedom:
+    """Entities whose estimate (of the value one) holds a degree of freedom with an inertia and one with a damping
+    alone, integrated by forward Euler."""
+
+    def __init__(self):
+        self.numbering = object()
+
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
+        M = np.asarray(M)
+        return CriticalTimeStepEstimateFromTheBoundOfEachDof(1.0, np.arange(len(M)), np.ones(len(M)), M > 0.0)
+
+
+def test_the_entities_scale_the_rows_of_a_field_integrated_by_forward_euler_by_the_fall_itself_when_due():
+    """Whether the entities are due with the penalty constraints: their critical time step may have fallen to ``fall``
+    times its estimate, their squared frequencies grown by :math:`1/\\mathrm{fall}^2`, their rates by
+    :math:`1/\\mathrm{fall}` only. A row at a degree of freedom integrated by forward Euler is scaled by ``fall``: with
+    the rate of the row alone, :math:`2/r`, below the time increment in use the entities are due, however far their own
+    estimate has fallen -- scaled by :math:`\\mathrm{fall}^2`, as a squared frequency, the check would see
+    :math:`2/(\\mathrm{fall}\\, r)` instead, above it."""
+
+    system = _EntitiesWithAFirstOrderDegreeOfFreedom()
+    M, C = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+    criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
+    criticalTimeStep.estimate(system, M, C, None, 0)
+    inUse, increment = 0.5, 5
+    fall = (1 - DELTA) ** increment
+    assert criticalTimeStep.criticalTimeStepAtWorst(increment, M, C) == pytest.approx(fall)
+    assert fall > inUse
+
+    rowOfTheRate = 2 / inUse * (1 + 0.5 * (1 / fall - 1))
+    assert 2 / rowOfTheRate < inUse < 2 / (fall * rowOfTheRate)
+    assert criticalTimeStep.isDue(system, increment, M, C, inUse, np.array([0.0, rowOfTheRate]))
+    assert not criticalTimeStep.isDue(system, increment, M, C, inUse, np.array([0.0, 0.5 * rowOfTheRate]))
+
+
 def test_the_entities_with_the_penalty_constraints_are_estimated_anew_when_their_combined_margin_may_be_used_up():
     """Where a penalty constraint couples the entities' degrees of freedom, the margin of their last estimate is the one
     with the constraint's row sums of now added: with the rows of a stiff constraint the estimate is due at once, with
@@ -618,6 +684,7 @@ def _penaltyEstimateWithMultiPointConstraints(elements, lumpedMass, Kc, transfor
         _rowSumsWithMultiPointConstraints(Kc, folded, transformation),
         ofTheElements,
         CriticalTimeStepOfEntitiesWithOwnInertia(DELTA),
+        np.ones(len(lumpedMass)),
         transformation,
     )
     return min(ofTheElements.value, ofTheConstraints.value)

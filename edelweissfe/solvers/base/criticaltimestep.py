@@ -56,7 +56,7 @@ The theory, and what the estimates do not see, are explained in :doc:`/theory/cr
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -114,22 +114,39 @@ class CriticalTimeStepEstimateOfTheDofs(CriticalTimeStepEstimate, ABC):
 class CriticalTimeStepEstimateFromTheBoundOfEachDof(CriticalTimeStepEstimateOfTheDofs):
     """A part's estimate from one upper bound of the squared frequency per degree of freedom, :math:`\\omega_i^2`: the
     critical time step with the penalty constraints is :math:`2 / \\sqrt{\\max_i (\\omega_i^2 + r_i)}` over the degrees
-    of freedom the constraints couple, or the part's own where that is smaller. The finite elements give it, with the
-    largest squared frequency of the elements at each degree of freedom
+    of freedom integrated by central differences the constraints couple, or the part's own where that is smaller. The
+    finite elements give it, with the largest squared frequency of the elements at each degree of freedom
     (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).
 
+    At a degree of freedom integrated by forward Euler (a field with a damping and no inertia), the row :math:`r_i` is
+    scaled by the damping and adds to a rate, :math:`\\Delta t \\le 2 / \\max_i (\\lambda_i + r_i)`. The part bounds no
+    rate of such a field (Marmot's elements leave the forward Euler limit of a first-order nonlocal field unbounded), so
+    :math:`\\lambda_i = 0` there: the rows of the constraints are bounded alone, the part's own rate stays outside the
+    estimate, as it is without them (see :doc:`/theory/criticaltimestep`, "A penalty on a field integrated by forward
+    Euler").
+
     Besides ``value`` and ``dofs``, its field ``squaredFrequencies`` holds the upper bound of the squared frequency of
-    each degree of freedom, in the order of ``dofs``.
+    each degree of freedom, and ``integratedByCentralDifferences`` whether it is integrated by central differences
+    (True) or by forward Euler (False, its squared frequency unused), both in the order of ``dofs``.
     """
 
     squaredFrequencies: np.ndarray
+    integratedByCentralDifferences: np.ndarray
 
     def criticalTimeStep(self, rowSumsOfThePenaltyConstraints: np.ndarray) -> float:
         rowSums = rowSumsOfThePenaltyConstraints[self.dofs]
         coupled = rowSums > 0.0
-        if not coupled.any():
-            return self.value
-        return min(self.value, 2.0 / np.sqrt(np.max(self.squaredFrequencies[coupled] + rowSums[coupled])))
+        criticalTimeStep = self.value
+        coupledOfSecondOrder = coupled & self.integratedByCentralDifferences
+        if coupledOfSecondOrder.any():
+            largestSquaredFrequency = np.max(
+                self.squaredFrequencies[coupledOfSecondOrder] + rowSums[coupledOfSecondOrder]
+            )
+            criticalTimeStep = min(criticalTimeStep, 2.0 / np.sqrt(largestSquaredFrequency))
+        coupledOfFirstOrder = coupled & ~self.integratedByCentralDifferences
+        if coupledOfFirstOrder.any():
+            criticalTimeStep = min(criticalTimeStep, 2.0 / np.max(rowSums[coupledOfFirstOrder]))
+        return criticalTimeStep
 
 
 class CriticalTimeStepOfAPart:
@@ -210,9 +227,10 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
         self._elements = []
         self._criticalTimeStepOfElement = np.zeros(0)
         #: The estimate from the bound of each degree of freedom (:meth:`estimateFromTheBoundOfEachDof`), and the
-        #: numbering and the multi-point constraints it is of.
+        #: numbering, the order of integration of the degrees of freedom and the multi-point constraints it is of.
         self._estimateFromTheBoundOfEachDof = None
         self._numberingOfThatEstimate = None
+        self._integratedByCentralDifferencesOfThatEstimate = None
         self._mpcTransformationOfThatEstimate = None
 
     def isDue(self, system) -> bool:
@@ -254,12 +272,16 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
         self._take(CriticalTimeStepEstimate(np.min(self._criticalTimeStepOfElement, initial=np.inf)))
 
     def estimateFromTheBoundOfEachDof(
-        self, system, mpcTransformation=None
+        self, system, integratedByCentralDifferences: np.ndarray, mpcTransformation=None
     ) -> CriticalTimeStepEstimateFromTheBoundOfEachDof:
         """The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the
         bound of its squared frequency, the largest squared frequency of the elements there, :math:`\\omega_i^2 =
-        \\max_{e \\ni i} (2 / \\Delta t_e)^2`. Formed anew for every numbering, from the elements' critical time steps
-        of the last estimate; its ``value`` is the smallest of them.
+        \\max_{e \\ni i} (2 / \\Delta t_e)^2`, and whether it is integrated by central differences: the elements bound
+        no rate of a degree of freedom integrated by forward Euler
+        (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`). The bounds are formed anew for every numbering, from
+        the elements' critical time steps of the last estimate; its ``value`` is the smallest of them. The order of
+        integration is taken anew for every vector given (a model with particles derives it in every increment), at the
+        cost of an index into it.
 
         With multi-point constraints, a slave moves with its masters, and an element at the slave acts on the masters
         (through :math:`T^T K T`): a master takes the largest squared frequency of the elements at it and at its slaves
@@ -271,6 +293,9 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
         ----------
         system
             The discrete system, whose numbering the estimate is of.
+        integratedByCentralDifferences
+            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+            Euler or not at all.
         mpcTransformation
             The condensation of the multi-point constraints of the discrete system; None if it has none.
 
@@ -298,11 +323,23 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
                 ofTheElements[dofs] = 1.0
                 dofs = np.flatnonzero(mpcTransformation.foldLargestOntoMasters(ofTheElements))
                 squaredFrequencies = mpcTransformation.foldLargestOntoMasters(squaredFrequencies)
+            # Of the central differences everywhere until the order is taken, below.
             self._estimateFromTheBoundOfEachDof = CriticalTimeStepEstimateFromTheBoundOfEachDof(
-                np.min(self._criticalTimeStepOfElement, initial=np.inf), dofs, squaredFrequencies[dofs]
+                np.min(self._criticalTimeStepOfElement, initial=np.inf),
+                dofs,
+                squaredFrequencies[dofs],
+                np.ones(len(dofs), dtype=bool),
             )
             self._numberingOfThatEstimate = system.numbering
             self._mpcTransformationOfThatEstimate = mpcTransformation
+            self._integratedByCentralDifferencesOfThatEstimate = None
+        if self._integratedByCentralDifferencesOfThatEstimate is not integratedByCentralDifferences:
+            estimate = self._estimateFromTheBoundOfEachDof
+            self._estimateFromTheBoundOfEachDof = replace(
+                estimate,
+                integratedByCentralDifferences=np.asarray(integratedByCentralDifferences)[estimate.dofs] != 0.0,
+            )
+            self._integratedByCentralDifferencesOfThatEstimate = integratedByCentralDifferences
         return self._estimateFromTheBoundOfEachDof
 
 
@@ -527,9 +564,11 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a
             damping alone) it did not have at the last estimate, and when the critical time step at worst
             (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints
-            that couple the entities' degrees of freedom: their row sums are those of now, the entities' stiffness may
-            have grown by the square of the same factor as in :meth:`criticalTimeStepAtWorst`. The penalty constraints
-            make nothing due where the last estimate is none (a discrete system whose entities give no estimate).
+            that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared
+            frequencies may have grown by the square of the inverse of the same factor as in
+            :meth:`criticalTimeStepAtWorst`, their rates of a field integrated by forward Euler by its inverse. The
+            penalty constraints make nothing due where the last estimate is none (a discrete system whose entities give
+            no estimate).
         """
 
         if self._numbering is not system.numbering:
@@ -549,12 +588,16 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             or not np.any(rowSumsOfThePenaltyConstraints[self.lastEstimate.dofs] > 0.0)
         ):
             return False
-        # With the entities' stiffness grown by 1/fall^2, their critical time step with the constraints is fall times
-        # the one with the constraints' row sums scaled by fall^2.
+        # With the entities' critical time step fallen to fall times, their squared frequencies have grown by at most
+        # 1/fall^2 and their rates (of the degrees of freedom integrated by forward Euler) by at most 1/fall; so their
+        # critical time step with the constraints is at least fall times the one with the constraints' row sums scaled
+        # by fall^2 at the degrees of freedom with an inertia, by fall at those with a damping alone.
         massFactor, stiffnessFactor = self._fallSinceTheEstimate(increment, lumpedInertia, lumpedDamping)
         fall = massFactor * stiffnessFactor
+        scalingOfTheRows = np.where(hasInertia, fall**2, fall)
         return (
-            fall * self.lastEstimate.criticalTimeStep(fall**2 * rowSumsOfThePenaltyConstraints) < criticalTimeStepInUse
+            fall * self.lastEstimate.criticalTimeStep(scalingOfTheRows * rowSumsOfThePenaltyConstraints)
+            < criticalTimeStepInUse
         )
 
     def withThePenaltyConstraints(self, rowSumsOfThePenaltyConstraints: np.ndarray) -> float:
@@ -672,6 +715,15 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     has no critical time step of its own: it raises the frequencies of the degrees of freedom it couples, so it lowers
     the critical time step only where it acts, and only by what it adds there.
 
+    On a field integrated by forward Euler (a first-order nonlocal field, with a damping and no inertia), :math:`M` is
+    the lumped damping and :math:`r_i` adds to the rate the part bounds, :math:`\\Delta t \\le 2/\\max_i(\\lambda_i +
+    r_i)` -- a tie of a nonlocal field (:ref:`a nonlocal field across the tie <contact-tie-fields>`). The entities that
+    carry their own inertia bound the fields of either order, each in its own block, and take the rows there; the
+    finite elements bound no rate of such a field (Marmot's elements leave a first-order nonlocal field unbounded), so
+    their bound takes the rows of those fields with :math:`\\lambda_i = 0`
+    (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`): the constraints' rate is bounded, the elements' own is
+    not, as without the constraints.
+
     **The value is not the constraints' own.** It is the critical time step of the parts *with* the constraints' rows
     added at the degrees of freedom they couple, so it is never above the parts' own estimates as they were when it was
     taken; and a part estimated anew is estimated before it (the elements of a new mesh, the entities right before it),
@@ -715,6 +767,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOfThePenaltyConstraints: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation=None,
     ):
         """Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the
@@ -731,6 +784,9 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the finite elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+            Euler or not at all: whether the elements add its row to a squared frequency or to a rate.
         mpcTransformation
             The condensation of the multi-point constraints of the discrete system; None if it has none
             (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).
@@ -738,7 +794,14 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
 
         self._take(
             CriticalTimeStepEstimate(
-                self._withTheRowSums(system, rowSumsOfThePenaltyConstraints, elements, entities, mpcTransformation)
+                self._withTheRowSums(
+                    system,
+                    rowSumsOfThePenaltyConstraints,
+                    elements,
+                    entities,
+                    integratedByCentralDifferences,
+                    mpcTransformation,
+                )
             )
         )
 
@@ -748,6 +811,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOverTheNextIncrement: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation=None,
     ):
         """Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints
@@ -766,12 +830,15 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the finite elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for
+            :meth:`estimate`.
         mpcTransformation
             The condensation of the multi-point constraints of the discrete system; None if it has none.
         """
 
         overTheNextIncrement = self._withTheRowSums(
-            system, rowSumsOverTheNextIncrement, elements, entities, mpcTransformation
+            system, rowSumsOverTheNextIncrement, elements, entities, integratedByCentralDifferences, mpcTransformation
         )
         if overTheNextIncrement < self.value:
             self.lastEstimate = CriticalTimeStepEstimate(overTheNextIncrement)
@@ -782,6 +849,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         rowSumsOfThePenaltyConstraints: np.ndarray,
         elements: CriticalTimeStepOfTheElements,
         entities: CriticalTimeStepOfEntitiesWithOwnInertia,
+        integratedByCentralDifferences: np.ndarray,
         mpcTransformation,
     ) -> float:
         """The critical time step of the parts, as last estimated, with the row sums of the penalty constraints added
@@ -797,6 +865,10 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step of the elements, as last estimated.
         entities
             The critical time step of the entities that carry their own inertia, as last estimated.
+        integratedByCentralDifferences
+            One where a degree of freedom is integrated by central differences, zero elsewhere: the elements add its row
+            to a squared frequency there, to a rate where it is integrated by forward Euler; the entities know the order
+            of their own blocks.
         mpcTransformation
             The condensation of the multi-point constraints; None without.
 
@@ -807,8 +879,8 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
         """
 
         return min(
-            elements.estimateFromTheBoundOfEachDof(system, mpcTransformation).criticalTimeStep(
-                rowSumsOfThePenaltyConstraints
-            ),
+            elements.estimateFromTheBoundOfEachDof(
+                system, integratedByCentralDifferences, mpcTransformation
+            ).criticalTimeStep(rowSumsOfThePenaltyConstraints),
             entities.withThePenaltyConstraints(rowSumsOfThePenaltyConstraints),
         )

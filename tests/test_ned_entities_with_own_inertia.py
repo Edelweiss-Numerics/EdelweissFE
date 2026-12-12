@@ -198,6 +198,7 @@ class SystemOfMassesOnSprings(DiscreteSystem):
             2.0 / np.sqrt(squaredFrequencies.max()),
             np.concatenate([self.locations[entity] for entity in entities]),
             np.repeat(squaredFrequencies, [entity.nDof for entity in entities]),
+            np.ones(sum(entity.nDof for entity in entities), dtype=bool),
         )
 
     def _onTheNodes(self, valueOf) -> DofVector:
@@ -316,7 +317,10 @@ class SystemOfMassesOnSpringsWhoseCriticalTimeStepIsNotANumber(SystemOfMassesOnS
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            np.nan, estimate.dofs, np.full_like(estimate.squaredFrequencies, np.nan)
+            np.nan,
+            estimate.dofs,
+            np.full_like(estimate.squaredFrequencies, np.nan),
+            estimate.integratedByCentralDifferences,
         )
 
 
@@ -337,7 +341,7 @@ class SystemOfMassesOnSpringsReportingNoCriticalTimeStep(SystemOfMassesOnSprings
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            np.inf, estimate.dofs, np.zeros_like(estimate.squaredFrequencies)
+            np.inf, estimate.dofs, np.zeros_like(estimate.squaredFrequencies), estimate.integratedByCentralDifferences
         )
 
 
@@ -361,7 +365,10 @@ class SystemWhoseCarriedWeightsFallBehind(SystemOfMassesOnSprings):
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            factor * estimate.value, estimate.dofs, estimate.squaredFrequencies / factor**2
+            factor * estimate.value,
+            estimate.dofs,
+            estimate.squaredFrequencies / factor**2,
+            estimate.integratedByCentralDifferences,
         )
 
 

@@ -186,6 +186,18 @@ is taken with the larger of the two: :math:`\Lambda` of the elements, and the pa
 added. This is not proven: the elements' argument needs the Rayleigh quotient, which the unsymmetric particles do not
 have, and the particles' needs a bound per block, which the elements do not give.
 
+**A penalty on a field integrated by forward Euler** (the tie of a first-order nonlocal field,
+:ref:`a nonlocal field across the tie <contact-tie-fields>`). Its row sums are scaled by the lumped damping,
+:math:`r_i = \sum_j |K^\mathrm{c}_{ij}| / \sqrt{C_i C_j}`, which bounds the rate
+:math:`\lambda(\boldsymbol{C}^{-1}\boldsymbol{K})` as the mass-scaled rows bound :math:`\omega^2`: added to the rate
+of a part, :math:`\Delta t \le 2/\max_i(\lambda_i + r_i)` -- the argument above, with the damping lent instead of
+the mass. For a dashpot :math:`c` held by a penalty :math:`k` alone, :math:`r = k/c` and the estimate is the exact
+:math:`2c/k`. The particles bound their first-order fields in their own block and take the rows there. The finite
+elements bound no rate of a first-order field -- Marmot's elements leave the forward Euler limit of a first-order
+nonlocal field unbounded --, so at their degrees of freedom :math:`\lambda_i = 0`: the rows of the constraints are
+bounded alone, :math:`\Delta t \le 2/\max_i r_i` over the first-order degrees of freedom they couple, and the
+elements' own rate stays outside the estimate, as it is without the constraints ("What the estimate does not see").
+
 **With multi-point constraints** (a ``tie`` of a fine mesh to a coarse one, hanging nodes), a slave moves with its
 masters, :math:`u_s = \sum_a N_{sa} u_a`, and the system that oscillates is the condensed one,
 :math:`\boldsymbol{T}^T \boldsymbol{K} \boldsymbol{T}` over the independent degrees of freedom :math:`\boldsymbol{y}`,
@@ -355,8 +367,10 @@ The parts' estimates cover the stiffness of the parts themselves, and the penalt
   bounded from its tangent has in its bound what its tangent holds.
 * **A constraint that couples particles and finite elements at once**: taken with the larger of the two arguments,
   which is not proven (see "The particles").
-* **A penalty on a field integrated by forward Euler** (a field with a damping and no inertia): its rows are added to
-  no estimate.
+* **The rate of a field integrated by forward Euler at the degrees of freedom of finite elements** (a first-order
+  nonlocal field, with a damping and no inertia): Marmot's elements do not bound it. A penalty on such a field adds
+  its rows to a rate of zero there, so the rate of the constraint is in the estimate, the elements' own is not ("A
+  penalty on a field integrated by forward Euler").
 * **A constraint that bounds nothing**: one that gives neither a tangent nor its springs, and says so; its stiffness
   stays outside the estimate.
 * **The tangent of a rate-dependent material.** The stiffness the particles are estimated with is that of a zero
@@ -430,8 +444,11 @@ estimate of the particles is above the increment in use by some factor :math:`m`
 :math:`\ln m / -\ln(1-\delta)` increments, unless their masses fall faster than expected.
 
 Where penalty constraints couple the particles, the same critical time step at worst is kept for the particles' rows
-with the constraints added: the particles' stiffness may have grown by :math:`1/f^2`, :math:`f = \min(1,
-\sqrt{\alpha}, \beta)(1 - \delta)^n`, the constraints' rows are those of now. The particles are estimated anew also
+with the constraints added: with :math:`f = \min(1, \sqrt{\alpha}, \beta)(1 - \delta)^n`, the particles' squared
+frequencies may have grown by :math:`1/f^2`, the rates of their first-order fields by :math:`1/f`, and the
+constraints' rows, those of now, are scaled alike -- by :math:`f^2` where a degree of freedom has an inertia, by
+:math:`f` where it has a damping alone --, so that the critical time step with them is :math:`f` times the one of the
+estimate with the scaled rows. The particles are estimated anew also
 when ``courant-number`` times that one falls below the time increment in use -- the margin a contact at the particles'
 nodes leaves is smaller than their own.
 

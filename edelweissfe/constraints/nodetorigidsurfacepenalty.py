@@ -154,11 +154,18 @@ class Constraint(ConstraintBase, MeshDependent):
         )
 
     @classmethod
-    def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal: "Journal") -> "Constraint":
+    def fromConstraintDefinition(
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal",
+        subKeywordOptions: dict[str, list[dict]] | None = None,
+    ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition. See
         :class:`~edelweissfe.constraints.base.constraintbase.ConstraintBase` for why this is
         separate from ``__init__``."""
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
         return cls(name, model, model.nodeSets[configuration.nSet], journal, configuration=configuration)
 
     def _rebuildFromNodes(self) -> None:

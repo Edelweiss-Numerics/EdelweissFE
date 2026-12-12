@@ -189,6 +189,7 @@ def _run(tmp_path, monkeypatch, deck: str) -> list[Increment]:
             solver._rowSumsOfThePenaltyConstraints(U, dU, timeStep),
             solver._criticalTimeStepOfTheElements,
             solver._criticalTimeStepOfTheEntities,
+            solver._secondOrderMask,
             solver.mpcTransformation,
         )
         return estimate.value
