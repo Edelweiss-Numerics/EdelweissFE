@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -29,21 +30,22 @@
 """
 A penalty based unilateral contact constraint between a deformable slave surface and a deformable
 master surface, both represented by flat contact facet elements (:mod:`~edelweissfe.elements.
-contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`).
+contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`)
+or by whole element faces, which are cut into the facets the generator would cut from them.
 The slave surface's nodes act as the contact points; each slave node's penalty force is weighted by
-its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets, evaluated
-in the reference configuration, times the thickness of their sections in a plane model), so ``penalty`` has the
-meaning of an interface stiffness modulus per unit area, and the contact response converges under slave surface
-refinement. An axisymmetric model is refused: use
-:mod:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty` with ``contactPoints=nodes`` there.
+its tributary area (the sum of its area shares over its incident slave facets, assigned by the surface element
+generator and evaluated in the reference configuration, times the thickness of their sections in a plane model, or
+the consistent ring areas in an axisymmetric one), so ``penalty`` has the meaning of an interface stiffness modulus
+per unit area, and the contact response converges under slave surface refinement.
 
 This constraint is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: if either surface's
 source solid elements are refined mid-run (e.g. by :mod:`~edelweissfe.modelmodifiers.adaptivity.
 hadaptivity`), it regenerates that side's facets from the current (refined) ``*surface`` definition
 and rebinds its cached facet list/reference coordinates at its own next :meth:`updateConnectivity`
 tick -- no separate wiring needed. A retained slave node (same across the rebuild, by ``Node``
-identity) keeps its frictional history and augmented-Lagrange multiplier; a newly exposed one
-starts at rest.
+identity) keeps its frictional history and augmented-Lagrange multiplier; a new one takes the
+frictional history interpolated from the old slave facet it lies on, with the parent face's shape
+functions (Wriggers 2006, Eq. 14.86), and starts without multiplier.
 """
 
 from dataclasses import dataclass, replace
@@ -51,12 +53,20 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
+from edelweissfe.constraints.base.contactadjust import adjustField, adjustSlaveNodes
+from edelweissfe.constraints.base.contactdamping import (
+    ExplicitContactDamping,
+    contactDampingField,
+    criticalDampingCoefficient,
+)
 from edelweissfe.constraints.base.contactpointsatslavenodes import (
     tributaryAreasOfSlaveNodes,
 )
+from edelweissfe.constraints.base.contactpointsonslavesurface import numberOfParentFaces
 from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
     ForcesOnlyExplicitEvaluation,
 )
+from edelweissfe.constraints.base.frictionalcontact import FrictionalContact
 from edelweissfe.constraints.base.frozencontactsearch import (
     FrozenContactSearch,
     packAssignment,
@@ -64,12 +74,22 @@ from edelweissfe.constraints.base.frozencontactsearch import (
     unpackAssignment,
     unpackPerPointArrays,
 )
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw
+from edelweissfe.constraints.base.penaltylaw import (
+    clearanceField,
+    contactPenaltyLaw,
+    contactTypeField,
+    continuedPenaltyForce,
+    pressureOverclosureTableField,
+    resolvePressureOverclosure,
+    uzawaPenaltyForce,
+    validatedContactType,
+)
 from edelweissfe.constraints.base.penaltysprings import (
     SpringGradientOnOwnNodes,
     addBoundOfAbsoluteStiffnessOfSprings,
     smallestGapsWithin,
 )
+from edelweissfe.generators.surfaceelementgenerator import asFacets
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
@@ -77,10 +97,19 @@ from edelweissfe.numerics.systemmatrixcontributor import localEntriesOfSubBlocks
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.contactfriction import (
+    HISTORY_DISTANCE_FACTOR,
+    CoulombFriction,
+    characteristicFacetSize,
+    frictionCoefficientField,
+    historyInterpolation,
+    slipToleranceField,
+    tangentPenaltyField,
+)
 from edelweissfe.utils.facetcontactgeometry import (
     closestFacetCandidates,
     closestFacets,
-    cosOfSmoothNormalChangeLimit,
+    facetHistoryPatches,
     facetNormalAndMeasure,
     line2GapGradientHessian,
     line2Projection,
@@ -109,7 +138,7 @@ class _ContactOfSlave:
     #: :math:`\bar{n}`, the unit normal of the facet.
     normal: np.ndarray
     #: The normal force (the law's and the multiplier's), negative in contact; None for an open gap without a
-    #: multiplier: no force and no spring.
+    #: pressing multiplier: no force and no spring.
     normalForce: float | None
     #: The stiffness of the normal force, :math:`\mathrm{d}f/\mathrm{d}g`.
     stiffness: float
@@ -122,41 +151,37 @@ class NodeToDeformableSurfacePenaltySchema:
 
     The update-type option is spelled ``type`` in the input file but the field is named
     ``contactType`` here -- a dataclass field literally called ``type`` would shadow the builtin,
-    which this project's conventions avoid. ``penalty`` is declared ``required=True``, but is
-    still given a ``default=None`` so the schema remains constructible on its own;
-    ``buildSchemaFromOptions`` still enforces that an ``.inp`` file supplies it.
+    which this project's conventions avoid. ``penalty`` is required unless ``type=tabular``, which the
+    constraint checks.
     ``augmentedLagrange`` is a real ``bool`` field (see :func:`edelweissfe.utils.schema.coerceValue`
     for how string option values are coerced to it).
     """
 
     slaveSurface: str | None = schemaField(
-        description="The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) "
-        "forming the slave surface; its nodes act as the contact points, penalty-weighted by their "
-        "tributary areas.",
+        description="The element set forming the slave surface: contact facets from the surface element "
+        "generator (Tria3ContactFacet/Line2ContactFacet) or whole element faces (CONQUAD4/CONQUAD8/CONLINE2/"
+        "CONLINE3, e.g. from a mesh generator), which are cut into the facets the generator would cut "
+        "from them; its nodes act as the contact points, penalty-weighted by their tributary areas.",
         dtype=str,
         default=None,
         required=True,
     )
     masterSurface: str | None = schemaField(
-        description="The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) "
-        "forming the master surface.",
+        description="The element set forming the master surface: contact facets or whole element faces, "
+        "as for slaveSurface.",
         dtype=str,
         default=None,
         required=True,
     )
     penalty: float | None = schemaField(
-        description="The numerical penalty value, an interface stiffness modulus per unit slave " "surface area.",
+        description="The numerical penalty value, an interface stiffness modulus per unit slave surface area. "
+        "Required, except for type=tabular, where the table gives the pressures.",
         dtype=float,
         default=None,
-        required=True,
     )
-    contactType: str = schemaField(
-        description="The formulation type: 'linear' (linear force, constant stiffness with jump) "
-        "or 'quadratic' (quadratic force, linear stiffness).",
-        dtype=str,
-        default="linear",
-        optionName="type",
-    )
+    contactType: str = contactTypeField(allowTabular=True)
+    pressureOverclosureTable: str | None = pressureOverclosureTableField()
+    clearance: float = clearanceField()
     searchDistance: float | None = schemaField(
         description="An optional broadphase distance for the per-increment candidate-facet "
         "search. If not given, every slave is always assigned its single closest facet, without a "
@@ -173,28 +198,23 @@ class NodeToDeformableSurfacePenaltySchema:
         dtype=str,
         default="finite",
     )
-    mu: float = schemaField(
-        description="The Coulomb friction coefficient. Requires sliding=small; mu=0 disables "
-        "friction. Strongly recommended in combination with type=quadratic: the quadratic law's "
-        "contact stiffness vanishes continuously at gap activation, keeping the frictional "
-        "tangent continuous for slave nodes lifting off/touching down -- with type=linear, the "
-        "activation stiffness jump scaled by mu makes Newton prone to limit-cycling at such "
-        "events.",
-        dtype=float,
-        default=0.0,
+    mu: float = frictionCoefficientField(
+        " Requires sliding=small. Strongly recommended in combination with type=quadratic: the "
+        "quadratic law's contact stiffness vanishes continuously at gap activation, keeping the "
+        "frictional tangent continuous for slave nodes lifting off/touching down -- with type=linear, "
+        "the activation stiffness jump scaled by mu makes Newton prone to limit-cycling at such events."
     )
-    tangentPenalty: float | None = schemaField(
-        description="The tangential penalty stiffness per unit slave surface area for frictional "
-        "stick. Defaults to the normal penalty.",
-        dtype=float,
-        default=None,
-    )
+    tangentPenalty: float = tangentPenaltyField("penalty")
+    slipTolerance: float | None = slipToleranceField()
+    contactDamping: float | None = contactDampingField()
+    adjust: float | None = adjustField()
     augmentedLagrange: bool = schemaField(
         description="Augment the penalty force with a per-slave normal traction multiplier, "
         "updated once per increment on acceptance (incremental Uzawa: lambda <- min(0, lambda + "
-        "penalty * A * g)). The multiplier is constant within an increment (zero tangent "
-        "contribution), drives the penetration toward zero over the increments at a fixed "
-        "penalty, and sharpens the friction cone mu * N. Requires sliding=small.",
+        "f_pen), with f_pen the converged penalty force of the node). The multiplier is constant "
+        "within an increment (zero tangent contribution), drives the penetration toward zero over "
+        "the increments at a fixed penalty, and sharpens the friction cone mu * N. Requires "
+        "sliding=small.",
         dtype=bool,
         default=False,
     )
@@ -223,10 +243,39 @@ class DeformableSurfaceContactStiffnessView:
     """
 
     def __init__(self, flat_array: np.ndarray, nDim: int, facetNodeCounts: list[int]):
-        self.K_pp = []
-        self.K_ff = []
-        self.K_pf = []
-        self.K_fp = []
+        #: The flat values, block after block in the order of the lists; the batched evaluation of the
+        #: constraint writes them directly (see :meth:`Constraint._computeKernelsBatched`).
+        self.values = flat_array
+        self._nDim = nDim
+        self._facetNodeCounts = facetNodeCounts
+        self._views = None
+
+    @property
+    def K_pp(self) -> list:
+        return self._blockViews()[0]
+
+    @property
+    def K_ff(self) -> list:
+        return self._blockViews()[1]
+
+    @property
+    def K_pf(self) -> list:
+        return self._blockViews()[2]
+
+    @property
+    def K_fp(self) -> list:
+        return self._blockViews()[3]
+
+    def _blockViews(self) -> tuple:
+        """The per-slave views, made on first use."""
+
+        if self._views is None:
+            self._views = self._makeBlockViews(self.values, self._nDim, self._facetNodeCounts)
+        return self._views
+
+    @staticmethod
+    def _makeBlockViews(flat_array: np.ndarray, nDim: int, facetNodeCounts: list[int]) -> tuple:
+        K_pp, K_ff, K_pf, K_fp = [], [], [], []
 
         offset = 0
         for nFacetNodes in facetNodeCounts:
@@ -244,13 +293,22 @@ class DeformableSurfaceContactStiffnessView:
             fp = flat_array[offset : offset + m * nDim].reshape((m, nDim))
             offset += m * nDim
 
-            self.K_pp.append(pp)
-            self.K_ff.append(ff)
-            self.K_pf.append(pf)
-            self.K_fp.append(fp)
+            K_pp.append(pp)
+            K_ff.append(ff)
+            K_pf.append(pf)
+            K_fp.append(fp)
+
+        return K_pp, K_ff, K_pf, K_fp
 
 
-class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
+class Constraint(
+    FrictionalContact,
+    FrozenContactSearch,
+    ExplicitContactDamping,
+    ForcesOnlyExplicitEvaluation,
+    ConstraintBase,
+    MeshDependent,
+):
     """
     Penalty based unilateral contact between the tributary-area-weighted nodes of a deformable
     slave surface and a deformable master surface, both represented by flat (Tria3/Line2) contact
@@ -274,7 +332,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     and its exact Hessian (see :mod:`~edelweissfe.utils.facetcontactgeometry`, including the
     second-derivative term from the facet normal's own pose-dependence -- not curvature, since the
     facet is flat) are recomputed fresh from the *current Newton iterate* every iteration -- no
-    geometry is frozen across iterations within an increment.
+    geometry is frozen across iterations within an increment. This is ``sliding=finite``;
+    ``sliding=small`` freezes the projection once per increment (see below).
 
     Each slave is assigned at most *one* active facet at a time (reassigned each increment). If
     the slave's assigned facet ever fails its exact in-facet containment test mid-Newton
@@ -282,13 +341,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     contact contribution is assembled for that slave until the next connectivity update -- an
     accepted non-smoothness at facet boundaries.
 
-    The slave side is itself a contact facet surface: the constraint's contact points are the
-    unique nodes of the ``slaveSurface`` element set, and each node's penalty force is weighted by
-    its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets,
-    evaluated in the reference configuration, times the thickness of their sections in a plane model, see
-    :func:`~edelweissfe.constraints.base.contactpointsatslavenodes.tributaryAreasOfSlaveNodes`). ``penalty`` is thus
-    an interface stiffness modulus per unit area, the assembled forces approximate a contact *pressure* distribution,
-    and the contact response is insensitive to slave surface refinement.
+    The slave side is itself a contact facet surface (or a surface of whole element faces, cut into
+    the facets the surface element generator would cut from them): the constraint's contact points
+    are the unique nodes of the ``slaveSurface`` element set, and each node's penalty force is weighted
+    by its tributary area (the sum of its area shares over its incident slave facets, assigned by the
+    surface element generator and evaluated in the reference configuration, times the thickness of
+    their sections in a plane model, the consistent ring areas in an axisymmetric one, see
+    :func:`~edelweissfe.constraints.base.contactpointsatslavenodes.tributaryAreasOfSlaveNodes`).
+    ``penalty`` is thus an interface stiffness modulus per unit area, the assembled forces approximate
+    a contact *pressure* distribution, and the contact response is insensitive to slave surface
+    refinement.
 
     Both the slave-side area shares and the master-side distribution of the transferred force are
     set by the surface element generator, whose ``nodalWeights`` option selects between them. Under
@@ -313,17 +375,29 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     the appropriate formulation for small-deformation applications, and the required basis for
     friction.
 
-    Coulomb friction (``mu > 0``, requires ``sliding=small``) uses an elastic-predictor/
-    radial-return corrector in the frozen tangent frame: the tangential force history (promoted
-    on increment acceptance via :meth:`acceptLastState`, rotated into the new tangent plane on
-    reassignment) plus the tangential penalty stiffness times the incremental relative slip forms
-    the stick predictor, capped at ``mu * N`` on the friction cone. The consistent tangent is
-    symmetric in stick and nonsymmetric on slip (normal-tangential coupling). Combine with
-    ``type=quadratic`` (see the ``mu`` option documentation). Rotating the history is only
-    admissible as long as the frozen tangent plane changes continuously between the increments;
-    a slave sliding over a genuine crease of the master surface (normal change beyond
-    :data:`~edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit`) restarts its
-    frictional history instead, keeping its normal traction multiplier.
+    The normal law is ``type=linear`` or ``type=quadratic``, optionally shifted by Abaqus' ``clearance``, or
+    the pressure-overclosure table of ``type=tabular``
+    (:func:`~edelweissfe.constraints.base.penaltylaw.contactPenaltyLaw`). ``adjust`` moves the slave nodes
+    within that distance of the master surface onto it before the analysis
+    (:func:`~edelweissfe.constraints.base.contactadjust.adjustSlaveNodes`).
+
+    Coulomb friction (``mu > 0``, requires ``sliding=small``) is the law shared by all contact
+    formulations (:class:`~edelweissfe.utils.contactfriction.CoulombFriction`), evaluated in the
+    frozen tangent frame: each slave node is a contact point with the coefficients ``c = [1, -N_1,
+    ..., -N_k]`` of its frozen projection, the measure ``A`` of its tributary area and the pressure
+    ``p = -f_n / A`` (including the augmented multiplier). The traction history (promoted on
+    increment acceptance via :meth:`acceptLastState`, rotated into the new tangent plane on
+    reassignment) plus the tangential modulus times the incremental relative slip forms the stick
+    predictor, capped at ``mu * p`` on the friction cone. The consistent tangent is symmetric in
+    stick and nonsymmetric on slip (normal-tangential coupling). Combine with ``type=quadratic``
+    (see the ``mu`` option documentation). Rotating the history is only admissible as long as the
+    frozen tangent plane changes continuously between the increments; a slave sliding over a
+    genuine crease of the master surface (normal change beyond
+    :data:`~edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit`) restarts its frictional
+    history instead, keeping its normal traction multiplier. ``slipTolerance`` (a pressure-
+    proportional tangential modulus, with the elastic slip as history) and the anti-chattering freeze
+    of the stick/slip state are those of the shared law; the characteristic facet size is the mean
+    size of the slave element faces.
 
     With ``augmentedLagrange=True`` (requires ``sliding=small``), a per-slave normal traction
     multiplier augments the penalty force. It is constant within an increment (zero tangent
@@ -332,7 +406,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     update is correct for the linear law only and overshoots grossly for the quadratic one),
     clamped at zero from above, released at open gaps. Penetration is driven toward zero over
     the increments at a fixed -- hence freely reducible -- penalty, and the friction cone
-    ``mu * N`` uses the sharper multiplier-augmented normal force.
+    ``mu * N`` uses the sharper multiplier-augmented normal force. At an open gap the normal force
+    is the Macaulay bracket of the augmented trial force, ``N = min(0, lambda + penalty * A * g)``
+    (Simo & Laursen 1992, Eqs. 3.16 and B.3): a multiplier not yet released presses only as long
+    as the gap is smaller than ``-lambda / (penalty * A)``, and so does the friction cone.
+
+    Under explicit integration, ``contactDamping`` adds a viscous damper in parallel to the normal spring
+    of every closed slave node (:mod:`~edelweissfe.constraints.base.contactdamping`).
 
     Per-slave results (normal pressure, tangential traction, gap) are exposed via
     :meth:`getNormalPressures`/:meth:`getTangentialTractions`/:meth:`getGaps`, ordered like the
@@ -366,13 +446,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     ):
         super().__init__(name, model)
 
-        if model.axisymmetric:
-            raise NotImplementedError(
-                f"Constraint '{name}': nodeToDeformableSurfacePenalty is not verified in an axisymmetric model; use "
-                "surfaceToDeformableSurfacePenalty (contactPoints=nodes for node-based contact), whose contact points "
-                "stand for the areas of their rings."
-            )
-
         self.name = name
         self.journal = journal
         self._lastSeenTopologyVersion = model.topology.version
@@ -380,13 +453,40 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._slaveSurfaceSetName = slaveSurface.name
         self._masterSurfaceSetName = masterSurface.name
-        self.slaveFacetElements = list(slaveSurface)
-        self.facetElements = list(masterSurface)
+        self.nDim = model.domainSize
 
-        # The contact points are the unique slave surface nodes, each weighted by its tributary area, times the
-        # thickness of the sections in a plane model.
-        self.slaveNodes, self.tributaryAreas = tributaryAreasOfSlaveNodes(self.slaveFacetElements, model)
-        self.nSlaves = len(self.slaveNodes)
+        self.type = validatedContactType(configuration.contactType, allowTabular=True)
+        #: The pressure-overclosure table of type=tabular (else None), and the gap at which the contact closes.
+        self.table, self.clearance = resolvePressureOverclosure(
+            name,
+            self.type,
+            configuration.pressureOverclosureTable,
+            configuration.clearance,
+            penaltyGiven=configuration.penalty is not None,
+            augmentedLagrange=configuration.augmentedLagrange,
+        )
+        self.law = contactPenaltyLaw(self.type, self.table, self.clearance)
+        if self.table is not None:
+            # the force laws multiply the pressure of the table by the tributary area alone
+            self.penalty = 1.0
+        else:
+            self.penalty = configuration.penalty
+            if self.penalty is None:
+                raise ValueError(f"Constraint '{name}': the penalty is required unless type=tabular.")
+            if self.penalty <= 0.0:
+                raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
+        self.searchDistance = configuration.searchDistance
+
+        self.sliding = configuration.sliding.lower()
+        if self.sliding not in ["finite", "small"]:
+            raise ValueError(f"Constraint sliding '{self.sliding}' is not supported. Use 'finite' or 'small'.")
+
+        # before any geometry is cached, here or in the elements
+        if configuration.adjust is not None:
+            adjustSlaveNodes(model, list(slaveSurface), list(masterSurface), configuration.adjust, name, journal, name)
+
+        self._bindSlaveSurface(model, asFacets(list(slaveSurface), slaveSurface.name, model))
+        self._bindMasterSurface(asFacets(list(masterSurface), masterSurface.name, model))
 
         masterNodes = {node for el in self.facetElements for node in el.nodes}
         if not masterNodes.isdisjoint(self.slaveNodes):
@@ -396,31 +496,25 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "supported."
             )
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
-            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-        self.law = penaltyLaw(configuration.contactType)
-        self.searchDistance = configuration.searchDistance
-
-        self.sliding = configuration.sliding.lower()
-        if self.sliding not in ["finite", "small"]:
-            raise ValueError(f"Constraint sliding '{self.sliding}' is not supported. Use 'finite' or 'small'.")
-        self._validateMasterWeightTransforms()
-
-        self.mu = configuration.mu
-        if self.mu < 0.0:
-            raise ValueError("The friction coefficient mu must be non-negative.")
-        if self.mu > 0.0 and self.sliding != "small":
+        # The friction law and the per-slave frictional state (traction history, stick/slip state)
+        # are the ones shared by all contact formulations. The traction is the force per tributary
+        # area, so the history does not depend on how finely the slave surface is resolved.
+        self._friction = CoulombFriction(
+            self.nSlaves,
+            self.nDim,
+            configuration.mu,
+            configuration.tangentPenalty,
+            configuration.slipTolerance,
+            owner=name,
+        )
+        self._friction.setNormalLaw(self.type)
+        if self._friction.enabled and self.sliding != "small":
             raise ValueError(
                 "Coulomb friction (mu > 0) requires sliding=small: the frictional predictor/"
                 "corrector operates in the frozen tangent frame of the small-sliding formulation."
             )
-        self.tangentPenalty = configuration.tangentPenalty if configuration.tangentPenalty is not None else self.penalty
-        if self.mu > 0.0 and self.tangentPenalty <= 0.0:
-            raise ValueError(
-                "The tangential penalty must be positive when mu > 0: a non-positive tangentPenalty "
-                "silently disables the frictional stick response."
-            )
+        self._setFrictionCharacteristicLength(self._frictionLength)
+        self._initContactDamping(configuration.contactDamping)
 
         self.augmentedLagrange = configuration.augmentedLagrange
         if self.augmentedLagrange and self.sliding != "small":
@@ -429,25 +523,20 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "frozen gap gradient of the small-sliding formulation."
             )
 
-        self.nDim = model.domainSize
-
-        self._referenceCoordsSlaves = np.array([n.coordinates for n in self.slaveNodes])
-        self._referenceCoordsFacets = [np.array([n.coordinates for n in el.nodes]) for el in self.facetElements]
-
         self._assignedFacetIdx = [None] * self.nSlaves
+        # The arrays of the batched evaluation and the facet node counts of the stiffness view, each with the
+        # assignment (and tributary areas) they were made for; see _batch and shapeBlock.
+        self._batchCache = None
+        self._facetNodeCountsCache = None
 
         # Small-sliding frozen projection data, refreshed once per increment in updateConnectivity:
         # clamped closest-point weights on the assigned facet, and the facet's unit normal.
         self._frozenWeights = [None] * self.nSlaves
         self._frozenNormals = [None] * self.nSlaves
 
-        # Frictional history: tangential force on each slave node, converged and at the current Newton
-        # iterate (scratch, promoted by acceptLastState()).
-        self._tangentialForceConverged = np.zeros((self.nSlaves, self.nDim))
-        self._tangentialForceCurrent = np.zeros((self.nSlaves, self.nDim))
-
-        # Augmented-Lagrange state: per-slave normal traction multiplier (a force, <= 0 in contact), and
-        # the gap of the current Newton iterate for the Uzawa update on increment acceptance.
+        # Augmented-Lagrange state: per-slave normal traction multiplier (a force, <= 0 in
+        # contact), plus the gap of the current Newton iterate as a scratch value for the Uzawa
+        # update on increment acceptance.
         self._lambdaN = np.zeros(self.nSlaves)
         self._gapCurrent = np.zeros(self.nSlaves)
 
@@ -462,7 +551,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self.journal.message(
             f"{self.nSlaves} slave nodes, {len(self.facetElements)} master facets, "
-            f"sliding={self.sliding}, type={self.law.name}, friction={'on' if self.mu > 0.0 else 'off'}, "
+            f"sliding={self.sliding}, type={self.law.name}, mu={self._friction.mu:g}, "
             f"augmentedLagrange={self.augmentedLagrange}",
             name,
         )
@@ -510,9 +599,14 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         newAssignment = [None] * self.nSlaves
 
         if self.sliding == "small":
-            # Clamped closest-point search (no dead zone at facet seams, non-negative weights). Facet,
-            # weights, and normal are frozen for the whole increment: the gap is linear in the DOFs.
-            nSlavesWithDiscardedHistory = 0
+            # Clamped closest-point search: the assigned facet is the one whose closed domain
+            # (interior/edges/vertices) is truly closest -- no dead zone at facet seams, and the
+            # clamped weights are non-negative by construction. Facet, weights, and normal are
+            # frozen for the whole increment, making the gap linear in the displacement DOFs.
+            # The frozen normals before and after the update, NaN where there is none, for the
+            # transport of the frictional history into the new tangent planes.
+            previousNormals = np.full((self.nSlaves, self.nDim), np.nan)
+            newNormals = np.full((self.nSlaves, self.nDim), np.nan)
             candidatesPerSlave = closestFacetCandidates(slaveCoords, facetCoords, self.searchDistance)
             closestFacet, closestWeights, closestDistance = closestFacets(slaveCoords, facetCoords, candidatesPerSlave)
             for s in range(self.nSlaves):
@@ -525,35 +619,26 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     weightTransform = self.facetElements[bestFacet].weightTransform
                     self._frozenWeights[s] = bestWeights if weightTransform is None else weightTransform @ bestWeights
                     normal, _ = facetNormalAndMeasure(facetCoords[bestFacet])
-                    previousNormal = self._frozenNormals[s]
+                    if self._frozenNormals[s] is not None:
+                        previousNormals[s] = self._frozenNormals[s]
+                    newNormals[s] = normal
                     self._frozenNormals[s] = normal
-
-                    if previousNormal is None or previousNormal.dot(normal) >= cosOfSmoothNormalChangeLimit:
-                        # Rotate the frictional history into the new frozen tangent plane (nothing to
-                        # rotate without a previous normal: the history is zero then).
-                        projectorOntoTangentPlane = np.eye(self.nDim) - np.outer(normal, normal)
-                        self._tangentialForceConverged[s] = (
-                            projectorOntoTangentPlane @ self._tangentialForceConverged[s]
-                        )
-                    else:
-                        # The slave slid over a crease: discard the frictional history (the slave
-                        # re-enters like a fresh contact on the new face), but keep the normal traction
-                        # multiplier, which is frame-independent.
-                        self._tangentialForceConverged[s] = 0.0
-                        nSlavesWithDiscardedHistory += 1
                 else:
                     self._frozenWeights[s] = None
                     self._frozenNormals[s] = None
-                    self._tangentialForceConverged[s] = 0.0
                     self._lambdaN[s] = 0.0
 
-            if self.mu > 0.0 and nSlavesWithDiscardedHistory > 0:
-                self.journal.message(
-                    f"{nSlavesWithDiscardedHistory} slave nodes crossed a crease of the master "
-                    "surface; their frictional history was discarded",
-                    self.name,
-                    level=2,
-                )
+            # Rotate the frictional history into the new frozen tangent planes (the frame changes
+            # only slightly per increment in a small-deformation setting), and discard it for a
+            # slave that lost its facet or slid over a genuine crease of the master surface (see
+            # CoulombFriction.carry). The normal traction multiplier is retained at a crease: it
+            # is a frame-independent magnitude acting along the freshly frozen gap gradient, and
+            # the contact pressure does not vanish just because the slave slid over a corner --
+            # releasing it (as done above on loss of contact) would only undo the converged Uzawa
+            # progress and let the penetration spike again.
+            self._carryFrictionHistory(
+                newNormals, previousNormals, np.array([a is not None for a in newAssignment], dtype=bool)
+            )
         else:
             facetCentroids = np.array([np.mean(c, axis=0) for c in facetCoords])
             for s in range(self.nSlaves):
@@ -585,7 +670,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._nodes = newNodes
         self._fields = newFields
-        self._nDof = sum(self.nDim for _ in newNodes)
+        self._nDof = len(newNodes) * self.nDim
 
         return hasChanged
 
@@ -594,7 +679,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         :attr:`~edelweissfe.models.femodel.FEModel.contactFacetRecipes`) and rebind the cached
         per-slave/per-facet arrays to match. A currently-tracked slave node keeps its frictional
         history and augmented-Lagrange multiplier (keyed on ``Node`` identity, since AMR reuses the
-        same ``Node`` objects for retained nodes); a newly exposed slave starts at rest. Per-slave
+        same ``Node`` objects for retained nodes); a new slave node takes the frictional history
+        interpolated from the old surface (see :meth:`_rebindSlave`). Per-slave
         facet assignment, frozen weights and normals are simply re-sized to the new slave count --
         the next :meth:`updateConnectivity` (called right before this, every increment) recomputes
         them from the current geometry regardless, so there is no stale-index window."""
@@ -649,20 +735,71 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "master facets with the default nodalWeights='facetConsistent'."
             )
 
-    def _rebindSlave(self, model: FEModel) -> None:
-        """Rebuild the slave-side node list/tributary areas from the regenerated facet set,
-        preserving frictional history and the AL multiplier of retained slave nodes by identity."""
+    def _setFacetSize(self) -> None:
+        """The mean slave facet size ``h``, and the characteristic size of ``slipTolerance``: the mean
+        size of the slave element faces, not of the facets a face is cut into. Both from the measures
+        of the facets in the model's own space -- lengths in 2D, not times the thickness or the ring."""
 
-        oldTangential = dict(zip(self.slaveNodes, self._tangentialForceConverged))
-        oldLambda = dict(zip(self.slaveNodes, self._lambdaN))
+        measureOfSlaveNode = {}
+        for slaveFacet in self.slaveFacetElements:
+            for node, share in zip(slaveFacet.nodes, slaveFacet.nodalAreaShares):
+                measureOfSlaveNode[node] = measureOfSlaveNode.get(node, 0.0) + share
+        area = float(np.sum(np.array(list(measureOfSlaveNode.values()))))
+        self._facetSize = characteristicFacetSize(area, max(len(self.slaveFacetElements), 1), self.nDim)
+        self._frictionLength = characteristicFacetSize(
+            area, max(numberOfParentFaces(self.slaveFacetElements), 1), self.nDim
+        )
 
-        self.slaveFacetElements = list(model.elementSets[self._slaveSurfaceSetName])
+    def _bindSlaveSurface(self, model: FEModel, slaveFacetElements: list) -> None:
+        """Bind the slave facets: the contact points are the unique nodes of the slave surface, each
+        weighted by its tributary area (:func:`~edelweissfe.constraints.base.contactpointsatslavenodes.
+        tributaryAreasOfSlaveNodes`: the sum of its area shares over its incident slave facets, assigned
+        by the surface element generator, consistent with a uniform pressure on the source faces, times
+        the thickness of a plane model, or the consistent ring areas of an axisymmetric one), evaluated in
+        the reference configuration (consistent with the small-deformation setting). A share may be zero
+        (nodalWeights=serendipityOptimal zeroes the corner nodes of quadratic faces); such nodes are kept,
+        inert, to preserve the slave node ordering."""
+
+        self.slaveFacetElements = slaveFacetElements
         self.slaveNodes, self.tributaryAreas = tributaryAreasOfSlaveNodes(self.slaveFacetElements, model)
         self.nSlaves = len(self.slaveNodes)
         self._referenceCoordsSlaves = np.array([n.coordinates for n in self.slaveNodes])
+        self._setFacetSize()
 
-        self._tangentialForceConverged = np.array([oldTangential.get(n, np.zeros(self.nDim)) for n in self.slaveNodes])
-        self._tangentialForceCurrent = np.zeros((self.nSlaves, self.nDim))
+    def _bindMasterSurface(self, facetElements: list) -> None:
+        """Bind the master facets and their reference coordinates."""
+
+        self.facetElements = facetElements
+        self._referenceCoordsFacets = [np.array([n.coordinates for n in el.nodes]) for el in self.facetElements]
+        self._validateMasterWeightTransforms()
+
+    def _rebindSlave(self, model: FEModel) -> None:
+        """Rebuild the slave-side node list/tributary areas from the regenerated facet set. Retained
+        slave nodes keep their frictional history and AL multiplier (by identity); new ones take the
+        frictional history interpolated from the old surface and start without multiplier."""
+
+        oldSlaveNodes = self.slaveNodes
+        oldSlaveFacets = self.slaveFacetElements
+        oldLambda = dict(zip(self.slaveNodes, self._lambdaN))
+
+        self._bindSlaveSurface(
+            model, asFacets(list(model.elementSets[self._slaveSurfaceSetName]), self._slaveSurfaceSetName, model)
+        )
+
+        # A retained node keeps its history; a new one takes it interpolated from the old slave
+        # facet it lies on (Wriggers 2006, Eq. 14.86).
+        interpolation = (
+            historyInterpolation(
+                self._referenceCoordsSlaves,
+                self.slaveNodes,
+                oldSlaveNodes,
+                facetHistoryPatches(oldSlaveFacets),
+                HISTORY_DISTANCE_FACTOR * self._facetSize,
+            )
+            if self._friction.enabled
+            else None
+        )
+        self._friction.remap(oldSlaveNodes, self.slaveNodes, interpolation)
         self._lambdaN = np.array([oldLambda.get(n, 0.0) for n in self.slaveNodes])
         self._gapCurrent = np.zeros(self.nSlaves)
         self._normalForceCurrent = np.zeros(self.nSlaves)
@@ -675,21 +812,22 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """Rebuild the master facet list/reference coordinates from the regenerated facet set. Any
         per-slave facet assignment is invalidated, since it indexes into this list."""
 
-        self.facetElements = list(model.elementSets[self._masterSurfaceSetName])
-        self._referenceCoordsFacets = [np.array([n.coordinates for n in el.nodes]) for el in self.facetElements]
-        self._validateMasterWeightTransforms()
+        self._bindMasterSurface(
+            asFacets(list(model.elementSets[self._masterSurfaceSetName]), self._masterSurfaceSetName, model)
+        )
 
         self._assignedFacetIdx = [None] * self.nSlaves
         self._frozenWeights = [None] * self.nSlaves
         self._frozenNormals = [None] * self.nSlaves
 
     def shapeBlock(self, values: np.ndarray) -> DeformableSurfaceContactStiffnessView:
-        facetNodeCounts = [
-            len(self.facetElements[self._assignedFacetIdx[s]].nodes)
-            for s in range(self.nSlaves)
-            if self._assignedFacetIdx[s] is not None
-        ]
-        return DeformableSurfaceContactStiffnessView(values, nDim=self.nDim, facetNodeCounts=facetNodeCounts)
+        assignment = self._assignedFacetIdx
+        cached = self._facetNodeCountsCache
+        if cached is None or cached[0] is not assignment:
+            # Once per assignment, which updateConnectivity replaces as a whole (see _assignMasterFacets).
+            counts = [len(self.facetElements[f].nodes) for f in assignment if f is not None]
+            cached = self._facetNodeCountsCache = (assignment, counts)
+        return DeformableSurfaceContactStiffnessView(values, nDim=self.nDim, facetNodeCounts=cached[1])
 
     def localEntriesOfBlock(self) -> tuple[np.ndarray, np.ndarray]:
         """Per assigned slave node, the blocks slave-slave, facet-facet, slave-facet and facet-slave, each row by row;
@@ -797,6 +935,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     def _normalForceOfSlave(self, s: int, g: float) -> tuple[float | None, float]:
         """The normal force and its stiffness the law and the augmented-Lagrange multiplier give a slave node at a gap.
 
+        A closed node (the gap below the clearance) takes the force of the law plus the multiplier. At an open gap
+        (augmented Lagrange has no clearance), a not-yet-released multiplier from the last Uzawa update presses with
+        the Macaulay bracket of the augmented trial force, :math:`f_n = \\min(0, \\lambda + f_\\mathrm{pen}(g))`
+        (Simo & Laursen 1992, Eqs. 3.16 and B.3; the case distinction of the functional of Wriggers 2006, Eq. 6.58,
+        p. 126), with the penalty law continued to the open gap as an odd function -- penalty A g (linear),
+        penalty A g |g| / 2 (quadratic) -- so that the force and, for the quadratic law, its stiffness stay
+        continuous at g = 0 (:func:`~edelweissfe.constraints.base.penaltylaw.continuedPenaltyForce`). It vanishes,
+        and with it the friction cone, once the gap has opened far enough for the trial force to turn tensile.
+
         Parameters
         ----------
         s
@@ -807,22 +954,27 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Returns
         -------
         tuple[float | None, float]
-            The normal force, negative in contact, None for an open gap without a multiplier; and its stiffness
-            :math:`\\mathrm{d}f/\\mathrm{d}g`.
+            The normal force, negative in contact, None for an open gap without a pressing multiplier; and its
+            stiffness :math:`\\mathrm{d}f/\\mathrm{d}g`.
         """
 
         lambdaForce = self._lambdaN[s] if self.augmentedLagrange else 0.0
 
-        if g >= 0.0 and lambdaForce == 0.0:
+        if g >= self.clearance and lambdaForce == 0.0:
             return None, 0.0
 
-        if g >= 0.0:
-            # Open gap, but a not-yet-released multiplier: apply its constant force only.
-            return lambdaForce, 0.0
+        penaltyTimesArea = self.penalty * self.tributaryAreas[s]
+
+        if g >= self.clearance:
+            openingForce, stiffness = continuedPenaltyForce(self.type, penaltyTimesArea, g)
+            trialForce = lambdaForce + openingForce
+            if trialForce >= 0.0:
+                return None, 0.0
+            return trialForce, stiffness
 
         # f_n carries the sign of g (negative in contact), so that the contact force on the nodes,
         # -f_n * w, pushes the slave outward; see edelweissfe.constraints.base.penaltylaw.
-        penaltyForce, stiffness = self.law.normalForce(self.penalty * self.tributaryAreas[s], g)
+        penaltyForce, stiffness = self.law.normalForce(penaltyTimesArea, g)
         return lambdaForce + penaltyForce, stiffness
 
     def computeKernels(
@@ -833,10 +985,25 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         K: DeformableSurfaceContactStiffnessView | None,
         timeStep: TimeStep,
     ):
-        """Add the residual contribution of the contact forces, and the tangent unless ``K`` is None."""
+        """Add the residual contribution of the contact forces, and the tangent unless ``K`` is None.
+
+        Under ``sliding=small`` without augmented Lagrange and damping, and with facets of one kind, all
+        slave nodes are evaluated at once (:meth:`_computeKernelsBatched`); otherwise node by node, the
+        reference of the batched evaluation."""
 
         self.totalNormalForce = 0.0
-        self._tangentialForceCurrent[:] = 0.0
+        friction = self._friction.enabled
+        self._beginFriction(timeStep)
+        dampingRatio = self._dampingRatio(explicit=K is None)
+
+        batch = self._batch() if dampingRatio <= 0.0 else None
+        if batch is not None:
+            self._computeKernelsBatched(batch, U_np, dU, P, K)
+            self._endFriction()
+            return
+
+        if friction:
+            self._friction.markOpen(slice(None))
         self._normalForceCurrent[:] = 0.0
 
         for activeIdx, (s, pIdcs, fIdcs) in enumerate(self._slavesWithAFacet()):
@@ -862,24 +1029,30 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 if H is not None:
                     KLocal += f_n * H
 
-            if self.mu > 0.0:
-                PFriction, KFriction = self._computeFriction(
+            globalIdcs = pIdcs + fIdcs
+
+            area = self.tributaryAreas[s]
+            if friction and area > 0.0:
+                # The slave node as a contact point of the shared law, with its tributary area.
+                PFriction, KFriction = self._pointFriction(
                     s,
                     contact.nodeCoefficients,
+                    area,
                     contact.normal,
                     f_n,
                     stiffness,
                     w,
-                    dU,
-                    pIdcs,
-                    fIdcs,
-                    computeTangent=(KLocal is not None),
+                    dU[globalIdcs],
+                    KLocal is not None,
                 )
                 PLocal += PFriction
                 if KLocal is not None:
                     KLocal += KFriction
 
-            globalIdcs = pIdcs + fIdcs
+            if dampingRatio > 0.0 and timeStep.timeIncrement > 0.0:
+                facetElement = self.facetElements[self._assignedFacetIdx[s]]
+                PLocal += self._dampingForce(s, facetElement, w, stiffness, dU[globalIdcs], timeStep, dampingRatio)
+
             P[globalIdcs] += PLocal
 
             if KLocal is not None:
@@ -890,6 +1063,151 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
             self._normalForceCurrent[s] = f_n
             self.totalNormalForce += f_n
+
+        self._endFriction()
+
+    def _batch(self) -> dict | None:
+        """The frozen projection of all assigned slave nodes as arrays, for :meth:`_computeKernelsBatched`;
+        None where the node-by-node evaluation applies: ``sliding=finite``, augmented Lagrange, no
+        assigned node, or facets with different numbers of nodes. Made once per assignment and binding of
+        the slave surface, which updateConnectivity and the rebinding replace as a whole, so that their
+        identity tells whether the arrays are current."""
+
+        assignment, areas = self._assignedFacetIdx, self.tributaryAreas
+        cached = self._batchCache
+        if cached is not None and cached[0] is assignment and cached[1] is areas:
+            return cached[2]
+
+        batch = None
+        assigned = [s for s, f in enumerate(assignment) if f is not None]
+        nodeCounts = {len(self.facetElements[assignment[s]].nodes) for s in assigned}
+        if self.sliding == "small" and not self.augmentedLagrange and len(nodeCounts) == 1:
+            nDim, nFacetNodes = self.nDim, nodeCounts.pop()
+            # The local DOFs of a slave node are its own, then those of its facet's nodes, in the order of
+            # the slave nodes; a node without a facet has only its own (see localEntriesOfBlock).
+            starts, localOffset = [], 0
+            for f in assignment:
+                if f is not None:
+                    starts.append(localOffset)
+                    localOffset += nFacetNodes * nDim
+                localOffset += nDim
+            slaves = np.array(assigned, dtype=int)
+            batch = {
+                "slaves": slaves,
+                "dofs": np.array(starts)[:, None] + np.arange(nDim * (1 + nFacetNodes))[None, :],
+                "nFacetNodes": nFacetNodes,
+                "slaveRef": self._referenceCoordsSlaves[slaves],
+                "facetRef": np.array([self._referenceCoordsFacets[assignment[s]] for s in assigned]),
+                "weights": np.array([self._frozenWeights[s] for s in assigned]),
+                "normals": np.array([self._frozenNormals[s] for s in assigned]),
+                "areas": areas[slaves],
+            }
+        self._batchCache = (assignment, areas, batch)
+        return batch
+
+    def _computeKernelsBatched(self, batch: dict, U_np: np.ndarray, dU: np.ndarray, P: np.ndarray, K) -> None:
+        """The node-by-node evaluation of :meth:`computeKernels` under ``sliding=small``, for all assigned slave
+        nodes at once, with the same operations per node."""
+
+        nDim, nFacetNodes = self.nDim, batch["nFacetNodes"]
+        slaves, dofs = batch["slaves"], batch["dofs"]
+        nAssigned = len(slaves)
+
+        if self._friction.enabled:
+            self._friction.markOpen(slice(None))
+        self._normalForceCurrent[:] = 0.0
+
+        local = U_np[dofs]
+        xs = batch["slaveRef"] + local[:, :nDim]
+        facetCoords = batch["facetRef"] + local[:, nDim:].reshape((nAssigned, nFacetNodes, nDim))
+        weights, normals = batch["weights"], batch["normals"]
+        # g = nBar . (x_s - sum_k N_k x_k), node by node.
+        g = np.einsum("aj,aj->a", normals, xs - np.einsum("ak,akj->aj", weights, facetCoords))
+        self._gapCurrent[slaves] = g
+
+        closed = np.flatnonzero(self.law.isClosed(g))
+        if not len(closed):
+            return
+
+        normals, areas = normals[closed], batch["areas"][closed]
+        # f_n carries the sign of g (negative in contact), so that the contact force on the nodes, -f_n * w,
+        # pushes the slave outward; see edelweissfe.constraints.base.penaltylaw.
+        f_n, stiffness = self.law.normalForce(self.penalty * areas, g[closed])
+        # w = kron(c, nBar) with c = [1, -N_1, ..., -N_k].
+        c = np.concatenate((np.ones((len(closed), 1)), -weights[closed]), axis=1)
+        w = (c[:, :, None] * normals[:, None, :]).reshape((len(closed), -1))
+
+        # the residual contribution is the negative of the contact force on the nodes
+        PLocal = f_n[:, None] * w
+        KLocal = None
+        if K is not None:
+            KLocal = stiffness[:, None, None] * (w[:, :, None] * w[:, None, :])
+
+        withArea = np.flatnonzero(areas > 0.0)
+        if self._friction.enabled and len(withArea):
+            # Every slave node as a contact point of the shared law, with its tributary area.
+            a = areas[withArea]
+            PFriction, KFriction = self._friction.evaluate(
+                slaves[closed[withArea]],
+                c[withArea],
+                a,
+                normals[withArea],
+                -f_n[withArea] / a,
+                (-stiffness[withArea] / a)[:, None] * w[withArea],
+                dU[dofs[closed[withArea]]],
+                self.penalty,
+                computeTangent=KLocal is not None,
+            )
+            PLocal[withArea] += PFriction
+            if KLocal is not None:
+                KLocal[withArea] += KFriction
+
+        P[dofs[closed]] += PLocal
+
+        if KLocal is not None:
+            # The blocks of a slave node, in the order of DeformableSurfaceContactStiffnessView: slave-slave,
+            # facet-facet, slave-facet, facet-slave, each row by row.
+            m = nFacetNodes * nDim
+            blocks = K.values.reshape((nAssigned, -1))[closed]
+            blocks[:, : nDim * nDim] += KLocal[:, :nDim, :nDim].reshape((len(closed), -1))
+            offset = nDim * nDim
+            blocks[:, offset : offset + m * m] += KLocal[:, nDim:, nDim:].reshape((len(closed), -1))
+            offset += m * m
+            blocks[:, offset : offset + nDim * m] += KLocal[:, :nDim, nDim:].reshape((len(closed), -1))
+            offset += nDim * m
+            blocks[:, offset:] += KLocal[:, nDim:, :nDim].reshape((len(closed), -1))
+            K.values.reshape((nAssigned, -1))[closed] = blocks
+
+        self._normalForceCurrent[slaves[closed]] = f_n
+        # Summed in the order of the nodes, as the node-by-node evaluation does.
+        total = 0.0
+        for value in f_n.tolist():
+            total += value
+        self.totalNormalForce = total
+
+    def _dampingForce(
+        self,
+        s: int,
+        facetElement,
+        w: np.ndarray,
+        stiffness: float,
+        dU: np.ndarray,
+        timeStep: TimeStep,
+        dampingRatio: float,
+    ) -> np.ndarray:
+        """The residual contribution of the viscous contact damping of slave ``s`` on its local DOFs (slave, then
+        facet nodes), the negative of the damping force on the nodes,
+        see :mod:`~edelweissfe.constraints.base.contactdamping`: the slave node is the tracked mass, the
+        master mass is interpolated with the coefficients of the point on its facet, read off the gap
+        gradient ``w = [n, -N_1 n, ..., -N_k n]``."""
+
+        coefficients = np.abs(w.reshape((-1, self.nDim)) @ w[: self.nDim])[1:]
+        masterMasses = np.array([self._nodalMass(node) for node in facetElement.nodes])
+        referenceMass = coefficients @ masterMasses / coefficients.sum() if coefficients.sum() > 0.0 else 0.0
+        damping = dampingRatio * float(
+            criticalDampingCoefficient(stiffness, self._nodalMass(self.slaveNodes[s]), referenceMass)
+        )
+        return damping * (w @ dU / timeStep.timeIncrement) * w
 
     def _contactAtTheSmallestGapWithinTheNextIncrement(
         self,
@@ -945,6 +1263,51 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         normalForce, stiffness = self._normalForceOfSlave(s, gap)
         return replace(contact, gap=gap, normalForce=normalForce, stiffness=stiffness)
 
+    def _slipDirectionOfSlave(
+        self, s: int, contact: "_ContactOfSlave", dU: np.ndarray, dofs: list
+    ) -> np.ndarray | None:
+        """The direction a slave node in contact slips in, by the stick predictor of the friction law
+        (:meth:`~edelweissfe.utils.contactfriction.CoulombFriction.evaluate`), evaluated here without touching the
+        state of the law: the bound is taken right after the force, whose state it must leave as it is.
+
+        Parameters
+        ----------
+        s
+            The slave.
+        contact
+            Its contact now (:meth:`_contactOfSlave`).
+        dU
+            The increment of the constraint's block.
+        dofs
+            The degrees of freedom of the slave and of the nodes of its facet in the block.
+
+        Returns
+        -------
+        numpy.ndarray | None
+            The unit direction of the slip; None while the node sticks, is open or carries no pressure.
+        """
+
+        area = self.tributaryAreas[s]
+        if contact.normalForce is None or not area > 0.0:
+            return None
+        p = -contact.normalForce / area
+        if not p > 0.0:
+            return None
+
+        friction = self._friction
+        projector = np.eye(self.nDim) - np.outer(contact.normal, contact.normal)
+        epsT, slope = friction.tangentModulus(p, self.penalty)
+        history = projector @ friction.tractionConverged[s]
+        if slope > 0.0:
+            pConverged = friction.pressureConverged[s]
+            history = history * (p / pConverged if pConverged > 0.0 else 0.0)
+        relative = contact.nodeCoefficients @ dU[dofs].reshape((-1, self.nDim))
+        trial = history - epsT * (projector @ relative)
+        trialMagnitude = np.linalg.norm(trial)
+        if trialMagnitude <= friction.mu * p:
+            return None
+        return trial / trialMagnitude
+
     def addBoundOfAbsoluteStiffnessTimes(
         self,
         U_np: np.ndarray,
@@ -961,8 +1324,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Every slave node in contact (:meth:`_contactOfSlave`, as for the force) has a spring along the normal: it acts
         with the vector :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes \\bar{n}`, the gradient of its gap over the slave
         node and the nodes of its facet, with the stiffness :math:`k_p = \\mathrm{d}f/\\mathrm{d}g` the law gives it.
-        With friction, it has a spring of the tangential penalty :math:`k_T` along every direction :math:`t` of the
-        tangent plane, :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes t`: together, the tangent of sticking. The bound
+        With friction, it has a spring of the tangential stiffness :math:`k_T = \\epsilon_T A_s` of the friction law
+        (:class:`~edelweissfe.utils.contactfriction.CoulombFriction`, the constant modulus of explicit integration
+        times the tributary area) along every direction :math:`t` of the tangent plane,
+        :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes t`: together, the tangent of sticking. The bound
         of the springs is the one of every penalty spring
         (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings`). Two parts of the
         tangent are not springs; they are added by their absolute row sums, from what the force computes:
@@ -995,14 +1360,19 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         (:class:`~edelweissfe.constraints.base.forcesonlyexplicitevaluation.ForcesOnlyExplicitEvaluation`).
         """
 
+        friction = self._friction.enabled
+        if friction:
+            # the modulus explicit integration takes, as its force does
+            self._friction.checkExplicitIntegrability()
+
         nodeCoefficients, directions, stiffness, dofs = [], [], [], []
         for s, pIdcs, fIdcs in self._slavesWithAFacet():
             contact = self._contactOfSlave(s, U_np, pIdcs, fIdcs)
             if contact is None:
                 continue
             slipDirection = None
-            if self.mu > 0.0 and contact.normalForce is not None:
-                _, slipDirection = self._stickPredictor(s, contact.normal, contact.normalForce, dU, pIdcs, fIdcs)
+            if friction:
+                slipDirection = self._slipDirectionOfSlave(s, contact, dU, pIdcs + fIdcs)
             if nextIncrement is not None:
                 contact = self._contactAtTheSmallestGapWithinTheNextIncrement(
                     s, contact, U_np, dU, pIdcs, fIdcs, nextIncrement, timeStep
@@ -1012,9 +1382,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
             rows = pIdcs + fIdcs
             springs = [(contact.normal, contact.stiffness)]
-            if self.mu > 0.0:
-                kTangent = self.tangentPenalty * self.tributaryAreas[s]
-                springs += [(t, kTangent) for t in tangentDirections(contact.normal, slipDirection)]
+            area = self.tributaryAreas[s]
+            if friction and area > 0.0 and contact.normalForce < 0.0:
+                epsT, _ = self._friction.tangentModulus(-contact.normalForce / area, self.penalty)
+                springs += [(t, epsT * area) for t in tangentDirections(contact.normal, slipDirection)]
             for direction, k in springs:
                 nodeCoefficients.append(contact.nodeCoefficients)
                 directions.append(direction)
@@ -1026,7 +1397,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             if slipDirection is not None:
                 # The coupling mu k u (x) a_p is not symmetric: in every row the larger of the row sums of its absolute
                 # value and of their mean with its column sums, as the default bound of a tangent.
-                coupling = self.mu * abs(contact.stiffness)
+                coupling = self._friction.mu * abs(contact.stiffness)
                 absoluteU = np.abs(np.kron(contact.nodeCoefficients, slipDirection))
                 absoluteGradient = np.abs(contact.gradient)
                 rowsOfTheCoupling = coupling * absoluteU * (absoluteGradient @ weights[rows])
@@ -1049,18 +1420,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             where=self.tributaryAreas > 0,
         )
 
-    def getTangentialTractions(self) -> np.ndarray:
-        """The current per-slave tangential (frictional) traction magnitudes, ordered like the
-        surface element generator's ``<prefix>_nodes`` node set of the slave surface. 0 for a
-        slave node with a degenerate (zero-area) tributary area, rather than NaN."""
-
-        return np.divide(
-            np.linalg.norm(self._tangentialForceCurrent, axis=1),
-            self.tributaryAreas,
-            out=np.zeros_like(self.tributaryAreas),
-            where=self.tributaryAreas > 0,
-        )
-
     def getGaps(self) -> np.ndarray:
         """The current per-slave gaps (negative when penetrating; only meaningful for
         sliding=small), ordered like the surface element generator's ``<prefix>_nodes`` node set
@@ -1068,111 +1427,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         return self._gapCurrent.copy()
 
-    def _computeFriction(
-        self,
-        s: int,
-        c: np.ndarray,
-        nBar: np.ndarray,
-        f_n: float,
-        stiffness: float,
-        w: np.ndarray,
-        dU: np.ndarray,
-        pIdcs: list,
-        fIdcs: list,
-        computeTangent: bool = True,
-    ) -> tuple[np.ndarray, np.ndarray | None]:
-        """Coulomb friction in the frozen small-sliding frame: elastic (stick) predictor from the
-        converged tangential force and the incremental tangential relative displacement, radial
-        return onto the friction cone ``|f_T| <= mu * N`` on slip.
-
-        Returns the local residual contribution ``P = -G.T f_T``, the negative of the friction force on
-        the nodes, and its tangent ``K = dP_dU`` (nonsymmetric on slip), in the same
-        ``[slave, facet nodes]`` block layout as the normal contact contribution.
-
-        The incremental relative displacement maps through the constant matrix
-        ``G = kron(c, I)`` (``u_rel = xs - sum_a NBar_a xa``), so ``G.T M G = kron(outer(c, c), M)``
-        and ``G.T v = kron(c, v)`` -- the same structure that gives ``w = kron(c, nBar)``.
-        """
-
-        nDim = self.nDim
-        projectorOntoTangentPlane = np.eye(nDim) - np.outer(nBar, nBar)
-        kTangent = self.tangentPenalty * self.tributaryAreas[s]
-        slipLimit = self.mu * -f_n
-        stickForce, slipDirection = self._stickPredictor(s, nBar, f_n, dU, pIdcs, fIdcs)
-
-        if slipDirection is None:
-            tangentialForce = stickForce
-            # d(stickForce)_d(dURelative) = -kTangent * projector; K = -G.T dfT_dU G
-            KFriction = np.kron(np.outer(c, c), kTangent * projectorOntoTangentPlane) if computeTangent else None
-        else:
-            stickForceMagnitude = np.linalg.norm(stickForce)
-            tangentialForce = slipLimit * slipDirection
-            if computeTangent:
-                # dfT_dU = slipDirection * mu * dN_dU + slipLimit * dSlipDirection_dU, with
-                # dN_dU = -stiffness * w and dSlipDirection_dU built from the stick predictor;
-                # the first term makes KFriction nonsymmetric (normal-tangential coupling).
-                KFriction = self.mu * stiffness * np.outer(np.kron(c, slipDirection), w)
-                KFriction += np.kron(
-                    np.outer(c, c),
-                    (slipLimit * kTangent / stickForceMagnitude)
-                    * ((np.eye(nDim) - np.outer(slipDirection, slipDirection)) @ projectorOntoTangentPlane),
-                )
-            else:
-                KFriction = None
-
-        self._tangentialForceCurrent[s] = tangentialForce
-        # the friction force on the slave is f_T and on the facet nodes -NBar_a f_T, i.e. G.T f_T
-        PFriction = -np.kron(c, tangentialForce)
-        return PFriction, KFriction
-
-    def _stickPredictor(
-        self, s: int, nBar: np.ndarray, f_n: float, dU: np.ndarray, pIdcs: list, fIdcs: list
-    ) -> tuple[np.ndarray, np.ndarray | None]:
-        """The tangential force of a slave node in contact if it sticks (the elastic predictor from the converged
-        tangential force and the increment of the relative displacement), and the direction it slips in.
-
-        Parameters
-        ----------
-        s
-            The slave.
-        nBar
-            The unit normal of its facet.
-        f_n
-            The normal force, negative in contact.
-        dU
-            The increment of the constraint's block.
-        pIdcs
-            The degrees of freedom of the slave in the block.
-        fIdcs
-            Those of the nodes of its facet.
-
-        Returns
-        -------
-        tuple[numpy.ndarray, numpy.ndarray | None]
-            The stick predictor; and the unit direction of the slip, None while the predictor lies within the friction
-            cone :math:`|f_T| \\le \\mu N` (the node sticks).
-        """
-
-        nDim = self.nDim
-        weights = self._frozenWeights[s]
-        projectorOntoTangentPlane = np.eye(nDim) - np.outer(nBar, nBar)
-        kTangent = self.tangentPenalty * self.tributaryAreas[s]
-
-        dURelative = dU[pIdcs] - weights @ dU[fIdcs].reshape((len(weights), nDim))
-        stickForce = self._tangentialForceConverged[s] - kTangent * (projectorOntoTangentPlane @ dURelative)
-
-        stickForceMagnitude = np.linalg.norm(stickForce)
-        if stickForceMagnitude <= self.mu * -f_n:
-            return stickForce, None
-        return stickForce, stickForce / stickForceMagnitude
-
     def acceptLastState(self):
-        """Promote the tangential forces of the last (converged) Newton iterate to the frictional
+        """Promote the tangential tractions of the last (converged) Newton iterate to the frictional
         history, and perform the incremental Uzawa update of the normal traction multipliers.
         Called by :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints` upon increment
         acceptance."""
 
-        self._tangentialForceConverged[:] = self._tangentialForceCurrent
+        self._acceptFrictionHistory()
 
         if self.augmentedLagrange:
             for s in range(self.nSlaves):
@@ -1184,13 +1445,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
                 # Augment by the converged penalty force (law-dependent); the textbook penalty*A*g holds
                 # for the linear law only and overshoots grossly for the quadratic one. At an open gap,
-                # release toward zero with the linear measure.
-                if g >= 0.0:
-                    penaltyForcePart = penaltyTimesArea * g
-                else:
-                    penaltyForcePart, _ = self.law.normalForce(penaltyTimesArea, g)
-
-                self._lambdaN[s] = min(0.0, self._lambdaN[s] + penaltyForcePart)
+                # release toward zero with the linear measure (see penaltylaw.uzawaPressure).
+                self._lambdaN[s] = min(0.0, self._lambdaN[s] + uzawaPenaltyForce(self.type, penaltyTimesArea, g))
 
     def _searchLayout(self) -> dict[str, np.ndarray]:
         return {
@@ -1220,13 +1476,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         rather than declared: the frozen projection is packed by :class:`FrozenContactSearch`."""
 
         return super().getRestartData() | {
-            "tangentialForceConverged": self._tangentialForceConverged,
+            **self._friction.restartData(),
             "lambdaN": self._lambdaN,
         }
 
     def setRestartData(self, data: dict[str, np.ndarray]):
-        """Restore the frozen projection and the frictional and augmented-Lagrange history."""
+        """Restore the frozen projection and the frictional and augmented-Lagrange history. Called
+        after the topology replay and after the mesh dependents caught up with it (see
+        :meth:`~edelweissfe.models.femodel.FEModel.readRestart`), so the slave nodes are those of the
+        checkpoint, which :class:`FrozenContactSearch` verifies."""
 
         super().setRestartData(data)
-        self._tangentialForceConverged[:] = data["tangentialForceConverged"]
+        self._friction.setRestartData(data)
         self._lambdaN[:] = data["lambdaN"]

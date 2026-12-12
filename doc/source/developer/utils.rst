@@ -126,3 +126,39 @@ Module ``edelweissfe.utils.facetcontactgeometry``
    :members:
 
 .. autoclass:: edelweissfe.utils.facetcontactgeometry.SurfaceFeatures
+
+Contact friction
+----------------
+
+The penalty-regularised Coulomb friction law shared by all contact formulations
+(:doc:`/theory/contact`, :doc:`/theory/mortar`): stick predictor, radial return, consistent tangent, and
+the frictional state of the contact points (history, its transport into a new tangent plane, the
+anti-chattering freeze, restart and remapping across a mesh refinement).
+
+Module ``edelweissfe.utils.contactfriction``
+
+.. automodule:: edelweissfe.utils.contactfriction
+   :members:
+
+Mortar coupling
+---------------
+
+The mortar integrals of a pair of contact surfaces (:doc:`/theory/mortar`): segmentation of the overlap,
+the coupling matrices D and M, the weighted gap and their directional derivatives.
+
+Module ``edelweissfe.utils.mortarcoupling``
+
+.. automodule:: edelweissfe.utils.mortarcoupling
+
+Mortar surface geometry
+-----------------------
+
+The geometry a segment-to-segment mortar constraint needs and a node-to-surface one does not
+(:doc:`/theory/mortar`): the bounding-volume hierarchy that pairs two surfaces, and the auxiliary-plane
+projection, polygon clipping and triangulation that turn a pair of facets into the polygon they
+share.
+
+Module ``edelweissfe.utils.mortargeometry``
+
+.. automodule:: edelweissfe.utils.mortargeometry
+   :members:

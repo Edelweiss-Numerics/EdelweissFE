@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -39,14 +40,30 @@ import numpy as np
 from scipy.sparse import csr_matrix
 
 from edelweissfe.constraints.base.contactpoints import ContactPoints, outOfPlaneExtentAt
+from edelweissfe.generators.surfaceelementgenerator import (
+    asFacets,
+    assignParentElements,
+    isWholeFaceElement,
+)
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.modelchange import ModelChange
 from edelweissfe.sets.elementset import ElementSet
-from edelweissfe.utils.facetcontactgeometry import facetNormalAndMeasure
+from edelweissfe.utils.facetcontactgeometry import (
+    facetNormalAndMeasure,
+    facetQuadraturePointPatches,
+    parentFaceQuadraturePointPatches,
+)
 from edelweissfe.utils.meshtools import currentNodeCoordinates
 from edelweissfe.utils.parentfacegeometry import (
+    PARENT_FACE_LOCAL_DIMENSION,
+    PARENT_FACE_OF_CONTACT_ELEMENT,
     facetQuadratureRule,
+    parentFaceAreaElement,
+    parentFaceGaussRule,
     parentFaceShapeFunctions,
+    parentFaceShapeFunctionsAt,
+    parentFaceTangents,
+    parentFaceUnitNormals,
 )
 
 
@@ -89,91 +106,329 @@ def checkFacetsCarryParentFaces(facets: list, side: str, setName: str, constrain
         )
 
 
+def surfaceFaceType(element) -> str:
+    """The parent face type of a surface element: the face a facet was cut from, or the whole face."""
+
+    if isWholeFaceElement(element):
+        return PARENT_FACE_OF_CONTACT_ELEMENT[element.elType]
+    return element.parentFaceType
+
+
+def surfaceFaceNodes(element) -> list:
+    """The parent face nodes of a surface element, in the canonical order of its face type."""
+
+    if isWholeFaceElement(element):
+        return list(element.nodes)
+    return list(element.parentFaceNodes)
+
+
+def surfaceKind(elements: list, side: str, setName: str, constraintName: str) -> str:
+    """How a contact surface is discretized: ``'triangulated'`` (flat facets cut from the element
+    faces, ``facets=triangulated``) or ``'wholeFace'`` (the element faces themselves,
+    ``facets=wholeFace``). A surface mixing the two is rejected; facets are checked for their parent
+    faces.
+
+    Parameters
+    ----------
+    elements
+        The surface elements.
+    side
+        'slave' or 'master', for the error message.
+    setName
+        The name of the element set, for the error message.
+    constraintName
+        The name of the constraint, for the error message.
+    """
+
+    wholeFace = [isWholeFaceElement(element) for element in elements]
+    if all(wholeFace) and elements:
+        return "wholeFace"
+    if any(wholeFace):
+        raise ValueError(
+            f"Constraint '{constraintName}': {side} surface '{setName}' mixes whole element faces and "
+            "facets; generate it with either facets=triangulated or facets=wholeFace."
+        )
+    checkFacetsCarryParentFaces(elements, side, setName, constraintName)
+    return "triangulated"
+
+
+def groupFacetsByParentFace(facets: list) -> dict[tuple, list]:
+    """The surface elements grouped by their parent element face, in first-encounter order. A whole
+    face is its own group.
+
+    Parameters
+    ----------
+    facets
+        Contact facet elements carrying a parent face, or whole-face contact elements.
+
+    Returns
+    -------
+    dict[tuple, list]
+        Per parent face, keyed by its nodes in canonical order, the elements belonging to it.
+    """
+
+    groups = {}
+    for facet in facets:
+        groups.setdefault(tuple(surfaceFaceNodes(facet)), []).append(facet)
+    return groups
+
+
+def numberOfParentFaces(elements: list) -> int:
+    """The number of element faces a contact surface consists of: a whole face counts once, the flat
+    facets cut from one face count together once, and a facet without a parent face counts on its own.
+    The characteristic size of ``slipTolerance``
+    (:func:`~edelweissfe.utils.contactfriction.characteristicFacetSize`) is taken over this count, so
+    that it does not depend on how a face is cut into facets internally (2 triangles per 4-node face,
+    6 per 8-node face).
+
+    Parameters
+    ----------
+    elements
+        Contact facet elements, with or without a parent face, or whole-face contact elements.
+    """
+
+    faces = set()
+    for element in elements:
+        if isWholeFaceElement(element):
+            faces.add(frozenset(element.nodes))
+        elif getattr(element, "parentFaceNodes", None) is not None:
+            faces.add(frozenset(element.parentFaceNodes))
+        else:
+            faces.add(element)
+    return len(faces)
+
+
+def parametricMeasure(vertexParametricCoords) -> float:
+    """The area (a triangle facet) or length (a line facet) of a facet in the parametric space of its
+    parent face, from the parametric coordinates of its vertices."""
+
+    Xi = np.asarray(vertexParametricCoords, dtype=float)
+    if Xi.shape[1] == 2:
+        e1, e2 = Xi[1] - Xi[0], Xi[2] - Xi[0]
+        return 0.5 * abs(e1[0] * e2[1] - e1[1] * e2[0])
+    return abs(Xi[1, 0] - Xi[0, 0])
+
+
+def checkFacetsTileParentFace(faceFacets: list, setName: str, constraintName: str):
+    """Reject a parent face that the facets of a surface cover only in part, for an integration over
+    whole faces. The check is made in the face's parametric domain, where the facets' parametric
+    areas (lengths) sum to that of the domain exactly, however the face is curved.
+
+    Parameters
+    ----------
+    faceFacets
+        The facets of one parent face.
+    setName
+        The name of the facet element set, for the error message.
+    constraintName
+        The name of the constraint, for the error message.
+    """
+
+    face = faceFacets[0]
+    localDimension = PARENT_FACE_LOCAL_DIMENSION[face.parentFaceType]
+    covered = 0.0
+    for facet in faceFacets:
+        covered += parametricMeasure(facet.vertexParametricCoords)
+    domain = 2.0**localDimension
+    if abs(covered - domain) > 1e-10 * domain:
+        raise ValueError(
+            f"Constraint '{constraintName}': the facets of surface '{setName}' cover only "
+            f"{covered / domain:.1%} of the parent face of facet {face.elNumber}; integration=wholeFace "
+            "integrates over whole element faces."
+        )
+
+
+#: The ways of integrating over the slave surface, see :class:`ContactPointsOnSlaveSurface`.
+INTEGRATIONS = ("triangles", "wholeFace")
+
+
+def assignedParentElements(elements: list, model: FEModel) -> list:
+    """The elements, each with its solid element recorded where it had none (see
+    :func:`~edelweissfe.generators.surfaceelementgenerator.assignParentElements`)."""
+
+    assignParentElements(elements, model)
+    return elements
+
+
 class ContactPointsOnSlaveSurface(ContactPoints):
     """The quadrature points of a slave surface, used as contact points.
 
-    Each slave facet carries an ``nQuadraturePoints``-point rule. A point at facet-barycentric
-    coordinates :math:`b` sits at parent-face parametric coordinates :math:`\\xi = b \\cdot \\Xi`
-    (with :math:`\\Xi` the facet vertices' own parametric coordinates in the parent face, stamped by
-    the surface element generator), and carries the constant weight :math:`L_p = w_q J_q`, the quadrature weight
-    times the reference measure :math:`J_q` of the facet. Its position follows the *curved* parent
-    surface, :math:`x_q = N^s(\\xi_q) \\cdot x^s`. The area it stands for is :math:`L_p` times the out-of-plane
-    extent of the body at its origin (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`),
-    measured from the model when the points are made: times the thickness of the section of its facet's element in a
-    plane model, :math:`2 \\pi r_q L_p`, the area of its ring, in an axisymmetric model.
+    The surface may be given as flat facets (``facets=triangulated`` of the surface element generator, stamped with
+    their parent faces) or as whole element faces (``CON*`` contact elements, from ``facets=wholeFace`` or a mesh
+    generator); how it is integrated is chosen by ``integration``, whatever it was given as:
 
-    The contact points are numbered by slave facet and, within a facet, by quadrature point. The faces of the slave
-    surface must be of one type (one number of parent face nodes), so that the located points are evaluated as one
-    array. A located point takes the nodes of its parent face into the block of the constraint, its own copy of them:
-    its interpolation vector is :math:`N^s(\\xi_q)` over them, and it moves with their total displacement, from its
+    * ``integration='triangles'`` (the default): each flat slave facet is an *integration cell*, a sub-cell of its
+      parent face's parametric domain, and carries an ``nQuadraturePoints``-point rule. A point at facet-barycentric
+      coordinates :math:`b` sits at parent-face parametric coordinates :math:`\\xi = b \\cdot \\Xi` (with
+      :math:`\\Xi` the facet vertices' own parametric coordinates in the parent face, stamped by the surface element
+      generator) and carries the weight :math:`L_q = A_{\\Xi} \\, w_q \\, |X_{,\\xi} \\times X_{,\\eta}|(\\xi_q)`
+      (3D) or :math:`L_{\\Xi} \\, w_q \\, |X_{,\\xi}|(\\xi_q)` (2D), with :math:`A_{\\Xi}` (:math:`L_{\\Xi}`) the
+      facet's area (length) in the parametric space and the parent face's own surface Jacobian in the reference
+      configuration -- a composite rule over the parent face, exact for the face's geometry however it is curved or
+      distorted, up to the order of the facet rule. On an affine face (straight edges, midside nodes in the middle)
+      it is the facet's own measure times :math:`w_q`. Whole element faces are cut into the facets the surface
+      element generator would cut from them
+      (:func:`~edelweissfe.generators.surfaceelementgenerator.facetsOfWholeFace`).
+    * ``integration='wholeFace'``: each element face is a cell (the facets of a triangulated surface grouped by their
+      parent face, which they must cover) and carries the native Gauss-Legendre rule of ``gaussPointsPerDirection``
+      points per direction, with the weight :math:`L_q = w_q \\, |X_{,\\xi} \\times X_{,\\eta}|(\\xi_q)` (3D) or
+      :math:`w_q |X_{,\\xi}|(\\xi_q)` (2D) -- Gauss points defined on the slave segments, as in Wriggers 2006,
+      Section 9.5.3, p. 257 and Fig. 9.14.
+
+    Either way, a point's position follows the *curved* parent surface, :math:`x_q = N^s(\\xi_q) \\cdot x^s`. The
+    area it stands for is :math:`L_q` times the out-of-plane extent of the body at its origin
+    (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`), measured from the model when the points
+    are made: times the thickness of the section of its face's element in a plane model, :math:`2 \\pi r_q L_q`, the
+    area of its ring, in an axisymmetric model.
+
+    The contact points are numbered by cell and, within a cell, by quadrature point. The faces of the slave surface
+    must be of one type (one number of parent face nodes), so that the located points are evaluated as one array. A
+    located point takes the nodes of its parent face into the block of the constraint, its own copy of them: its
+    interpolation vector is :math:`N^s(\\xi_q)` over them, and it moves with their total displacement, from its
     origin in the reference configuration, :math:`N^s(\\xi_q) \\cdot X^s`.
 
     Parameters
     ----------
     slaveSurface
-        The element set of contact facet elements forming the slave surface.
+        The element set of the slave surface: contact facets, or whole-face contact elements.
     nQuadraturePoints
-        The number of quadrature points per slave facet.
+        The number of quadrature points per slave facet, for ``integration='triangles'``.
     model
         The model, whose elements the areas are measured as.
     constraintName
         The name of the owning constraint, for error messages.
+    integration
+        One of :data:`INTEGRATIONS`.
+    gaussPointsPerDirection
+        The number of Gauss points per parametric direction, for ``integration='wholeFace'``.
 
     Attributes
     ----------
     facets : list
-        The slave contact facet elements.
+        The slave surface elements integrated over: facets for ``integration='triangles'`` (those given, or those cut
+        from whole faces), the given elements for ``integration='wholeFace'``.
+    integration : str
+        One of :data:`INTEGRATIONS`.
+    nCells : int
+        The number of integration cells.
+    pointsPerCell : int
+        The number of quadrature points per cell.
+    cellKeys : list[tuple]
+        Per cell, the nodes identifying it across a retiling: the facet's nodes, or the face's.
+    cellFaceTypes : list[str]
+        Per cell, its parent face type.
     parentNodes : list[list]
-        Per slave facet, the nodes of its parent element face.
+        Per cell, the nodes of its parent element face.
     parentReferenceCoordinates : list[numpy.ndarray]
-        Per slave facet, the reference coordinates of its parent face nodes.
+        Per cell, the reference coordinates of its parent face nodes.
+    parametricCoordinates : list[numpy.ndarray]
+        Per cell, the parent-face parametric coordinates of its quadrature points.
     shapeFunctions : list[numpy.ndarray]
-        Per slave facet, the parent-face shape functions at each of its quadrature points, of shape
-        (nQuadraturePoints, nParentNodes). Constant, since the parametric locations are fixed.
+        Per cell, the parent-face shape functions at each of its quadrature points, of shape
+        (pointsPerCell, nParentNodes). Constant, since the parametric locations are fixed.
     integrationWeights : list[numpy.ndarray]
-        Per slave facet, the integration weight of each of its quadrature points in the reference
-        configuration (consistent with the small-deformation setting, as the node-based
-        constraint's tributary areas are), in the model's own space: a length in 2D.
+        Per cell, the integration weight :math:`L_q` of each of its quadrature points in the reference configuration
+        (consistent with the small-deformation setting, as the node-based constraint's tributary areas are), in the
+        model's own space: a length in 2D.
+    facetMeasure : float
+        The summed reference measure of the slave surface, in the model's own space.
     pointFacet : numpy.ndarray
-        The slave facet index of each contact point.
+        The cell index of each contact point (also :attr:`pointCell`).
     pointQuadraturePoint : numpy.ndarray
-        The quadrature point index of each contact point within its facet.
+        The quadrature point index of each contact point within its cell.
     areas : numpy.ndarray
         The area each contact point stands for: its integration weight (:attr:`integrationWeights`) times the
         out-of-plane extent of the body at its origin.
     """
 
-    def __init__(self, slaveSurface: ElementSet, nQuadraturePoints: int, model: FEModel, constraintName: str):
+    def __init__(
+        self,
+        slaveSurface: ElementSet,
+        nQuadraturePoints: int,
+        model: FEModel,
+        constraintName: str,
+        integration: str = "triangles",
+        gaussPointsPerDirection: int = 3,
+    ):
         self.setName = slaveSurface.name
         self._constraintName = constraintName
         self.nQuadraturePoints = nQuadraturePoints
-        self.facets = list(slaveSurface)
+        elements = list(slaveSurface)
+        surfaceKind(elements, "slave", self.setName, constraintName)
+        if integration not in INTEGRATIONS:
+            raise ValueError(
+                f"Constraint '{constraintName}': unknown integration '{integration}'; choose one of {INTEGRATIONS}."
+            )
+        if not 1 <= gaussPointsPerDirection <= 4:
+            raise ValueError(
+                f"Constraint '{constraintName}': gaussPointsPerDirection must be 1 to 4, got {gaussPointsPerDirection}."
+            )
+        self.integration = integration
+        self.gaussPointsPerDirection = gaussPointsPerDirection
+        # Integrated over triangles, a whole-face surface is cut into the facets the surface element generator would
+        # cut from the same faces; integrated over whole faces, the given elements are grouped by face.
+        self.facets = asFacets(elements, self.setName, model) if integration == "triangles" else elements
 
-        checkFacetsCarryParentFaces(self.facets, "slave", self.setName, constraintName)
+        for element in self.facets:
+            if surfaceFaceType(element) not in PARENT_FACE_LOCAL_DIMENSION:
+                raise ValueError(
+                    f"Constraint '{constraintName}': the integrated contact needs the surface Jacobian of parent face "
+                    f"type '{surfaceFaceType(element)}' (slave element {element.elNumber}), which is not available."
+                )
 
+        self.cellKeys = []
+        self.cellFaceTypes = []
         self.parentNodes = []
         self.parentReferenceCoordinates = []
+        self.parametricCoordinates = []
         self.shapeFunctions = []
         self.integrationWeights = []
-        facetNormals = []
+        cellElements = []
+        pointNormals = []
 
-        for facet in self.facets:
-            barycentric, weights = facetQuadratureRule(facet.nNodes, nQuadraturePoints)
-            normal, measure = facetNormalAndMeasure(np.array([n.coordinates for n in facet.nodes]))
-            facetNormals.append(normal)
-            parametric = barycentric @ facet.vertexParametricCoords
-            self.parentNodes.append(list(facet.parentFaceNodes))
-            self.parentReferenceCoordinates.append(np.array([n.coordinates for n in facet.parentFaceNodes]))
-            self.shapeFunctions.append(
-                np.array([parentFaceShapeFunctions(facet.parentFaceType, xi) for xi in parametric])
-            )
-            self.integrationWeights.append(measure * weights)
+        if integration == "triangles":
+            self.pointsPerCell = nQuadraturePoints
+            for facet in self.facets:
+                barycentric, weights = facetQuadratureRule(facet.nNodes, nQuadraturePoints)
+                parametric = barycentric @ facet.vertexParametricCoords
+                normal, _ = facetNormalAndMeasure(np.array([n.coordinates for n in facet.nodes]))
+                pointNormals.append(np.tile(normal, (len(weights), 1)))
+                self._addCell(
+                    tuple(facet.nodes),
+                    facet,
+                    parametric,
+                    np.array([parentFaceShapeFunctions(facet.parentFaceType, xi) for xi in parametric]),
+                    self._facetCellWeights(facet, parametric, weights),
+                )
+                cellElements.append(facet)
+        else:
+            self.pointsPerCell = 0
+            for faceElements in groupFacetsByParentFace(self.facets).values():
+                face = faceElements[0]
+                if not isWholeFaceElement(face):
+                    checkFacetsTileParentFace(faceElements, self.setName, constraintName)
+                faceType = surfaceFaceType(face)
+                parametric, gaussWeights = parentFaceGaussRule(faceType, gaussPointsPerDirection)
+                referenceCoordinates = np.array([n.coordinates for n in surfaceFaceNodes(face)])
+                tangents = parentFaceTangents(faceType, parametric, referenceCoordinates)
+                pointNormals.append(self._outwardNormalsOfFace(face, parametric, tangents))
+                self._addCell(
+                    tuple(surfaceFaceNodes(face)),
+                    face,
+                    parametric,
+                    parentFaceShapeFunctionsAt(faceType, parametric),
+                    gaussWeights * parentFaceAreaElement(tangents),
+                )
+                cellElements.append(face)
+                self.pointsPerCell = len(gaussWeights)
 
-        self.pointFacet = np.repeat(np.arange(len(self.facets)), nQuadraturePoints)
-        self.pointQuadraturePoint = np.tile(np.arange(nQuadraturePoints), len(self.facets))
+        self.facetMeasure = float(sum(np.sum(w) for w in self.integrationWeights))
+        self.nCells = len(self.cellKeys)
+        self.pointFacet = np.repeat(np.arange(self.nCells), self.pointsPerCell)
+        self.pointQuadraturePoint = np.tile(np.arange(self.pointsPerCell), self.nCells)
         self.nPoints = len(self.pointFacet)
 
-        self._surfaceNodes = list(dict.fromkeys(node for facet in self.facets for node in facet.nodes))
+        self._surfaceNodes = list(dict.fromkeys(node for element in elements for node in element.nodes))
 
         nodeCounts = {len(nodes) for nodes in self.parentNodes}
         if len(nodeCounts) > 1:
@@ -182,22 +437,76 @@ class ContactPointsOnSlaveSurface(ContactPoints):
                 f"{sorted(nodeCounts)} nodes; a single element type is required, since the contact points of a "
                 "slave surface are evaluated as one array."
             )
-        self.nDim = self.parentReferenceCoordinates[0].shape[1] if self.facets else 0
+        self.nDim = self.parentReferenceCoordinates[0].shape[1] if self.nCells else 0
         self.nParentNodes = nodeCounts.pop() if nodeCounts else 0
-        self._facetNormals = np.array(facetNormals).reshape((len(self.facets), self.nDim))
+        self._pointNormals = np.concatenate(pointNormals) if pointNormals else np.zeros((0, self.nDim))
 
+        solidOfCell = (
+            [element.parentElement for element in assignedParentElements(cellElements, model)]
+            if model.domainSize == 2
+            else [None] * self.nCells
+        )
         self.areas = (np.concatenate(self.integrationWeights) if self.nPoints else np.zeros(0)) * outOfPlaneExtentAt(
-            self.referenceCoordinates(), [self.facets[f].parentElement for f in self.pointFacet], model
+            self.referenceCoordinates(), [solidOfCell[c] for c in self.pointFacet], model
         )
         self.axisymmetric = model.axisymmetric
 
         self.locatePoints(np.zeros(0, dtype=int))
 
     @property
+    def pointCell(self) -> np.ndarray:
+        """The cell index of each contact point, :attr:`pointFacet`.
+
+        Returns
+        -------
+        numpy.ndarray
+            The indices.
+        """
+
+        return self.pointFacet
+
+    @staticmethod
+    def _facetCellWeights(facet, parametric: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        """The weights of a facet's points as a sub-cell of its parent face: the rule's weights times the facet's
+        measure in the parent face's parametric space times the parent face's surface Jacobian at each point, in the
+        reference configuration."""
+
+        referenceCoordinates = np.array([n.coordinates for n in facet.parentFaceNodes])
+        tangents = parentFaceTangents(facet.parentFaceType, parametric, referenceCoordinates)
+        return parametricMeasure(facet.vertexParametricCoords) * weights * parentFaceAreaElement(tangents)
+
+    @staticmethod
+    def _outwardNormalsOfFace(face, parametric: np.ndarray, tangents: np.ndarray) -> np.ndarray:
+        """The outward unit normals of an element face at its quadrature points, in the reference configuration: a
+        whole face is in the outward winding of its element, a face given by its facets is turned to the normal of its
+        first facet."""
+
+        normals = parentFaceUnitNormals(tangents)
+        if not isWholeFaceElement(face):
+            facetNormal, _ = facetNormalAndMeasure(np.array([n.coordinates for n in face.nodes]))
+            centroid = np.mean(np.asarray(face.vertexParametricCoords, dtype=float), axis=0)[None]
+            referenceCoordinates = np.array([n.coordinates for n in face.parentFaceNodes])
+            atCentroid = parentFaceUnitNormals(parentFaceTangents(face.parentFaceType, centroid, referenceCoordinates))
+            if atCentroid[0] @ facetNormal < 0.0:
+                normals = -normals
+        return normals
+
+    def _addCell(self, key: tuple, element, parametric: np.ndarray, shapeFunctions: np.ndarray, weights: np.ndarray):
+        """Append one integration cell, whose parent face is that of ``element``."""
+
+        self.cellKeys.append(key)
+        self.cellFaceTypes.append(surfaceFaceType(element))
+        self.parentNodes.append(surfaceFaceNodes(element))
+        self.parentReferenceCoordinates.append(np.array([n.coordinates for n in surfaceFaceNodes(element)]))
+        self.parametricCoordinates.append(parametric)
+        self.shapeFunctions.append(shapeFunctions)
+        self.integrationWeights.append(weights)
+
+    @property
     def surfaceNodes(self) -> list:
-        """The unique nodes of the slave facets, in the same first-encounter order the surface element generator uses
-        for its '<prefix>_nodes' node set -- so a fromExpression field output over that set lines up with
-        :meth:`nodalNormalForces`.
+        """The unique nodes of the slave surface elements, in the same first-encounter order the surface element
+        generator uses for its '<prefix>_nodes' node set -- so a fromExpression field output over that set lines up
+        with :meth:`nodalNormalForces`.
 
         Returns
         -------
@@ -208,7 +517,7 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         return self._surfaceNodes
 
     def describe(self) -> str:
-        """The number of points, slave facets and quadrature points per facet, for the journal.
+        """The number of points, slave cells and quadrature points per cell, for the journal.
 
         Returns
         -------
@@ -216,7 +525,8 @@ class ContactPointsOnSlaveSurface(ContactPoints):
             The description.
         """
 
-        return f"{self.nPoints} points ({len(self.facets)} slave facets x {self.nQuadraturePoints} quadrature points)"
+        cells = "slave facets" if self.integration == "triangles" else "slave element faces"
+        return f"{self.nPoints} points ({self.nCells} {cells} x {self.pointsPerCell} quadrature points)"
 
     def finiteElementNodes(self) -> set:
         """All parent face nodes of the slave surface.
@@ -228,6 +538,51 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         """
 
         return {node for nodes in self.parentNodes for node in nodes}
+
+    def nodalAreas(self) -> dict:
+        """The area each node of the slave surface stands for, :math:`\\sum_q |N_i(\\xi_q)| A_q` over the contact
+        points of its faces: the area of the slave node a contact point is interpolated from, for the viscous contact
+        damping (:mod:`~edelweissfe.constraints.base.contactdamping`).
+
+        Returns
+        -------
+        dict
+            The area of each node.
+        """
+
+        areaOfNode = {}
+        for p in range(self.nPoints):
+            c, q = self.pointFacet[p], self.pointQuadraturePoint[p]
+            for node, N in zip(self.parentNodes[c], self.shapeFunctions[c][q]):
+                areaOfNode[node] = areaOfNode.get(node, 0.0) + abs(N) * self.areas[p]
+        return areaOfNode
+
+    def pointKeys(self) -> list:
+        """What identifies each contact point across a new mesh: the nodes of its cell and its quadrature point.
+
+        Returns
+        -------
+        list
+            The keys, one per point.
+        """
+
+        return [(self.cellKeys[c], q) for c, q in zip(self.pointFacet, self.pointQuadraturePoint)]
+
+    def historyPatches(self) -> list:
+        """The cells of these points as patches from which a state at the points is interpolated onto the points of a
+        new mesh (:func:`~edelweissfe.utils.contactfriction.historyInterpolation`), keyed by :meth:`pointKeys`.
+
+        Returns
+        -------
+        list
+            The patches.
+        """
+
+        if self.integration == "triangles":
+            return facetQuadraturePointPatches(
+                self.facets, self.nQuadraturePoints, lambda facet, q: (tuple(facet.nodes), q)
+            )
+        return parentFaceQuadraturePointPatches(self, lambda c, q: (self.cellKeys[c], q))
 
     def currentPointCoordinates(self, model: FEModel) -> np.ndarray:
         """The current positions of all contact points, on the *curved* slave parent surface.
@@ -245,10 +600,10 @@ class ContactPointsOnSlaveSurface(ContactPoints):
 
         nDim = model.domainSize
         coords = np.empty((self.nPoints, nDim))
-        for f, nodes in enumerate(self.parentNodes):
-            currentCoords = currentNodeCoordinates(nodes, model, self.parentReferenceCoordinates[f])
-            first = f * self.nQuadraturePoints
-            coords[first : first + self.nQuadraturePoints] = self.shapeFunctions[f] @ currentCoords
+        for c, nodes in enumerate(self.parentNodes):
+            currentCoords = currentNodeCoordinates(nodes, model, self.parentReferenceCoordinates[c])
+            first = c * self.pointsPerCell
+            coords[first : first + self.pointsPerCell] = self.shapeFunctions[c] @ currentCoords
         return coords
 
     def nodalNormalForces(self, normalForces: np.ndarray) -> np.ndarray:
@@ -275,8 +630,8 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         for p in range(self.nPoints):
             if normalForces[p] == 0.0:
                 continue
-            f = self.pointFacet[p]
-            for node, shapeFunction in zip(self.parentNodes[f], self.shapeFunctions[f][self.pointQuadraturePoint[p]]):
+            c = self.pointFacet[p]
+            for node, shapeFunction in zip(self.parentNodes[c], self.shapeFunctions[c][self.pointQuadraturePoint[p]]):
                 if node in forceOfNode:
                     forceOfNode[node] += -normalForces[p] * shapeFunction
         return np.array([forceOfNode[node] for node in self._surfaceNodes])
@@ -302,7 +657,7 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         return recipe is not None and change.touchesSurface(recipe[0])
 
     def regenerated(self, model: FEModel) -> "ContactPointsOnSlaveSurface":
-        """The contact points of the regenerated slave facets, after a change of the mesh touched them.
+        """The contact points of the regenerated slave surface, after a change of the mesh touched it.
 
         Parameters
         ----------
@@ -316,12 +671,17 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         """
 
         return ContactPointsOnSlaveSurface(
-            model.elementSets[self.setName], self.nQuadraturePoints, model, self._constraintName
+            model.elementSets[self.setName],
+            self.nQuadraturePoints,
+            model,
+            self._constraintName,
+            self.integration,
+            self.gaussPointsPerDirection,
         )
 
     def referenceCoordinates(self) -> np.ndarray:
         """:math:`N^s(\\xi_q) \\cdot X^s`, all points in the reference configuration, on the *curved* parent faces, in
-        the order of the points (by facet, then by quadrature point).
+        the order of the points (by cell, then by quadrature point).
 
         Returns
         -------
@@ -334,9 +694,10 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         )
 
     def referenceNormals(self) -> np.ndarray:
-        """The outward unit normal of the flat facet of each point in the reference configuration, constant over the
-        facet: on a curved parent face (``triangulation=corner`` of a quadratic face), the normal of the chord, not of
-        the parent face at the point.
+        """The outward unit normal of the slave surface at each point in the reference configuration: of its flat
+        facet with ``integration='triangles'``, constant over the facet (on a curved parent face, the normal of the
+        chord, not of the parent face at the point); of the curved element face at the point with
+        ``integration='wholeFace'``.
 
         Returns
         -------
@@ -344,7 +705,7 @@ class ContactPointsOnSlaveSurface(ContactPoints):
             The normals, of shape (nPoints, nDim).
         """
 
-        return self._facetNormals[self.pointFacet]
+        return self._pointNormals
 
     def locatePoints(self, points: np.ndarray) -> list:
         """Locate the given points: each takes the nodes of its parent face into the block, a copy of its own, and its
@@ -464,15 +825,19 @@ class ContactPointsOnSlaveSurface(ContactPoints):
         )
 
     def searchLayout(self) -> dict[str, np.ndarray]:
-        """The slave facets and the quadrature rule identify the contact points in a checkpoint.
+        """The slave cells and the quadrature rule identify the contact points in a checkpoint.
 
         Returns
         -------
         dict[str, numpy.ndarray]
-            The element numbers of the slave facets, and the number of quadrature points per facet.
+            The element numbers of the slave facets (the element faces with ``integration='wholeFace'``), the number
+            of quadrature points per facet, and the Gauss points per direction of an integration over whole faces.
         """
 
-        return {
+        layout = {
             "slaveFacets": np.array([facet.elNumber for facet in self.facets], dtype=np.int64),
             "nQuadraturePoints": np.array([self.nQuadraturePoints], dtype=np.int64),
         }
+        if self.integration == "wholeFace":
+            layout["gaussPointsPerDirection"] = np.array([self.gaussPointsPerDirection], dtype=np.int64)
+        return layout

@@ -34,6 +34,10 @@ import numpy as np
 from scipy.sparse import csr_matrix, identity
 
 from edelweissfe.constraints.base.contactpoints import ContactPoints, outOfPlaneExtentAt
+from edelweissfe.generators.surfaceelementgenerator import (
+    assignParentElements,
+    axisymmetricNodalAreaShares,
+)
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.modelchange import ModelChange
 from edelweissfe.sets.elementset import ElementSet
@@ -47,14 +51,20 @@ def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list,
     (``nodalAreaShares``, set by the surface element generator) times the out-of-plane extent of the body at the node
     on that facet's element, :math:`A_s = \\sum_f b_f(\\boldsymbol{X}_s)\\, s_{s,f}`
     (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`): a node between elements of two
-    thicknesses stands for its share of the area of each, a node of an axisymmetric model for its share of the rings.
+    thicknesses stands for its share of the area of each. In an axisymmetric model a node stands for its consistent
+    share of the rings its facets sweep, :math:`A_s = \\sum_f \\int_f N_s\\, 2 \\pi R \\, \\mathrm{d}s`
+    (:func:`~edelweissfe.generators.surfaceelementgenerator.axisymmetricNodalAreaShares`), rather than for its
+    circumference times its share of the length, :math:`2 \\pi R_s\\, s_{s,f}`, which differs from it by
+    :math:`\\pi L (R_b - R_a) / 3` at the node :math:`a` of a linear facet of length :math:`L` and leaves a node on
+    the axis without area.
 
     Parameters
     ----------
     slaveFacets
         The slave contact facet elements.
     model
-        The model, with the sections of the elements the facets bound.
+        The model, with the sections of the elements the facets bound. A facet without its element gets the one
+        that contains it (:func:`~edelweissfe.generators.surfaceelementgenerator.assignParentElements`).
 
     Returns
     -------
@@ -64,6 +74,7 @@ def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list,
         order is unaffected.
     """
 
+    assignParentElements(slaveFacets, model)
     nodesOnFacets = [
         (facet, node, share) for facet in slaveFacets for node, share in zip(facet.nodes, facet.nodalAreaShares)
     ]
@@ -74,6 +85,15 @@ def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list,
     )
 
     tributaryAreaOfSlaveNode = {}
+    if model.axisymmetric:
+        # The consistent ring areas int N_a 2 pi R ds of each facet rather than the nodal circumference times the
+        # length share: exact for the ring a linear (or quadratic) edge sweeps, also with a node on the axis. The
+        # extents above only refuse a node below the axis.
+        for facet, ringShares in zip(slaveFacets, axisymmetricNodalAreaShares(slaveFacets)):
+            for node, share in zip(facet.nodes, ringShares):
+                tributaryAreaOfSlaveNode[node] = tributaryAreaOfSlaveNode.get(node, 0.0) + share
+        return list(tributaryAreaOfSlaveNode.keys()), np.array(list(tributaryAreaOfSlaveNode.values()))
+
     for (_, node, share), extent in zip(nodesOnFacets, extents):
         tributaryAreaOfSlaveNode[node] = tributaryAreaOfSlaveNode.get(node, 0.0) + share * extent
     return list(tributaryAreaOfSlaveNode.keys()), np.array(list(tributaryAreaOfSlaveNode.values()))

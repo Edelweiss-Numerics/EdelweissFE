@@ -1,0 +1,75 @@
+** Abaqus' clearance c0 (*Surface Behavior, penalty=linear, second field) in the node-to-surface contact, on the
+** C3D8 patch of NodeToDeformableSurfaceContactPatch (two 1 x 1 blocks under uniform compression, nu = 0), with the
+** linear law p = k (c0 - g), k = 3e7, c0 = 0.005: the contact closes at the gap 0.005 instead of at 0. The blocks
+** start 0.02 apart and are pushed together by 0.06, so 2 p / E = 0.04 + g with g = c0 - p / k: p = 0.045 / (2 / E +
+** 1 / k) = 404.878536439, g = 0.004986504049. Measured: RFNormal 404.878536439, gapMax 0.004986504049, pNspread
+** below 2e-11. The integrated contact gives the same pressure on the hexa20 patch
+** (SurfaceToDeformableSurfaceContactClearanceHexa20).
+
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.8e4, 0.0
+
+*job, name=patchjob, domain=3d
+*solver, solver=NIST, name=theSolver
+
+*modelGenerator, generator=boxGen, name=lower
+nX      =2
+nY      =2
+nZ      =1
+x0      =0
+y0      =0
+z0      =0
+lX      =1
+lY      =1
+lZ      =1
+elProvider =edelweiss
+elType  =C3D8
+
+*modelGenerator, generator=boxGen, name=upper
+nX      =2
+nY      =2
+nZ      =2
+x0      =0
+y0      =0
+z0      =1.02
+lX      =1
+lY      =1
+lZ      =1
+elProvider =edelweiss
+elType  =C3D8
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_back
+name    = slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_front
+name    = masterSurf
+
+*section, name=section1, material=linearelastic, type=solid
+lower_all
+upper_all
+
+*constraint, name=contact, type=nodeToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=3e7, type=linear, clearance=0.005,
+searchDistance=1.0, sliding=small
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFNormal, nSet=lower_back, field=displacement, result=P, f(x)='sum(x[:,2])', saveHistory=True
+>>fromExpression, name=gapMax, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getGaps()', f(x)='np.max(x)', saveHistory=True
+>>fromExpression, name=pNmean, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getNormalPressures()', f(x)='np.mean(x)', saveHistory=True
+>>fromExpression, name=pNspread, nSet=slaveSurf_nodes, expression='model.constraints["contact"].getNormalPressures()', f(x)='(np.max(x)-np.min(x))/np.mean(x) if np.any(x>0) else np.float64(0.0)', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFNormal
+fieldOutput=gapMax
+fieldOutput=pNmean
+fieldOutput=pNspread
+
+*step, solver=theSolver
+maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_back, field=displacement, 1=0.0, 2=0.0, 3=0.0
+>>dirichlet, name=pushUpper, nSet=upper_front, field=displacement, 1=0.0, 2=0.0, 3=-0.06

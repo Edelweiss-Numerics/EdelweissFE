@@ -163,8 +163,8 @@ second, 4
 def test_a_uniform_motion_gives_the_tractions_of_the_moduli_on_the_area(tmp_path, elType, triangulation, contactPoints):
     """The springs stand for the area of the surface of the body: pressed in by 0.02 and moved sideways by 0.01, the
     bottom of [0, 2] x [0, 1] carries the pressure k_n 0.02 and the shear traction k_t 0.01 everywhere, over the area
-    2 x 2 of a plane section two thick, or the disk of radius 2 of an axisymmetric model, pi 2^2. A point on the axis
-    stands for no area and reports no traction."""
+    2 x 2 of a plane section two thick, or the disk of radius 2 of an axisymmetric model, pi 2^2. Every point stands
+    for an area: the node on the axis for its consistent share of the rings of its facets."""
 
     deck, axisymmetric = _beddedQuadrilaterals(elType, length=2.0, nX=4, thickness=2.0)
     constraint = _bedding(
@@ -179,8 +179,8 @@ def test_a_uniform_motion_gives_the_tractions_of_the_moduli_on_the_area(tmp_path
 
     area = np.pi * 2.0**2 if axisymmetric else 2.0 * 2.0
     np.testing.assert_allclose(constraint.slave.areas.sum(), area, rtol=1e-12)
+    assert np.all(constraint.slave.areas > 0.0)
     onTheAxis = constraint.slave.areas == 0.0
-    assert np.count_nonzero(onTheAxis) == (1 if axisymmetric and contactPoints == "nodes" else 0)
 
     traction = np.array([-20.0 * 0.01, 50.0 * 0.02])
     np.testing.assert_allclose(constraint.getNormalPressures()[~onTheAxis], 50.0 * 0.02, rtol=1e-12)

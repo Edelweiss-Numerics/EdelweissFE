@@ -1,0 +1,64 @@
+** Integrated (Gauss-point-to-segment) contact patch test in two dimensions, linear elements
+** (CPE4 -> Line2 facets), matching interface. For a linear edge the parent-face basis is the facet
+** basis, and the formulation reproduces the node-based one.
+**
+** Two linear elastic blocks stacked along y, E = 1000 and nu = 0, the top edge moved by
+** u_y = -0.02 and the bottom edge held in y; u_x = 0 on the left edges x = 0 only. Under a penalty
+** of 1e7 the exact solution is uniaxial with a contact pressure of 10 (1 - 5e-5): the penetration
+** p / penalty = 1e-6 takes a share 5e-5 of the prescribed shortening, so 9.9995.
+**
+** Measured: RFNormal = 9.999500025, Gauss point pressure 9.9995 at all 6 points,
+** pNspread = 2.2e-10.
+*material, name=LinearElastic, id=mat, provider=edelweiss
+1000.0, 0.0
+
+*modelGenerator, generator=planeRectQuad, name=lower
+x0=0, l=1.0, y0=0, h=1.0
+nX=2, nY=1
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=planeRectQuad, name=upper
+x0=0, l=1.0, y0=1.0, h=1.0
+nX=2, nY=1
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_bottom
+name    = slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_top
+name    = masterSurf
+
+*section, name=secLower, material=mat, type=plane, thickness=1.0
+lower_all
+*section, name=secUpper, material=mat, type=plane, thickness=1.0
+upper_all
+
+*constraint, name=contact, type=surfaceToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=1e7, type=linear, searchDistance=0.5, sliding=small
+
+*job, name=gptsPatch2D, domain=2d
+*solver, name=theSolver, solver=NIST
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFNormal, nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,1])', saveHistory=True
+>>fromExpression, name=pNmean, elSet=slaveSurf_facets, expression='model.constraints["contact"].getNormalPressures()', f(x)='np.mean(x[x>0]) if np.any(x>0) else np.float64(0.0)', saveHistory=True
+>>fromExpression, name=pNspread, elSet=slaveSurf_facets, expression='model.constraints["contact"].getNormalPressures()', f(x)='(np.max(x[x>0])-np.min(x[x>0]))/np.mean(x[x>0]) if np.any(x>0) else np.float64(0.0)', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFNormal
+fieldOutput=pNmean
+fieldOutput=pNspread
+
+*step, solver=theSolver
+maxInc=0.5, minInc=1e-4, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixBottom, nSet=lower_bottom, field=displacement, 2=0.0
+>>dirichlet, name=pushTop,   nSet=upper_top,    field=displacement, 2=-0.02
+>>dirichlet, name=symmX_l, nSet=lower_left, field=displacement, 1=0.0
+>>dirichlet, name=symmX_u, nSet=upper_left, field=displacement, 1=0.0

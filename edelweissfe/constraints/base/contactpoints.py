@@ -66,10 +66,14 @@ times the Jacobian of its face, or the tributary measure of a node -- times :mat
     A_p = b(\\boldsymbol{X}_p) \\, L_p .
 
 A node sums this over its faces, :math:`A_s = \\sum_f b_f(\\boldsymbol{X}_s)\\, s_{s,f}` with its shares
-:math:`s_{s,f}` of their measures: a node between faces of two thicknesses stands for its share of the area of each.
+:math:`s_{s,f}` of their measures: a node between faces of two thicknesses stands for its share of the area of each. In
+an axisymmetric model a node stands instead for its consistent share of the rings of its faces,
+:math:`A_s = \\sum_f \\int_f N_s\\, 2 \\pi R \\, \\mathrm{d}s`, the share the axisymmetric elements load it with
+under a pressure (:func:`~edelweissfe.constraints.base.contactpointsatslavenodes.tributaryAreasOfSlaveNodes`).
 The springs then act on the same body as the elements -- in an axisymmetric model on the full rings -- and the two
-balance at the nodes. A point on the axis of an axisymmetric model stands for a ring of radius 0, no area: the axis is
-a line, not a surface of the body. The pressure and the traction of a point are its force per :math:`A_p`, the area in
+balance at the nodes. A quadrature point on the axis of an axisymmetric model would stand for a ring of radius 0, no
+area: the axis is a line, not a surface of the body; a node on the axis still stands for its share of the rings of its
+faces. The pressure and the traction of a point are its force per :math:`A_p`, the area in
 the reference configuration: the nominal pressure, not per radian, not per unit thickness. The axial forces of the
 points of an axisymmetric model add up to the total axial force; the radial forces of a ring cancel about the axis, so
 a sum of radial components is no resultant.
