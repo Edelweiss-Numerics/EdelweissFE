@@ -85,6 +85,15 @@ Outputmanagers
 .. pprint:: outputmanager:meshdatatofile
     :caption: Options:
 
+``mortarsegments`` - Write the integration segments of mortar contacts for ParaView
+-----------------------------------------------------------------------------------
+
+.. automodule:: edelweissfe.outputmanagers.mortarsegments
+   :members: __doc__
+
+.. pprint:: outputmanager:mortarsegments
+    :caption: Options:
+
 
 ``computetimemonitor`` - Print and write compute times per increment
 --------------------------------------------------------------------

@@ -126,7 +126,7 @@ lower_all
 upper_all
 
 *constraint, name=contact, type=nodeToDeformableSurfacePenalty
-slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=5e4, type=linear, searchDistance=2.0
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=5e4, type=linear, searchDistance=2.0, sliding=finite
 
 *fieldOutput
 >>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower

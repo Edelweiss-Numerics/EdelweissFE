@@ -82,6 +82,7 @@ EdelweissFE does not want to ...
    :caption: Theory
 
    theory/contact
+   theory/mortar
    theory/adaptivity
    theory/blockamg
    theory/criticaltimestep

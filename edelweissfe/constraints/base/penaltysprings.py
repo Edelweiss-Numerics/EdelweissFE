@@ -129,6 +129,31 @@ class PenaltySprings:
         return cls(points, directions, stiffness * stretches, stiffness, 0.5 * stiffness * stretches**2)
 
 
+@dataclass(frozen=True)
+class PointForces:
+    """General forces at located contact points, beside the springs of a law: one force vector per point and its
+    Jacobian with respect to the displacement of the point from rest, :math:`\\boldsymbol{d}`. A law with a history
+    gives them (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pointForces`), e.g. the tangential forces
+    of Coulomb friction, whose stiffness is not the one of a spring along a single direction.
+
+    The displacement from rest moves with :math:`\\boldsymbol{d} = G \\boldsymbol{u}`, :math:`G = [\\boldsymbol{c},
+    -N^m] \\otimes \\boldsymbol{I}` over the nodes of the point (its interpolation vector, the negative shape
+    functions of its master face), and a constraint assembles :math:`\\boldsymbol{P} \\mathrel{+}= G^T
+    \\boldsymbol{F}` and :math:`\\boldsymbol{K} \\mathrel{+}= G^T \\boldsymbol{J} G`. A spring is the special case
+    :math:`\\boldsymbol{F} = f \\boldsymbol{n}`, :math:`\\boldsymbol{J} = k\\, \\boldsymbol{n} \\otimes
+    \\boldsymbol{n}`; :math:`\\boldsymbol{J}` need not be symmetric.
+    """
+
+    #: The located points with a force (indices into the located points).
+    points: np.ndarray
+    #: The residual contribution :math:`\\boldsymbol{F}` of each point, the negative of the force on it, (len(points),
+    #: nDim).
+    forces: np.ndarray
+    #: :math:`\\boldsymbol{J} = \\partial \\boldsymbol{F} / \\partial \\boldsymbol{d}` of each point, (len(points),
+    #: nDim, nDim); None where the tangent was not asked for.
+    jacobians: np.ndarray | None = None
+
+
 class SpringGradientOnSharedNodes:
     """The part of the gradients of springs on nodes they share: :math:`a_{p,(n,j)} = C_{pn}\\, d_{pj}`, with a matrix
     :math:`C` of coefficients over the nodes. Only the absolute values enter the bound; they are kept.
@@ -245,6 +270,45 @@ def addBoundOfAbsoluteStiffnessOfSprings(
     stiffnessTimesWeighted = np.abs(stiffness) * weighted
     for part in gradient:
         part.addAbsoluteTransposeTimes(stiffnessTimesWeighted, bound)
+
+
+def addBoundOfAbsoluteStiffnessOfPointForces(
+    bound: np.ndarray,
+    weights: np.ndarray,
+    jacobians: np.ndarray,
+    gradientsAlongTheAxes: list[list[SpringGradientOnSharedNodes | SpringGradientOnOwnNodes]],
+):
+    """Add a bound of the row sums of the absolute value of the stiffness :math:`G^T \\boldsymbol{J} G` of
+    :class:`PointForces`, weighted by column, and of its symmetric part: with :math:`G` the gradient of the displacement
+    from rest of each point along the axes, :math:`|G^T \\boldsymbol{J} G| \\le |G|^T\\, \\boldsymbol{M}\\, |G|`
+    entry by entry, :math:`\\boldsymbol{M} = \\max(|\\boldsymbol{J}|, \\tfrac{1}{2}(|\\boldsymbol{J}| +
+    |\\boldsymbol{J}|^T))`, which bounds the rows of the stiffness and of its symmetric part (the contract of
+    :meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`). For
+    :math:`\\boldsymbol{J} = k\\, \\boldsymbol{n} \\otimes \\boldsymbol{n}` it is the bound of the spring,
+    :func:`addBoundOfAbsoluteStiffnessOfSprings`.
+
+    Parameters
+    ----------
+    bound
+        The row sums, one per degree of freedom of the block of the constraint; augmented.
+    weights
+        The weight of each column, one per degree of freedom of the block.
+    jacobians
+        :math:`\\boldsymbol{J}` of each point, (nPoints, nDim, nDim).
+    gradientsAlongTheAxes
+        Per axis :math:`i`, the parts of the gradient of :math:`d_i` of the points (springs along the axis
+        :math:`\\boldsymbol{e}_i`), each over all points.
+    """
+
+    absoluteJacobians = np.abs(jacobians)
+    bounding = np.maximum(absoluteJacobians, 0.5 * (absoluteJacobians + absoluteJacobians.transpose((0, 2, 1))))
+    weighted = np.stack(
+        [sum(part.absoluteTimes(weights) for part in gradient) for gradient in gradientsAlongTheAxes], axis=1
+    )
+    values = np.einsum("aij,aj->ai", bounding, weighted)
+    for axis, gradient in enumerate(gradientsAlongTheAxes):
+        for part in gradient:
+            part.addAbsoluteTransposeTimes(values[:, axis], bound)
 
 
 def smallestGapsWithin(

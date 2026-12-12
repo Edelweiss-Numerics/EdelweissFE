@@ -1,0 +1,71 @@
+** Mortar contact patch test under the QUADRATIC penalty law (type=quadratic), pure penalty.
+**
+** The model of MortarContactPenaltyHexa20 (quadratic hexahedra, nu = 0, u_y = -0.02 on the top of a stack of
+** two unit blocks), with the normal law p = eps_N d^2 / 2 of the pointwise penetration d -- the law shared by
+** all penalty contacts (edelweissfe.constraints.base.penaltylaw). With nu = 0 the solution stays uniaxial and
+** the pressure uniform; the penetration d follows from the stress in the blocks, E (0.02 - d) / 2, equal to the
+** contact pressure eps_N d^2 / 2:
+**   E = 1000, eps_N = 1e8 (a pressure per length^2):  d = 4.4224154548e-04,  p = 9.7788792273
+**   u_x = u_z = 0,  strain -(0.02 - d) / 2 in both blocks,  the upper block shifted by -d.
+** The pressure is the same at every non-mortar node, corner or midside -- the patch test of the quadratic law in
+** the mortar assembly (pressure, tangent eps_N d, the weighted scale eps_N / D_II^2).
+**
+** Without the augmented loop on purpose: under the quadratic law the outer loop converges only slowly, since
+** the stiffness eps_N d of the law vanishes with the penetration it drives to zero (30 augmentations per
+** increment still above a relative change of 1e-6 on this model).
+
+*material, name=LinearElastic, id=mat, provider=edelweiss
+1000.0, 0.0
+
+*modelGenerator, generator=boxGen, name=lower
+x0=0, y0=0, z0=0
+lX=1.0, lY=1.0, lZ=1.0
+nX=2, nY=1, nZ=2
+elType=C3D20
+elProvider=edelweiss
+
+*modelGenerator, generator=boxGen, name=upper
+x0=0, y0=1.0, z0=0
+lX=1.0, lY=1.0, lZ=1.0
+nX=3, nY=1, nZ=3
+elType=C3D20
+elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = lower_top
+name    = nonMortarSurf
+facets  = wholeFace
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = upper_bottom
+name    = mortarSurf
+facets  = wholeFace
+
+*section, name=secLower, material=mat, type=solid
+lower_all
+*section, name=secUpper, material=mat, type=solid
+upper_all
+
+*constraint, name=contact, type=mortarcontact
+nonMortarSurface=nonMortarSurf_facets
+mortarSurface=mortarSurf_facets
+field=displacement
+formulation=penalty
+penaltyStiffness=1e8
+type=quadratic
+
+*job, name=mortarPenaltyQuadratic, domain=3d
+*solver, name=theSolver, solver=NIST
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+
+*step, solver=theSolver
+maxInc=0.5, minInc=1e-4, maxNumInc=100, maxIter=25, stepLength=1
+>>dirichlet, name=fixBottom, nSet=lower_bottom, field=displacement, 2=0.0
+>>dirichlet, name=pushTop,   nSet=upper_top,    field=displacement, 2=-0.02
+>>dirichlet, name=symmX_l, nSet=lower_left, field=displacement, 1=0.0
+>>dirichlet, name=symmX_u, nSet=upper_left, field=displacement, 1=0.0
+>>dirichlet, name=symmZ_l, nSet=lower_back, field=displacement, 3=0.0
+>>dirichlet, name=symmZ_u, nSet=upper_back, field=displacement, 3=0.0

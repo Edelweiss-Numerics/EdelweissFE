@@ -1,0 +1,76 @@
+** Mortar contact with Coulomb friction in two dimensions (formulation=penalty, mu = 0.3), linear
+** elements (CPE4 -> CONLINE2), geometryUpdate=incomplete: the 2D counterpart of
+** MortarContactFrictionSlide.
+**
+** A short block (x in [0.7, 1.3], 3 elements) is pressed onto a long one (x in [0, 2], 6 elements)
+** by u_y = -0.1 and then dragged by u_x = 0.4 along it, beyond several element lengths of the lower
+** block, so that the non-mortar nodes slip across mortar element boundaries. The 2D tangent is
+** the in-plane direction of the nodal normal; the friction law itself is the one shared by all
+** contact formulations (contactfriction).
+**
+** Measured at the end of the drag: RFDrag / RFNormal = -0.2796 (mu = 0.3; the remainder is the
+** tilt of the block and the edge pressure at its leading corner), RFNormal = 390.8.
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.8e4, 0.3
+
+*job, name=mortarFriction2D, domain=2d
+*solver, solver=NIST, name=theSolver
+
+*modelGenerator, generator=planeRectQuad, name=lower
+x0=0, l=2, y0=0, h=1
+nX=6, nY=2
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=planeRectQuad, name=upper
+x0=0.7, l=0.6, y0=1.05, h=1
+nX=3, nY=2
+elType=CPE4
+elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_bottom
+name    = slaveSurf
+facets  = wholeFace
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_top
+name    = masterSurf
+facets  = wholeFace
+
+*section, name=section1, thickness=1.0, material=linearelastic, type=plane
+lower_all
+upper_all
+
+*constraint, name=contact, type=mortarcontact
+nonMortarSurface=slaveSurf_facets
+mortarSurface=masterSurf_facets
+field=displacement
+formulation=penalty
+penaltyStiffness=1e6
+mu=0.3
+geometryUpdate=incomplete
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFDrag,   nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,0])', saveHistory=True
+>>perNode, name=RFNormal, nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,1])', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFDrag
+fieldOutput=RFNormal
+
+** step 1: press the upper block on
+*step, solver=theSolver
+maxInc=0.34, minInc=1e-6, maxNumInc=200, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_bottom, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=holdUpper, nSet=upper_top, field=displacement, 1=0.0, 2=-0.1
+
+** step 2: drag across the master surface
+*step, solver=theSolver
+maxInc=0.1, minInc=1e-6, maxNumInc=200, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_bottom, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=holdUpper, nSet=upper_top, field=displacement, 1=0.4, 2=0.0

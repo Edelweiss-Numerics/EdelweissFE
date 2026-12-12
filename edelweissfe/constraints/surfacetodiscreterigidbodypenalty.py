@@ -252,6 +252,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.rpDofCount = 6
 
         self.penalty = configuration.penalty
+        if self.penalty is None:
+            raise ValueError(f"Constraint '{name}': the penalty is required.")
         if self.penalty <= 0.0:
             raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
         self.law = penaltyLaw(configuration.contactType)

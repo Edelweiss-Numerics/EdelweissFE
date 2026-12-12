@@ -218,36 +218,121 @@ records file, one line per slave node::
   required arguments
     [nSet] Node set to tie. (<class 'str'>)
     [referencePoint] Node set containing only the reference point. (<class 'str'>)
+===== module documentation: edelweissfe.constraints.mortarcontact =====
+A unilateral contact constraint between two deformable surfaces, enforced segment by segment with a
+dual mortar method. Both surfaces are element sets of geometry-only contact elements
+(:mod:`~edelweissfe.elements.contactelement.element`, typically created by
+:mod:`~edelweissfe.generators.surfaceelementgenerator` with ``facets=wholeFace``). The non-mortar
+(slave) side carries the constraint; the mortar (master) side is projected onto it.
+
+Instead of a gap per node, the non-penetration condition is integrated over the overlap of the two
+surfaces against the dual basis function of each non-mortar node, which gives one WEIGHTED gap per
+node. This is what lets the method transfer a constant pressure across non-matching meshes. The
+nodal mortar weight ``D_II`` (the integral of the node's basis function) converts between the two
+worlds: a weighted gap divided by ``D_II`` is the physical opening, a multiplier times ``D_II`` a
+nodal force. The dual basis keeps the slave coupling matrix diagonal for linear elements, so a
+multiplier belongs to exactly one node.
+
+Sign convention: ``lambda_I`` is the negative normal traction of the non-mortar surface, i.e. a
+pressure, positive in compression. Where ``D_II`` is negative (possible for quadratic faces under
+partial coverage) the pressure is ``lambda_I * sgn(D_II)``.
+
+The Signorini conditions are enforced through the complementarity function::
+
+    C_n,I = p_I - max(0, p_I - c_n * g_I / D_II) = 0
+
+which a semi-smooth Newton method (primal-dual active set strategy) solves by re-deciding the active
+set in every iteration. Three ways to enforce the same discrete condition share the whole geometric
+pipeline (search, projection, clipping, segmentation, nodal normals, coupling matrices):
+
+``formulation=lagrange``
+    The multipliers are unknowns of the global system (saddle point); the condition holds exactly.
+``formulation=penalty``
+    The pressure is ``penaltyStiffness`` times the pointwise penetration.
+``formulation=penalty`` with ``augmentedLagrange``
+    As penalty, with the pressure corrected in an outer (Uzawa) loop after each converged equilibrium.
+
+The weighted gap and the coupling matrices are weighted with the dual basis (``testFunctions=dual``,
+the default) or, for ``formulation=penalty``, with the non-negative standard basis
+(``testFunctions=standard``), see :func:`~edelweissfe.utils.mortarcoupling._assembleSlaveElement`.
+
+Coulomb friction (``mu > 0``) is available for ``formulation=penalty``, implicit and explicit, with
+the law shared by all contact formulations (:mod:`~edelweissfe.utils.contactfriction`).
+
+The geometry -- segmentation, coupling matrices, nodal normals -- is built once per increment at
+the last converged configuration (``geometryUpdate=frozen``, the default, and always under explicit
+dynamics) or at every Newton iterate with a tangent that omits its derivatives
+(``geometryUpdate=incomplete``).
+
+Results per non-mortar node (:meth:`Constraint.getNormalPressures`,
+:meth:`Constraint.getTangentialTractions`, :meth:`Constraint.getSlipStates`,
+:meth:`Constraint.getGaps`) are ordered like the node set ``<name>_nonMortarNodes`` the constraint
+registers, so they can be written as a ``fromExpression`` field output over that set::
+
+    *fieldOutput
+    >>fromExpression, name=pN, nSet=contact_nonMortarNodes,
+    expression='model.constraints["contact"].getNormalPressures()'
+
+The theory, the sources and the deviations from them are documented on
+:doc:`the mortar theory page </theory/mortar>`.
+[mortarContact] A unilateral contact constraint between two deformable surfaces, enforced over the overlap of their faces rather than node by node, so that a constant pressure crosses a non-matching interface exactly.
+  required arguments
+    [nonMortarSurface] The element set of contact elements (CONLINE2/CONLINE3 in 2D, CONQUAD4/CONQUAD8/CONQUAD9/CONTRI3/CONTRI6 in 3D) forming the non-mortar (slave) surface, e.g. the '<name>_facets' set of a surfaceElementGenerator run with facets=wholeFace. The constraint is enforced on this side: its nodes carry the weighted gap and the contact pressure, and the mortar side is projected onto it. (<class 'str'>)
+    [mortarSurface] The element set of contact elements forming the mortar (master) surface. It carries no unknowns of its own; the contact forces reach it through the projection onto the non-mortar side. The two sets must be disjoint. (<class 'str'>)
+  optional arguments
+    [field] The field this constraint acts on (e.g. displacement). (<class 'str'>, default = displacement)
+    [cn] Complementarity parameter of the semi-smooth activation test s_n = p_n - cn * g_n, used only for formulation=lagrange; g_n is the weighted gap divided by the nodal mortar weight, i.e. the physical opening at the node, and a node is in contact where s_n is positive. It is purely algorithmic: the converged solution does not depend on it, only the path to it. Its unit is a stress per length, so a value that suits a model in metres does not suit the same model in millimetres. Too small and the active set does not settle, far too large and it oscillates. Leave it at 0, the default, to take the smallest Young's modulus among the materials adjacent to the two surfaces; the value used is reported. (<class 'float'>, default = 0.0)
+    [formulation] How the non-penetration condition is enforced. 'lagrange', the default, keeps the multipliers as unknowns of the global system (a saddle-point problem) and satisfies the condition exactly at convergence. 'penalty' replaces them by a pressure proportional to the penetration, which satisfies the condition only approximately -- unless augmentedLagrange is switched on as well. Both share the entire geometric pipeline and differ in the constraint law alone. (<class 'str'>, default = lagrange)
+    [testFunctions] The functions the weighted gap and the coupling matrices D and C are weighted with. 'dual', the default, uses the dual basis, biorthogonal to the displacement basis on the integrated part of each element: D is diagonal, the nodal contact conditions are decoupled, and formulation=lagrange can condense its multipliers. 'standard' (formulation=penalty only) uses the non-negative transformed displacement basis: the weighted gap is not negative where the surfaces do not touch, also on facets covered only in part, at the cost of nodal conditions coupled through D and an active set that can cycle where the boundary of the contact zone moves. See the theory documentation. (<class 'str'>, default = dual)
+    [geometryUpdate] How the mortar geometry -- segmentation, coupling matrices D and C, nodal normals -- follows the deformation in an implicit analysis. 'frozen', the default, builds it once per increment at the last converged configuration and holds it fixed; the tangent is exact for that residual, and the result carries an error of first order in the increment size. 'incomplete' rebuilds it at every Newton iterate and holds it fixed within each Newton step: the converged state satisfies the contact conditions in its own configuration, but the tangent omits the derivatives of the normals and of D and C (Hartmann 2007; the incomplete linearization of Popp, Gitterle, Gee & Wall 2010), which costs the quadratic convergence of the iteration. Explicit dynamics always uses the frozen geometry, rebuilt every contact-update-frequency increments. (<class 'str'>, default = frozen)
+    [penaltyStiffness] Penalty stiffness eps_N of formulation=penalty: the pressure is eps_N times the pointwise penetration. It is the classical pointwise penalty parameter, a pressure per length, in the same unit as the penalty of the node- and segment-based penalty constraints. Leave it at 0, the default, to derive it as 10 times the smallest adjacent Young's modulus divided by the characteristic face size (under explicit dynamics, as the largest stiffness the time increment can carry); the value used is reported. With augmentedLagrange the converged result does not depend on it; it then only sets how fast the outer loop converges. Under type=quadratic it is a pressure per length^2 of penetration and must be given. (<class 'float'>, default = 0.0)
+    [type] The formulation type: 'linear' (linear force, constant stiffness with jump), 'quadratic' (quadratic force, linear stiffness) or 'tabular' (the pressure-overclosure table of pressureOverclosureTable, as Abaqus' *Surface Behavior, pressure-overclosure=TABULAR). The law of formulation=penalty, shared with the other penalty contacts (edelweissfe.constraints.base.penaltylaw): p = eps_N d (linear) or p = eps_N d^2 / 2 (quadratic) of the pointwise penetration d = -g_weak / D_II, or p(d) of the table. Under the quadratic law penaltyStiffness is a pressure per length^2 and must be given; the quadratic and the tabular law are implicit only. (<class 'str'>, default = linear)
+    [pressureOverclosureTable] For type=tabular: a text file with the pressure-overclosure table, one 'pressure, overclosure' pair per line (the order of Abaqus' *Surface Behavior, pressure-overclosure=TABULAR), starting at the pressure 0; a negative first overclosure is a clearance, as in Abaqus. The pressure is interpolated linearly and extrapolated with the last slope; see edelweissfe.constraints.base.penaltylaw.TabularPressureOverclosure. No penalty is given then. (<class 'str'>, default = None)
+    [clearance] Abaqus' clearance c0 at which the contact pressure is zero (*Surface Behavior, penalty=linear, second field): the linear or quadratic law is shifted so that the contact closes at the gap c0 instead of at 0, and surfaces that start out touching (gap 0) are closed and carry the pressure penalty * c0 (linear) from the first iteration. Separated surfaces settle at gaps up to c0. For type=tabular, the clearance is the negative first overclosure of the table instead. Not with augmentedLagrange. The default 0 closes a point only once it penetrates. (<class 'float'>, default = 0.0)
+    [augmentedLagrange] Add an outer correction loop to formulation=penalty: after each converged equilibrium the nodal pressure estimate is advanced by the penalty pressure of the remaining penetration, and equilibrium is re-established. The converged solution then satisfies the condition to the augmentation tolerance and no longer depends on the penalty stiffness. Implicit solvers only. Ignored for formulation=lagrange. (<class 'bool'>, default = False)
+    [augmentationTolerance] Termination tolerance of the augmented outer loop, as the relative change of the nodal pressure estimate from one augmentation to the next: max|p_new - p_old| <= tol * max|p_new|. Relative, and therefore independent of the length unit of the model. Where the penalty term alone already satisfies the condition to rounding, the ratio stops decreasing and the loop runs to maxAugmentations. (<class 'float'>, default = 1e-06)
+    [maxAugmentations] Upper limit of the augmented-Lagrangian outer iterations per increment. Reaching it is reported: the increment then converged on a pressure estimate that had not settled. (<class 'int'>, default = 10)
+    [mu] The Coulomb friction coefficient. 0, the default, is frictionless. A positive value adds the penalty-regularised Coulomb law shared by all contact formulations (see edelweissfe.utils.contactfriction): an elastic (stick) predictor from the converged tangential traction and the tangential slip increment, and a radial return onto the cone |t_T| <= mu * p. The implicit tangent is non-symmetric on slip, which is inherent to Coulomb friction. Used only for formulation=penalty, at every non-mortar node, with the mortar-weighted tangential slip (Yang, Laursen & Meng 2005; Puso, Laursen & Solberg 2008); implicit and explicit. (<class 'float'>, default = 0.0)
+    [tangentPenalty] The tangential penalty modulus eps_T of the stick predictor, used only for mu > 0: a traction per unit tangential slip, in the same unit as penaltyStiffness. It sets the elastic slip a sticking point accumulates, mu*p/eps_T at most. 0, the default, takes penaltyStiffness. The default follows eps_N as resolved, including its derivation from the stability limit under explicit dynamics. (<class 'float'>, default = 0.0)
+    [slipTolerance] The elastic slip of the stick predictor as a fraction of the characteristic facet size h of the slave surface, used only for mu > 0 under the implicit solvers. A positive value replaces the constant tangentPenalty by the pressure-proportional eps_T = mu * p / (slipTolerance * h), so that a sticking point always slips elastically by up to slipTolerance * h, whatever its pressure; the history then is the elastic slip, and stick or slip is decided on it alone -- Abaqus' penalty friction (Abaqus Interactions Guide 2026x, "Frictional Behavior"; Abaqus Theory Guide 2026x, "Coulomb friction"). With a constant eps_T the elastic range mu*p/eps_T of a lightly loaded point is far below one Newton correction, and the stick/slip state then chatters. Not given: 0.005, the default of Abaqus/Standard, under the implicit solvers, unless tangentPenalty is given; the constant modulus under explicit integration, which refuses a given positive value. 0 keeps the constant modulus. (<class 'float'>, default = None)
+    [contactDamping] The viscous damping of the normal contact spring under explicit time integration, as a fraction of critical damping (see edelweissfe.constraints.base.contactdamping): a damper in parallel to the penalty spring of every closed contact point, with the critical damping of LS-DYNA Theory Manual R16, Eq. 30.47 from the slave and the interpolated master nodal masses. It removes the ringing of the undamped penalty spring, which the Coulomb cone otherwise averages into a too-low frictional resistance. Not given: 0.03 under explicit integration, the default of Abaqus/Explicit for penalty contact (Abaqus Interactions Guide 2026x, "Contact Damping"). 0 switches it off. The implicit solvers are quasi-static and refuse a positive value. (<class 'float'>, default = None)
+    [adjust] The strain-free initial adjustment, as Abaqus' *Contact Pair, ADJUST=a: every slave node within this distance of the master surface on the open side, measured along the master normal through the node, and every overclosed slave node, is moved onto the master surface before the analysis starts, so that the surfaces start out exactly touching; 0 moves the overclosed nodes only. The elements take up the new positions without strain. Nodes beside the master surface (through which no master normal passes) are not moved. Not given (the default): no adjustment. (<class 'float'>, default = None)
 ===== module documentation: edelweissfe.constraints.nodetodeformablesurfacepenalty =====
 A penalty based unilateral contact constraint between a deformable slave surface and a deformable
 master surface, both represented by flat contact facet elements (:mod:`~edelweissfe.elements.
-contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`).
+contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`)
+or by whole element faces, which are cut into the facets the generator would cut from them.
 The slave surface's nodes act as the contact points; each slave node's penalty force is weighted by
-its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets, evaluated
-in the reference configuration, times the thickness of their sections in a plane model), so ``penalty`` has the
-meaning of an interface stiffness modulus per unit area, and the contact response converges under slave surface
-refinement. An axisymmetric model is refused: use
-:mod:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty` with ``contactPoints=nodes`` there.
+its tributary area (the sum of its area shares over its incident slave facets, assigned by the surface element
+generator and evaluated in the reference configuration, times the thickness of their sections in a plane model, or
+the consistent ring areas in an axisymmetric one), so ``penalty`` has the meaning of an interface stiffness modulus
+per unit area, and the contact response converges under slave surface refinement.
 
 This constraint is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: if either surface's
 source solid elements are refined mid-run (e.g. by :mod:`~edelweissfe.modelmodifiers.adaptivity.
 hadaptivity`), it regenerates that side's facets from the current (refined) ``*surface`` definition
 and rebinds its cached facet list/reference coordinates at its own next :meth:`updateConnectivity`
 tick -- no separate wiring needed. A retained slave node (same across the rebuild, by ``Node``
-identity) keeps its frictional history and augmented-Lagrange multiplier; a newly exposed one
-starts at rest.
+identity) keeps its frictional history and augmented-Lagrange multiplier; a new one takes the
+frictional history interpolated from the old slave facet it lies on, with the parent face's shape
+functions (Wriggers 2006, Eq. 14.86), and starts without multiplier.
 [nodeToDeformableSurfacePenalty] A penalty based unilateral contact constraint preventing the nodes of a slave surface from penetrating a deformable master surface, both represented by contact facet elements.
   required arguments
-    [slaveSurface] The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) forming the slave surface; its nodes act as the contact points, penalty-weighted by their tributary areas. (<class 'str'>)
-    [masterSurface] The element set of contact facet elements (Tria3ContactFacet/Line2ContactFacet) forming the master surface. (<class 'str'>)
-    [penalty] The numerical penalty value, an interface stiffness modulus per unit slave surface area. (<class 'float'>)
+    [slaveSurface] The element set forming the slave surface: contact facets from the surface element generator (Tria3ContactFacet/Line2ContactFacet) or whole element faces (CONQUAD4/CONQUAD8/CONLINE2/CONLINE3, e.g. from a mesh generator), which are cut into the facets the generator would cut from them; its nodes act as the contact points, penalty-weighted by their tributary areas. (<class 'str'>)
+    [masterSurface] The element set forming the master surface: contact facets or whole element faces, as for slaveSurface. (<class 'str'>)
   optional arguments
-    [type] The formulation type: 'linear' (linear force, constant stiffness with jump) or 'quadratic' (quadratic force, linear stiffness). (<class 'str'>, default = linear)
+    [penalty] The numerical penalty value, an interface stiffness modulus per unit slave surface area. Required, except for type=tabular, where the table gives the pressures. (<class 'float'>, default = None)
+    [type] The formulation type: 'linear' (linear force, constant stiffness with jump), 'quadratic' (quadratic force, linear stiffness) or 'tabular' (the pressure-overclosure table of pressureOverclosureTable, as Abaqus' *Surface Behavior, pressure-overclosure=TABULAR). (<class 'str'>, default = linear)
+    [pressureOverclosureTable] For type=tabular: a text file with the pressure-overclosure table, one 'pressure, overclosure' pair per line (the order of Abaqus' *Surface Behavior, pressure-overclosure=TABULAR), starting at the pressure 0; a negative first overclosure is a clearance, as in Abaqus. The pressure is interpolated linearly and extrapolated with the last slope; see edelweissfe.constraints.base.penaltylaw.TabularPressureOverclosure. No penalty is given then. (<class 'str'>, default = None)
+    [clearance] Abaqus' clearance c0 at which the contact pressure is zero (*Surface Behavior, penalty=linear, second field): the linear or quadratic law is shifted so that the contact closes at the gap c0 instead of at 0, and surfaces that start out touching (gap 0) are closed and carry the pressure penalty * c0 (linear) from the first iteration. Separated surfaces settle at gaps up to c0. For type=tabular, the clearance is the negative first overclosure of the table instead. Not with augmentedLagrange. The default 0 closes a point only once it penetrates. (<class 'float'>, default = 0.0)
     [searchDistance] An optional broadphase distance for the per-increment candidate-facet search. If not given, every slave is always assigned its single closest facet, without a distance gate. (<class 'float'>, default = None)
-    [sliding] The kinematic treatment of the contact geometry: 'finite' (gap, gradient and exact Hessian recomputed from the current Newton iterate every iteration) or 'small' (Abaqus-style small sliding: the closest-point projection -- facet, clamped local coordinates, and normal -- is frozen once per increment from the last converged configuration, making the gap linear in the displacement DOFs). (<class 'str'>, default = finite)
-    [mu] The Coulomb friction coefficient. Requires sliding=small; mu=0 disables friction. Strongly recommended in combination with type=quadratic: the quadratic law's contact stiffness vanishes continuously at gap activation, keeping the frictional tangent continuous for slave nodes lifting off/touching down -- with type=linear, the activation stiffness jump scaled by mu makes Newton prone to limit-cycling at such events. (<class 'float'>, default = 0.0)
-    [tangentPenalty] The tangential penalty stiffness per unit slave surface area for frictional stick. Defaults to the normal penalty. (<class 'float'>, default = None)
-    [augmentedLagrange] Augment the penalty force with a per-slave normal traction multiplier, updated once per increment on acceptance (incremental Uzawa: lambda <- min(0, lambda + penalty * A * g)). The multiplier is constant within an increment (zero tangent contribution), drives the penetration toward zero over the increments at a fixed penalty, and sharpens the friction cone mu * N. Requires sliding=small. (<class 'bool'>, default = False)
+    [sliding] The kinematic treatment of the contact geometry: 'small' (the default; Abaqus-style small sliding: the closest-point projection -- facet, clamped local coordinates, and normal -- is frozen once per increment from the last converged configuration, making the gap linear in the displacement DOFs) or 'finite' (gap, gradient and exact Hessian recomputed from the current Newton iterate every iteration; a slave node lying on a seam between two master facets, as every node of a matching interface does, can lose its contact there). (<class 'str'>, default = small)
+    [mu] The Coulomb friction coefficient. 0, the default, is frictionless. A positive value adds the penalty-regularised Coulomb law shared by all contact formulations (see edelweissfe.utils.contactfriction): an elastic (stick) predictor from the converged tangential traction and the tangential slip increment, and a radial return onto the cone |t_T| <= mu * p. The implicit tangent is non-symmetric on slip, which is inherent to Coulomb friction. Requires sliding=small. Strongly recommended in combination with type=quadratic: the quadratic law's contact stiffness vanishes continuously at gap activation, keeping the frictional tangent continuous for slave nodes lifting off/touching down -- with type=linear, the activation stiffness jump scaled by mu makes Newton prone to limit-cycling at such events. (<class 'float'>, default = 0.0)
+    [tangentPenalty] The tangential penalty modulus eps_T of the stick predictor, used only for mu > 0: a traction per unit tangential slip, in the same unit as penalty. It sets the elastic slip a sticking point accumulates, mu*p/eps_T at most. 0, the default, takes penalty. (<class 'float'>, default = 0.0)
+    [slipTolerance] The elastic slip of the stick predictor as a fraction of the characteristic facet size h of the slave surface, used only for mu > 0 under the implicit solvers. A positive value replaces the constant tangentPenalty by the pressure-proportional eps_T = mu * p / (slipTolerance * h), so that a sticking point always slips elastically by up to slipTolerance * h, whatever its pressure; the history then is the elastic slip, and stick or slip is decided on it alone -- Abaqus' penalty friction (Abaqus Interactions Guide 2026x, "Frictional Behavior"; Abaqus Theory Guide 2026x, "Coulomb friction"). With a constant eps_T the elastic range mu*p/eps_T of a lightly loaded point is far below one Newton correction, and the stick/slip state then chatters. Not given: 0.005, the default of Abaqus/Standard, under the implicit solvers, unless tangentPenalty is given; the constant modulus under explicit integration, which refuses a given positive value. 0 keeps the constant modulus. (<class 'float'>, default = None)
+    [contactDamping] The viscous damping of the normal contact spring under explicit time integration, as a fraction of critical damping (see edelweissfe.constraints.base.contactdamping): a damper in parallel to the penalty spring of every closed contact point, with the critical damping of LS-DYNA Theory Manual R16, Eq. 30.47 from the slave and the interpolated master nodal masses. It removes the ringing of the undamped penalty spring, which the Coulomb cone otherwise averages into a too-low frictional resistance. Not given: 0.03 under explicit integration, the default of Abaqus/Explicit for penalty contact (Abaqus Interactions Guide 2026x, "Contact Damping"). 0 switches it off. The implicit solvers are quasi-static and refuse a positive value. (<class 'float'>, default = None)
+    [adjust] The strain-free initial adjustment, as Abaqus' *Contact Pair, ADJUST=a: every slave node within this distance of the master surface on the open side, measured along the master normal through the node, and every overclosed slave node, is moved onto the master surface before the analysis starts, so that the surfaces start out exactly touching; 0 moves the overclosed nodes only. The elements take up the new positions without strain. Nodes beside the master surface (through which no master normal passes) are not moved. Not given (the default): no adjustment. (<class 'float'>, default = None)
+    [augmentedLagrange] Augment the penalty force with a per-slave normal traction multiplier, updated once per increment on acceptance (incremental Uzawa: lambda <- min(0, lambda + f_pen), with f_pen the converged penalty force of the node). The multiplier is constant within an increment (zero tangent contribution), drives the penetration toward zero over the increments at a fixed penalty, and sharpens the friction cone mu * N. Requires sliding=small. (<class 'bool'>, default = False)
 ===== module documentation: edelweissfe.constraints.nodetorigidsurfacepenalty =====
 [nodeToRigidSurfacePenalty] A penalty based unilateral constraint used for preventing the nodes of a node set from penetrating a defined rigid boundary.
   required arguments
@@ -557,6 +642,14 @@ face-consistent per-node tributary area shares for the pressure-weighted contact
 weighting that best approximates a *serendipity* face's consistent nodal loads. See the
 :doc:`contact theory documentation </theory/contact>` for the full background.
 
+``facets=wholeFace`` emits instead each source face itself as a single curved, geometry-only
+contact element (:class:`~edelweissfe.elements.contactelement.element.ContactElement`, ``CONQUAD4`` /
+``CONQUAD8`` / ``CONLINE2`` / ``CONLINE3``). The mortar contact requires such surfaces, since it
+integrates over the overlap of two curved faces with their own shape functions; the node- and
+segment-based contacts accept them as well and cut them into the facets this generator would cut
+(:func:`asFacets`). Faces are emitted in the canonical parent-face node ordering, whose winding is the
+source element's own outward one, so the element normals need no orientation correction.
+
 The underlying :func:`buildContactFacets` is idempotent and re-runnable, so a
 :class:`~edelweissfe.models.meshdependent.MeshDependent` consumer of these facets (e.g.
 :mod:`~edelweissfe.constraints.nodetodeformablesurfacepenalty`) can regenerate them from the
@@ -575,7 +668,8 @@ refinement) as well as at setup time; the recipe is recorded in ``model.contactF
     [name] The prefix for the generated element/node sets. (<class 'str'>)
   optional arguments
     [triangulation] The facet triangulation of higher-order element faces: 'corner' (linear corner-node subset only; exact for straight-edged meshes) or 'midside' (triangulation of the full face boundary including midside nodes; strictly more accurate for curved faces). Linear element faces are unaffected by this option. (<class 'str'>, default = corner)
-    [nodalWeights] The per-node contact weighting of the generated facets: 'facetConsistent' (the consistent nodal loads of the flat facet tiling itself) or 'serendipityOptimal' (the resultant-exact, non-negative weighting that minimises the mismatch against a quadratic face's own consistent nodal loads, by reassigning each corner node's share to its two adjacent midside nodes -- the modified shape functions of Puso, Laursen & Solberg, CMAME 2008). Reduces the spurious corner/midside load pattern on hexa20 contact surfaces by a third, at the price of corner nodes ceasing to be contact points -- but NO measured benefit has been demonstrated, because a quadratic face under near-uniform pressure lifts its corner nodes off anyway, which makes their weight moot; see the contact theory documentation. Requires triangulation='midside'; linear element faces are unaffected by this option. (<class 'str'>, default = facetConsistent)
+    [nodalWeights] The per-node contact weighting of the generated facets: 'facetConsistent' (the consistent nodal loads of the flat facet tiling itself) or 'serendipityOptimal' (the resultant-exact, non-negative weighting that minimises the mismatch against a quadratic face's own consistent nodal loads, by reassigning each corner node's share to its two adjacent midside nodes). Reduces the spurious corner/midside load pattern on hexa20 contact surfaces by a third, at the price of corner nodes ceasing to be contact points -- but NO measured benefit has been demonstrated, because a quadratic face under near-uniform pressure lifts its corner nodes off anyway, which makes their weight moot; see the contact theory documentation. Requires triangulation='midside'; linear element faces are unaffected by this option. (<class 'str'>, default = facetConsistent)
+    [facets] What to emit per source face: 'triangulated' (flat Tria3/Line2 facets tiling the face) or 'wholeFace' (the face itself as one curved CONQUAD4/CONQUAD8/CONLINE2/CONLINE3 contact element). The mortar contact needs 'wholeFace'; the node- and segment-based contacts accept both. 'wholeFace' accepts neither triangulation nor nodalWeights: a face kept whole is not tiled. (<class 'str'>, default = triangulated)
 ===== module documentation: edelweissfe.modelmodifiers.adaptivity.hadaptivity =====
 Dynamic h-adaptivity model modifier for hanging-node AMR of HEX20 (3D) and QUAD8 (2D) elements.
 [hadaptivity] Dynamic hanging-node h-adaptivity model modifier for HEX20 and QUAD8 elements.
