@@ -69,6 +69,7 @@ from edelweissfe.models.meshdependent import MeshDependent
 from edelweissfe.numerics.systemmatrixcontributor import localEntriesOfSubBlocks
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.facetcontactgeometry import rowDot, tangentDirections
+from edelweissfe.utils.misc import unitVectorFromString
 from edelweissfe.utils.parentfacegeometry import facetQuadratureRule
 from edelweissfe.utils.schema import buildSchemaFromOptions, schemaField
 
@@ -323,19 +324,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
 
         if normal.strip().lower() == "surface":
             return None
-        try:
-            direction = np.array([float(component) for component in normal.split(",")])
-        except ValueError as error:
-            raise ValueError(
-                f"Constraint '{self.name}': normal '{normal}' is neither 'surface' nor a direction."
-            ) from error
-        length = np.linalg.norm(direction)
-        if len(direction) != self.nDim or not np.isfinite(length) or length == 0.0:
-            raise ValueError(
-                f"Constraint '{self.name}': normal '{normal}' must be a finite, nonzero direction with {self.nDim} "
-                "components."
-            )
-        return direction / length
+        return unitVectorFromString(normal, self.nDim, f"Constraint '{self.name}': normal", alternative="'surface'")
 
     def _locateAllPoints(self):
         """Locate every contact point in the block, and set up its springs: the normal and the tangents of the

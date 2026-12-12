@@ -796,6 +796,30 @@ Records the model time at the end of every increment and writes the collected ti
   optional arguments
     [f(t)] Define an amplitude in the step progress interval [0...1] (<class 'str'>, default = None)
     [delta] In subsequent steps only: define the updated force vector incrementally (<class 'str'>, default = 0)
+===== module documentation: edelweissfe.stepactions.boltpreload =====
+Preload a bolt in a step: the mean axial stress of the shaft of a ``boltPreload`` constraint follows a target over the
+step, from its value at the start of the step to ``stress`` at its end, by an amplitude (linear by default). In the
+steps without this action, the constraint holds the shortening of the shaft. See
+:mod:`~edelweissfe.constraints.boltpreload`.
+
+.. code-block:: edelweiss
+    :caption: Example
+
+    >>boltpreload, name=preload, constraint=bolt, stress=300.0
+< boltpreload > Preload a bolt: drive a boltPreload constraint to a mean axial stress of its shaft.
+  required arguments
+    [name] Name of the step action. (<class 'str'>)
+    [constraint] The boltPreload constraint to drive. (<class 'str'>)
+    [stress] The target of the mean axial stress of the shaft at the end of the step. (<class 'float'>)
+  optional arguments
+    [f(t)] Define an amplitude in the step progress interval [0...1] (<class 'str'>, default = None)
+< boltpreload > Preload a bolt: drive a boltPreload constraint to a mean axial stress of its shaft.
+  required arguments
+    [name] Name of the step action. (<class 'str'>)
+    [constraint] The boltPreload constraint to drive. (<class 'str'>)
+    [stress] The target of the mean axial stress of the shaft at the end of the step. (<class 'float'>)
+  optional arguments
+    [f(t)] Define an amplitude in the step progress interval [0...1] (<class 'str'>, default = None)
 ===== module documentation: edelweissfe.stepactions.changematerialproperty =====
 Change a property of a material during a step.
 

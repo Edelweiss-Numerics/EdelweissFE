@@ -285,6 +285,45 @@ def convertLinesToFlatArray(lines: list, dtype: type = float) -> np.ndarray:
     return np.hstack(theLines)
 
 
+def unitVectorFromString(components: str, nComponents: int, owner: str, alternative: str = None) -> np.ndarray:
+    """The unit vector of a direction given by comma separated components, e.g. the axis or the normal of an option.
+
+    Parameters
+    ----------
+    components
+        The components, e.g. ``'0, 1, 0'``.
+    nComponents
+        The number of components the direction must have.
+    owner
+        What the direction belongs to, the start of the error message, e.g. ``"Constraint 'bolt': normal"``.
+    alternative
+        What the option accepts instead of a direction, for the error message, e.g. ``"'surface'"``.
+
+    Returns
+    -------
+    np.ndarray
+        The direction, normalized.
+
+    Raises
+    ------
+    ValueError
+        If the components are not ``nComponents`` finite numbers of a nonzero length.
+    """
+
+    expected = f"a finite, nonzero direction with {nComponents} components"
+    message = f"{owner} '{components}' is " + (
+        f"neither {alternative} nor {expected}." if alternative else f"not {expected}."
+    )
+    try:
+        direction = np.array([float(component) for component in components.split(",")])
+    except ValueError as error:
+        raise ValueError(message) from error
+    length = np.linalg.norm(direction)
+    if direction.shape != (nComponents,) or not np.isfinite(length) or length == 0.0:
+        raise ValueError(message)
+    return direction / length
+
+
 def strCaseCmp(str1, str2):
     return str1.casefold() == str2.casefold()
 

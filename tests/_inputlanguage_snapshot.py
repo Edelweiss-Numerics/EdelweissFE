@@ -482,6 +482,12 @@ _STEP_ACTION_SPECS = [
         "edelweissfe.stepactions.bodyforce", "bodyforce", "bodyforce", "Apply body forces on element sets."
     ),
     _StepActionModuleSpec(
+        "edelweissfe.stepactions.boltpreload",
+        "boltpreload",
+        "boltpreload",
+        "Preload a bolt: drive a boltPreload constraint to a mean axial stress of its shaft.",
+    ),
+    _StepActionModuleSpec(
         "edelweissfe.stepactions.changematerialproperty",
         "changematerialproperty",
         "changematerialproperty",
