@@ -64,8 +64,13 @@ requiredLoadSizes={
 
 mapStateTypes={
         "geostatic stress" : StateTypes.GeostaticStress,
-        "sdvini" : StateTypes.MarmotMaterialStateVars,
         "initialize material": StateTypes.MarmotMaterialInitialization
+     }
+
+# the number of values Marmot reads for an initial condition: [sigmaY(y1), y1, sigmaY(y2), y2, kx, kz];
+# "initialize material" reads none
+requiredInitialConditionSizes={
+        "geostatic stress" : 6,
      }
 
 
@@ -316,13 +321,31 @@ cdef class MarmotElementWrapper:
     def setInitialCondition(self,
                             stateType,
                             const double[::1] values):
-        """Assign initial conditions to the underlying Marmot element"""
+        """Assign initial conditions to the underlying Marmot element.
+
+        Parameters
+        ----------
+        stateType
+            The initial condition, one of ``mapStateTypes``.
+        values
+            Its values, as many as ``requiredInitialConditionSizes`` names; any for ``"initialize material"``,
+            which reads none.
+        """
 
         if not self._hasMaterial:
             raise Exception("Element {:} has no material assigned!".format(self._elNumber))
+        if stateType not in mapStateTypes:
+            raise ValueError(
+                "Element {:}: unknown initial condition '{:}'; valid ones are: {:}".format(
+                    self._elNumber, stateType, ", ".join(mapStateTypes)))
+        if stateType in requiredInitialConditionSizes:
+            requireLength("setInitialCondition", "values", values.shape[0], requiredInitialConditionSizes[stateType])
 
+        cdef const double* valuesPointer = NULL
+        if values.shape[0] > 0:
+            valuesPointer = &values[0]
         self._initializeStateVarsTemp()
-        self.marmotElement.setInitialConditions(mapStateTypes[stateType], &values[0])
+        self.marmotElement.setInitialConditions(mapStateTypes[stateType], valuesPointer)
         self.acceptLastState()
 
     cpdef void computeKernels(self,
