@@ -67,6 +67,13 @@ class TimeStepperBase(ABC):
     #: from its own input file.
     checkpointedState: dict | None = None
 
+    #: Whether the stepper can run on a time increment the solver enforces (:meth:`enforceTimeIncrement`), as an
+    #: explicit solver needs.
+    canEnforceTimeIncrement = False
+
+    #: The time increment the solver enforces, or None; set only by a stepper that :attr:`canEnforceTimeIncrement`.
+    enforcedTimeIncrement: float | None = None
+
     @abstractmethod
     def isFinished(self) -> bool:
         """Whether the step has reached its end.
