@@ -269,13 +269,20 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         )
 
     @classmethod
-    def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal: Journal) -> "Constraint":
+    def fromConstraintDefinition(
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: Journal,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
+    ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition: generate the contact facets of the surface,
         named after the constraint (``<name>_facets``, ``<name>_nodes``), and take the contact points the option
         ``contactPoints`` chooses on them. See :class:`~edelweissfe.constraints.base.constraintbase.ConstraintBase`
         for why this is separate from ``__init__``."""
 
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
 
         if configuration.surface not in model.surfaces:
             raise ValueError(f"Constraint '{name}': surface '{configuration.surface}' is not defined.")

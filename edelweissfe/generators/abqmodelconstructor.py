@@ -385,11 +385,22 @@ class AbqModelConstructor:
             name = constraintKwArgs.pop("name")
             constraintType = constraintKwArgs.pop("type")
             data = constraintKwArgs.pop("datalines")
+            moduleOptions = constraintKwArgs.pop("moduleOptions")
 
             args, kwargs = parseDatalinesToArgsAndKwargs(data)
 
+            # `moduleOptions` carries the nested `>>` sub-keyword blocks (e.g. `>>tiedField`), which the constraint
+            # builds into its schema together with the options of the datalines.
             constraintClass = getConstraintClass(constraintType)
-            constraint = constraintClass.fromConstraintDefinition(name, kwargs, model, journal=self.journal)
+            constraint = constraintClass.fromConstraintDefinition(
+                name,
+                kwargs,
+                model,
+                journal=self.journal,
+                subKeywordOptions={
+                    keyword: withoutParserBookkeeping(blocks) for keyword, blocks in moduleOptions.items()
+                },
+            )
 
             # Multi-point (DOF-elimination) constraints contribute nothing to the load vector or
             # system matrix and must stay outside the numbering/assembly machinery.

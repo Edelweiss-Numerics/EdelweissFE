@@ -506,12 +506,19 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         )
 
     @classmethod
-    def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal: Journal) -> "Constraint":
+    def fromConstraintDefinition(
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: Journal,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
+    ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition, with the contact points the option
         ``contactPoints`` chooses on the slave surface. See
         :class:`~edelweissfe.constraints.base.constraintbase.ConstraintBase` for why this is
         separate from ``__init__``."""
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
         return cls(
             name,
             model,

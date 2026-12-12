@@ -375,10 +375,15 @@ class Constraint(MultiPointConstraintBase, MeshDependent):
 
     @classmethod
     def fromConstraintDefinition(
-        cls, name: str, definition: dict, model: FEModel, journal: "Journal" = None
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal" = None,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
     ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition."""
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
         return cls(name, model, journal, configuration=configuration)
 
     def refresh(self, model: FEModel, change) -> bool:
