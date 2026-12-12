@@ -260,9 +260,11 @@ def test_the_gradient_enhanced_marmot_material_refuses_containers_of_the_wrong_s
     assert response.stress[0] == pytest.approx(tangents.dStress_dStrain[0, 0] * 1e-5)
 
 
-def test_an_element_without_an_internal_energy_raises_instead_of_aborting():
+def test_an_element_without_an_internal_energy_raises_instead_of_aborting(tmp_path):
     """Marmot's default computeInternalEnergy throws; without `except +` the exception reaches std::terminate. Run in
-    a child process, so that an abort fails the test instead of ending the test session."""
+    a child process, so that an abort fails the test instead of ending the test session. The child runs in an empty
+    directory: ``python -c`` puts its working directory first on the path, and from the root of the repository that
+    is the source tree, without the compiled extensions of an installed package."""
     _elementOrSkip("DC2D4T", 1)
     child = """
 import numpy as np
@@ -279,7 +281,7 @@ try:
 except ValueError as error:
     print("ValueError:", error)
 """
-    result = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, cwd=tmp_path)
 
     assert result.returncode == 0, result.stderr[-2000:]
     assert "ValueError:" in result.stdout and "computeInternalEnergy" in result.stdout
