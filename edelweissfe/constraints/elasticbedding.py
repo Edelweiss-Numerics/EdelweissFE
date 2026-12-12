@@ -52,6 +52,7 @@ import numpy as np
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.constraints.base.contactpoints import (
     ContactPoints,
+    dofsOfNodes,
     refusePointsMadeForAnotherKindOfModel,
 )
 from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
@@ -268,13 +269,20 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         )
 
     @classmethod
-    def fromConstraintDefinition(cls, name: str, definition: dict, model: FEModel, journal: Journal) -> "Constraint":
+    def fromConstraintDefinition(
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: Journal,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
+    ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition: generate the contact facets of the surface,
         named after the constraint (``<name>_facets``, ``<name>_nodes``), and take the contact points the option
         ``contactPoints`` chooses on them. See :class:`~edelweissfe.constraints.base.constraintbase.ConstraintBase`
         for why this is separate from ``__init__``."""
 
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
 
         if configuration.surface not in model.surfaces:
             raise ValueError(f"Constraint '{name}': surface '{configuration.surface}' is not defined.")
@@ -347,7 +355,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
 
         self._nodes = self.slave.locatePoints(np.arange(nPoints))
         interpolations = [self.slave.interpolationOfLocatedPoint(k) for k in range(nPoints)]
-        self._dofsOfPoints = [dofs for dofs, _ in interpolations]
+        self._dofsOfPoints = [dofsOfNodes(nodes, self.nDim) for nodes, _ in interpolations]
         self._interpolations = np.array([c for _, c in interpolations])
 
         normals = self.slave.referenceNormals()
@@ -450,7 +458,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         self._normalForces[:] = 0.0
         self._forcesOnTheBody[:] = 0.0
 
-        springs = self._springs(self.slave.displacementsOfLocatedPoints(U_np, dU))
+        springs = self._springs(self.slave.changesFromTheOriginsOfLocatedPoints(U_np, dU, self.nDim))
         if springs:
             self._normalForces[springs[0].points] = springs[0].forces
 

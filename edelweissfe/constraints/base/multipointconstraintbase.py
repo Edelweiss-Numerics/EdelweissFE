@@ -71,12 +71,17 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
 
     @classmethod
     def fromConstraintDefinition(
-        cls, name: str, definition: dict, model: FEModel, journal: "Journal" = None
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal" = None,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
     ) -> "MultiPointConstraintBase":
         """Create this constraint from a parsed ``.inp`` constraint definition.
 
         See :meth:`edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition`
-        for the rationale; this is the same seam for the multi-point-constraint hierarchy.
+        for the rationale and the ``>>`` blocks; this is the same seam for the multi-point-constraint hierarchy.
 
         Parameters
         ----------
@@ -86,6 +91,10 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
             The parsed option mapping for this constraint (the datalines-derived ``kwargs``).
         model
             The model tree.
+        journal
+            The journal instance.
+        subKeywordOptions
+            The ``>>`` blocks of the definition, by sub-keyword name.
 
         Returns
         -------

@@ -228,6 +228,11 @@ class TiedPenaltyLaw(PenaltyLaw):
     moves.
 
     It is a contact that never opens and never slides, the stick of a friction law that never slips.
+
+    A tie of a scalar field (the nonlocal field of gradient-enhanced bodies) takes the same springs, with the jump of
+    the field across the tie as the one component of the displacement from rest: one spring at every point, of the
+    stiffness :math:`\\kappa A`, that holds the two sides at the same value (see :ref:`a nonlocal field across the tie
+    <contact-tie-fields>`).
     """
 
     name = "tied"

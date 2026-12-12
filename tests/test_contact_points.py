@@ -117,7 +117,7 @@ class TestContactPoints(unittest.TestCase):
         for _, points in self._kindsOfPoints():
             nodes = points.locatePoints(np.arange(points.nPoints))
             U = np.concatenate([A @ node.coordinates + b for node in nodes])
-            displacements = points.displacementsOfLocatedPoints(U, np.zeros_like(U))
+            displacements = points.changesFromTheOriginsOfLocatedPoints(U, np.zeros_like(U), 3)
             np.testing.assert_allclose(
                 displacements, points.originsOfLocatedPoints() @ A.T + b, atol=1e-14, err_msg=points.describe()
             )
@@ -134,11 +134,10 @@ class TestContactPoints(unittest.TestCase):
             )
 
             for k in range(points.nPoints):
-                dofs, c = points.interpolationOfLocatedPoint(k)
+                positions, c = points.interpolationOfLocatedPoint(k)
                 row = np.zeros(len(nodes))
-                row[dofs[::3] // 3] = c
+                row[positions] = c
                 np.testing.assert_array_equal(C[k], row, err_msg=f"{points.describe()}, point {k}")
-                np.testing.assert_array_equal(dofs, (dofs[::3, None] + np.arange(3)).ravel())
 
     def test_the_force_is_distributed_with_the_transpose_of_the_motion(self):
         """The residual contribution of forces :math:`f` along directions :math:`n` at some points is
