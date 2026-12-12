@@ -36,6 +36,10 @@ from edelweissfe.utils.exceptions import CutbackRequest
 class BaseHypoElasticMaterial(ABC):
     """Base material class for a hypo elastic material.
 
+    Stresses and strain increments are 6 component Voigt vectors in Marmot's order ``(11, 22, 33, 12, 13, 23)``, the
+    strains with engineering shear strains, and the tangent ``dStress_dStrain`` follows the same order (see
+    :mod:`edelweissfe.utils.voigtnotation`). This makes a Python material and a Marmot material interchangeable.
+
     Parameters
     ----------
     materialProperties

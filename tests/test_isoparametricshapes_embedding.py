@@ -53,6 +53,18 @@ def test_derivatives_match_finite_differences(shape):
         np.testing.assert_allclose(dN[:, d], num, atol=1e-8)
 
 
+@pytest.mark.parametrize("shape", SHAPES)
+def test_shape_functions_of_many_points_are_those_of_each_point(shape):
+    """The parent-face shape functions of the contact formulation evaluate many points at once through these."""
+    dim = NODE_PARAMETRIC_COORDINATES[shape].shape[1]
+    points = np.random.default_rng(3).uniform(-1.0, 1.0, size=(4, 3, dim))
+    N, dN = shapeFunctionsAndDerivatives(shape, points)
+    for index in np.ndindex(points.shape[:-1]):
+        NOfPoint, dNOfPoint = shapeFunctionsAndDerivatives(shape, points[index])
+        np.testing.assert_allclose(N[index], NOfPoint, rtol=1e-14, atol=1e-15)
+        np.testing.assert_allclose(dN[index], dNOfPoint, rtol=1e-14, atol=1e-15)
+
+
 def _distorted(shape):
     """A distorted element: the parent nodes mapped by a smooth nonlinear map (curved edges for quadratic shapes)."""
     nodes = NODE_PARAMETRIC_COORDINATES[shape]

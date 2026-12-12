@@ -26,7 +26,27 @@
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
 
+"""Conversions between symmetric second- and fourth-order tensors and their Voigt notation.
+
+There is one Voigt order, Marmot's: ``(11, 22, 33, 12, 13, 23)`` in 3D and ``(11, 22, 12)`` in 2D. The small-strain
+B operator, the total-Lagrangian element, the Python materials and the Marmot materials all use it, and so does the
+``stress``/``strain`` output of the displacement elements. Strains carry the engineering shear strains
+(``2 e12``), stresses the plain components.
+"""
+
 import numpy as np
+
+#: The tensor indices ``(i, j)`` of each Voigt component, by dimension.
+voigtComponents = {
+    2: (np.array([0, 1, 0]), np.array([0, 1, 1])),
+    3: (np.array([0, 1, 2, 0, 0, 1]), np.array([0, 1, 2, 1, 2, 2])),
+}
+
+#: The Voigt component of each tensor index pair ``(i, j)``, by dimension.
+voigtIndexOfTensorComponent = {
+    2: np.array([[0, 2], [2, 1]]),
+    3: np.array([[0, 3, 4], [3, 1, 5], [4, 5, 2]]),
+}
 
 
 def doVoigtStrain(dim, e):
@@ -42,12 +62,12 @@ def doVoigtStrain(dim, e):
     Returns
     -------
     np.ndarray
-        The strain in Voigt notation for the corresponding dimension."""
+        The strain in Voigt notation for the corresponding dimension, with engineering shear strains."""
 
-    if dim == 2:
-        return np.array([e[0, 0], e[1, 1], e[0, 1] * 2])
-    elif dim == 3:
-        return np.array([e[0, 0], e[1, 1], e[2, 2], e[0, 1] * 2, e[1, 2] * 2, e[0, 2] * 2])
+    # the order of the stress, with the shear components doubled
+    eVoigt = doVoigtStress(dim, e)
+    eVoigt[dim:] *= 2
+    return eVoigt
 
 
 def undoVoigtStrain(dim, e):
@@ -58,17 +78,17 @@ def undoVoigtStrain(dim, e):
     dim
         Dimension of the model.
     e
-        Strain in voigt form to be put into matrix form.
+        Strain in voigt form, with engineering shear strains, to be put into matrix form.
 
     Returns
     -------
     np.ndarray
         The strain in matrix notation for the corresponding dimension."""
 
-    if dim == 2:
-        return np.array([[e[0], e[3] / 2], [e[3] / 2, e[1]]])
-    elif dim == 3:
-        return np.array([[e[0], e[3] / 2, e[5] / 2], [e[3] / 2, e[1], e[4] / 2], [e[5] / 2, e[4] / 2, e[2]]])
+    # a copy: halving the engineering shear strains must not change the caller's array
+    e = np.array(e, dtype=float)
+    e[dim:] /= 2
+    return undoVoigtStress(dim, e)
 
 
 def doVoigtStress(dim, s):
@@ -86,10 +106,8 @@ def doVoigtStress(dim, s):
     np.ndarray
         The stress in Voigt notation for the corresponding dimension."""
 
-    if dim == 2:
-        return np.array([s[0, 0], s[1, 1], s[0, 1]])
-    elif dim == 3:
-        return np.array([s[0, 0], s[1, 1], s[2, 2], s[0, 1], s[1, 2], s[0, 2]])
+    i, j = voigtComponents[dim]
+    return np.asarray(s)[i, j]
 
 
 def undoVoigtStress(dim, s):
@@ -105,12 +123,9 @@ def undoVoigtStress(dim, s):
     Returns
     -------
     np.ndarray
-        The strain in matrix notation for the corresponding dimension."""
+        The stress in matrix notation for the corresponding dimension."""
 
-    if dim == 2:
-        return np.array([[s[0], s[2]], [s[2], s[1]]])
-    elif dim == 3:
-        return np.array([[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]])
+    return np.asarray(s)[voigtIndexOfTensorComponent[dim]]
 
 
 def doVoigtMatrix(dim, C):
@@ -128,25 +143,8 @@ def doVoigtMatrix(dim, C):
     np.ndarray
         The tangent modulus in Voigt notation for the corresponding dimension."""
 
-    if dim == 2:
-        return np.array(
-            [
-                [C[0, 0, 0, 0], C[0, 0, 1, 1], C[0, 0, 0, 1]],
-                [C[1, 1, 0, 0], C[1, 1, 1, 1], C[1, 1, 0, 1]],
-                [C[0, 1, 0, 0], C[0, 1, 1, 1], C[0, 1, 0, 1]],
-            ]
-        )
-    elif dim == 3:
-        return np.array(
-            [
-                [C[0, 0, 0, 0], C[0, 0, 1, 1], C[0, 0, 2, 2], C[0, 0, 0, 1], C[0, 0, 1, 2], C[0, 0, 0, 2]],
-                [C[1, 1, 0, 0], C[1, 1, 1, 1], C[1, 1, 2, 2], C[1, 1, 0, 1], C[1, 1, 1, 2], C[1, 1, 0, 2]],
-                [C[2, 2, 0, 0], C[2, 2, 1, 1], C[2, 2, 2, 2], C[2, 2, 0, 1], C[2, 2, 1, 2], C[2, 2, 0, 2]],
-                [C[0, 1, 0, 0], C[0, 1, 1, 1], C[0, 1, 2, 2], C[0, 1, 0, 1], C[0, 1, 1, 2], C[0, 1, 0, 2]],
-                [C[1, 2, 0, 0], C[1, 2, 1, 1], C[1, 2, 2, 2], C[1, 2, 0, 1], C[1, 2, 1, 2], C[1, 2, 0, 2]],
-                [C[0, 2, 0, 0], C[0, 2, 1, 1], C[0, 2, 2, 2], C[0, 2, 0, 1], C[0, 2, 1, 2], C[0, 2, 0, 2]],
-            ]
-        )
+    i, j = voigtComponents[dim]
+    return np.asarray(C)[i[:, None], j[:, None], i[None, :], j[None, :]]
 
 
 def undoVoigtMatrix(dim, C):
@@ -162,32 +160,7 @@ def undoVoigtMatrix(dim, C):
     Returns
     -------
     np.ndarray
-        The strain in matrix notation for the corresponding dimension."""
+        The tangent modulus as a fourth-order tensor for the corresponding dimension."""
 
-    if dim == 2:
-        return np.array(
-            [
-                [[[C[0, 0], C[0, 2]], [C[0, 2], C[0, 1]]], [[C[2, 0], C[2, 2]], [C[2, 2], C[2, 1]]]],
-                [[[C[2, 0], C[2, 2]], [C[2, 2], C[2, 1]]], [[C[1, 0], C[1, 2]], [C[1, 2], C[1, 1]]]],
-            ]
-        )
-    elif dim == 3:
-        return np.array(
-            [
-                [
-                    [[C[0, 0], C[0, 3], C[0, 5]], [C[0, 3], C[0, 1], C[0, 4]], [C[0, 5], C[0, 4], C[0, 2]]],
-                    [[C[3, 0], C[3, 3], C[3, 5]], [C[3, 3], C[3, 1], C[3, 4]], [C[3, 5], C[3, 4], C[3, 2]]],
-                    [[C[5, 0], C[5, 3], C[5, 5]], [C[5, 3], C[5, 1], C[5, 4]], [C[5, 5], C[5, 4], C[5, 2]]],
-                ],
-                [
-                    [[C[3, 0], C[3, 3], C[3, 5]], [C[3, 3], C[3, 1], C[3, 4]], [C[3, 5], C[3, 4], C[3, 2]]],
-                    [[C[1, 0], C[1, 3], C[1, 5]], [C[1, 3], C[1, 1], C[1, 4]], [C[1, 5], C[1, 4], C[1, 2]]],
-                    [[C[4, 0], C[4, 3], C[4, 5]], [C[4, 3], C[4, 1], C[4, 4]], [C[4, 5], C[4, 4], C[4, 2]]],
-                ],
-                [
-                    [[C[5, 0], C[5, 3], C[5, 5]], [C[5, 3], C[5, 1], C[5, 4]], [C[5, 5], C[5, 4], C[5, 2]]],
-                    [[C[4, 0], C[4, 3], C[4, 5]], [C[4, 3], C[4, 1], C[4, 4]], [C[4, 5], C[4, 4], C[4, 2]]],
-                    [[C[2, 0], C[2, 3], C[2, 5]], [C[2, 3], C[2, 1], C[2, 4]], [C[2, 5], C[2, 4], C[2, 2]]],
-                ],
-            ]
-        )
+    index = voigtIndexOfTensorComponent[dim]
+    return np.asarray(C)[index[:, :, None, None], index[None, None, :, :]]

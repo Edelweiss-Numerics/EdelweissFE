@@ -731,7 +731,20 @@ class NED(NonlinearSolverBase):
             The field output controller.
         outputmanagers
             The output managers.
+
+        Raises
+        ------
+        ValueError
+            If the step's time stepper cannot run on the critical time step this solver enforces.
         """
+
+        if not step.timeStepper.canEnforceTimeIncrement:
+            raise ValueError(
+                "{:}: step {:} runs on a {:}, which cannot take the critical time step this solver enforces; use "
+                "'*step, type=adaptiveForExplicitSimulations'".format(
+                    self.identification, step.number, step.timeStepper.identification
+                )
+            )
 
         self.validateModelCapabilities(model)
 

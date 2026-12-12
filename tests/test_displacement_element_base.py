@@ -24,13 +24,19 @@
 #  ---------------------------------------------------------------------
 """The shared base of the small-strain and the total-Lagrangian displacement elements."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from edelweissfe.config.materiallibrary import getMaterialClass
 from edelweissfe.elements.displacementelement.element import DisplacementElement
 from edelweissfe.elements.displacementtlelement.element import DisplacementTLElement
+from edelweissfe.journal.journal import Journal
 from edelweissfe.points.node import Node
+from edelweissfe.sets.elementset import ElementSet
+from edelweissfe.stepactions.setfield import StepAction
+from edelweissfe.utils.fieldoutput import ElementFieldOutput
 
 _NODES = {
     "CPE4": [[0, 0], [2, 0], [2, 1], [0, 1]],
@@ -139,3 +145,37 @@ def test_mass_matrix_integrates_the_coordinates_of_a_distorted_element(elementTy
     rhoT = _DENSITY * _THICKNESS
     assert np.allclose((M @ coordinates.ravel()).reshape(-1, 2).sum(axis=0), rhoT * firstMoments)
     assert np.isclose(M.sum() / 2, rhoT * area)
+
+
+@pytest.mark.parametrize("elementType", ["CPE4", "CPE8", "CPE4TL", "CPE8TL"])
+def test_setfield_on_an_element_result_becomes_the_converged_state(elementType):
+    """``>>setfield`` writes through the persistent views of the field output into the elements and accepts the
+    state: the value survives acceptLastState and is the start of the next increment."""
+    element, _ = _distortedElement(elementType)
+    nQuadraturePoints = element.getNumberOfQuadraturePoints()
+    journal = Journal(verbose=False)
+    model = SimpleNamespace(time=0.0)
+    fieldOutput = ElementFieldOutput(
+        "stress",
+        ElementSet("all", [element]),
+        "stress",
+        model,
+        journal,
+        quadraturePoints=list(range(nQuadraturePoints)),
+    )
+    fieldOutput.updateResults(model)
+
+    initialStress = np.array([-1.0, -2.0, -3.0, 0.5, 0.0, 0.0])
+    StepAction("setStress", fieldOutput, initialStress, model, journal).applyAtStepStart(model)
+
+    for qp in range(nQuadraturePoints):
+        np.testing.assert_array_equal(element.getResultArray("stress", qp, True), initialStress)
+
+    # an increment without deformation starts from the set stress, and keeps it
+    K = np.zeros(element.nDof**2)
+    P = np.zeros(element.nDof)
+    element.computeKernels(K, P, np.zeros(element.nDof), np.zeros(element.nDof), 0.0, 1.0)
+    element.acceptLastState()
+    for qp in range(nQuadraturePoints):
+        np.testing.assert_allclose(element.getResultArray("stress", qp, True), initialStress)
+    assert np.any(P != 0.0)

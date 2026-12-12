@@ -118,72 +118,87 @@ SIMPLEX_SHAPES = ("tria3", "tria6", "tetra4", "tetra10")
 PARAMETRIC_DIMENSION = {shape: coords.shape[1] for shape, coords in NODE_PARAMETRIC_COORDINATES.items()}
 
 
+def _productWithout(factors: np.ndarray, d: int) -> np.ndarray:
+    """The product of ``factors`` over the last axis, leaving out the entry ``d``."""
+    return np.prod(np.delete(factors, d, axis=-1), axis=-1)
+
+
 def _lagrangeTensorProductLinear(xi: np.ndarray, nodes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Multilinear shape functions of the corner nodes and their derivatives."""
-    factors = 0.5 * (1.0 + nodes * xi)  # (nNodes, dim)
-    N = np.prod(factors, axis=1)
-    dN = np.empty_like(nodes)
-    for d in range(nodes.shape[1]):
-        others = np.prod(np.delete(factors, d, axis=1), axis=1)
-        dN[:, d] = 0.5 * nodes[:, d] * others
+    """Multilinear shape functions of the corner nodes and their derivatives, at the points ``xi`` ``(..., dim)``."""
+    factors = 0.5 * (1.0 + nodes * xi[..., None, :])  # (..., nNodes, dim)
+    N = np.prod(factors, axis=-1)
+    dN = np.stack([0.5 * nodes[:, d] * _productWithout(factors, d) for d in range(nodes.shape[1])], axis=-1)
     return N, dN
 
 
 def _serendipity(xi: np.ndarray, corners: np.ndarray, midsides: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Quadratic serendipity shape functions (quad8, hexa20) and their derivatives."""
+    """Quadratic serendipity shape functions (quad8, hexa20) and their derivatives, at the points ``xi``
+    ``(..., dim)``."""
     dim = corners.shape[1]
-    nC, nM = corners.shape[0], midsides.shape[0]
-    N = np.empty(nC + nM)
-    dN = np.empty((nC + nM, dim))
+    points = xi[..., None, :]  # (..., 1, dim), against the nodes (nNodes, dim)
 
     # corners: prod(1 + xi_i xi) / 2^dim * (sum(xi_i xi) - (dim - 1))
-    for a, c in enumerate(corners):
-        f = 1.0 + c * xi
-        p = np.prod(f) / 2**dim
-        s = np.dot(c, xi) - (dim - 1)
-        N[a] = p * s
-        for d in range(dim):
-            dp = c[d] * np.prod(np.delete(f, d)) / 2**dim
-            dN[a, d] = dp * s + p * c[d]
+    f = 1.0 + corners * points  # (..., nC, dim)
+    p = np.prod(f, axis=-1) / 2**dim
+    s = np.sum(corners * points, axis=-1) - (dim - 1)
+    NCorners = p * s
+    dNCorners = np.stack(
+        [corners[:, d] * _productWithout(f, d) / 2**dim * s + p * corners[:, d] for d in range(dim)], axis=-1
+    )
 
     # midsides: the coordinate with xi_i = 0 enters as (1 - xi^2), the others as (1 + xi_i xi) / 2
-    for m, c in enumerate(midsides):
-        a = nC + m
-        zero = int(np.flatnonzero(c == 0.0)[0])
-        g = np.where(c == 0.0, 1.0 - xi**2, 0.5 * (1.0 + c * xi))
-        N[a] = np.prod(g)
-        for d in range(dim):
-            dg = -2.0 * xi[d] if d == zero else 0.5 * c[d]
-            dN[a, d] = dg * np.prod(np.delete(g, d))
-    return N, dN
+    onEdge = midsides == 0.0
+    g = np.where(onEdge, 1.0 - points**2, 0.5 * (1.0 + midsides * points))  # (..., nM, dim)
+    dg = np.where(onEdge, -2.0 * points, 0.5 * midsides)
+    NMidsides = np.prod(g, axis=-1)
+    dNMidsides = np.stack([dg[..., d] * _productWithout(g, d) for d in range(dim)], axis=-1)
+
+    return np.concatenate([NCorners, NMidsides], axis=-1), np.concatenate([dNCorners, dNMidsides], axis=-2)
+
+
+def _bar(xi: np.ndarray, quadratic: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Linear or quadratic shape functions of a bar and their derivatives, at the points ``xi`` ``(..., 1)``."""
+    x = xi[..., 0]
+    if not quadratic:
+        N = np.stack([0.5 * (1 - x), 0.5 * (1 + x)], axis=-1)
+        dN = np.broadcast_to(np.array([-0.5, 0.5]), N.shape).copy()
+    else:
+        N = np.stack([0.5 * (x - 1) * x, 0.5 * (x + 1) * x, 1 - x * x], axis=-1)
+        dN = np.stack([x - 0.5, x + 0.5, -2 * x], axis=-1)
+    return N, dN[..., None]
 
 
 def _simplex(xi: np.ndarray, edges) -> tuple[np.ndarray, np.ndarray]:
-    """Linear (``edges=None``) or quadratic simplex shape functions from the area / volume coordinates."""
-    dim = xi.shape[0]
-    L = np.concatenate([[1.0 - xi.sum()], xi])
+    """Linear (``edges=None``) or quadratic simplex shape functions from the area / volume coordinates, at the points
+    ``xi`` ``(..., dim)``."""
+    dim = xi.shape[-1]
+    L = np.concatenate([1.0 - np.sum(xi, axis=-1, keepdims=True), xi], axis=-1)
     dL = np.vstack([-np.ones(dim), np.eye(dim)])  # dL_i / dxi
     if edges is None:
-        return L, dL
-    N = np.concatenate([L * (2.0 * L - 1.0), [4.0 * L[i] * L[j] for i, j in edges]])
-    dN = np.vstack([(4.0 * L[:, None] - 1.0) * dL, np.array([4.0 * (L[i] * dL[j] + L[j] * dL[i]) for i, j in edges])])
+        return L, np.broadcast_to(dL, L.shape + (dim,)).copy()
+    i, j = np.array(edges).T
+    N = np.concatenate([L * (2.0 * L - 1.0), 4.0 * L[..., i] * L[..., j]], axis=-1)
+    dN = np.concatenate(
+        [(4.0 * L[..., None] - 1.0) * dL, 4.0 * (L[..., i, None] * dL[j] + L[..., j, None] * dL[i])], axis=-2
+    )
     return N, dN
 
 
 def shapeFunctionsAndDerivatives(shape: str, xi) -> tuple[np.ndarray, np.ndarray]:
-    """The shape functions and their derivatives w.r.t. the parametric coordinates.
+    """The shape functions and their derivatives w.r.t. the parametric coordinates, at one point or at many at once.
 
     Parameters
     ----------
     shape
         The Ensight name of the shape, e.g., ``quad8``.
     xi
-        The parametric coordinates.
+        The parametric coordinates, shape ``(dim,)``; or many points, of shape ``(..., dim)``.
 
     Returns
     -------
     tuple[np.ndarray, np.ndarray]
-        The shape functions ``(nNodes,)`` and their derivatives ``(nNodes, parametric dimension)``.
+        The shape functions ``(nNodes,)`` and their derivatives ``(nNodes, parametric dimension)``; for many points
+        ``(..., nNodes)`` and ``(..., nNodes, parametric dimension)``.
     """
     xi = np.atleast_1d(np.asarray(xi, dtype=float))
     if shape in ("quad4", "hexa8"):
@@ -192,11 +207,8 @@ def shapeFunctionsAndDerivatives(shape: str, xi) -> tuple[np.ndarray, np.ndarray
         return _serendipity(xi, _QUAD_CORNERS, _QUAD_MIDSIDES)
     if shape == "hexa20":
         return _serendipity(xi, _HEXA_CORNERS, _HEXA_MIDSIDES)
-    if shape == "bar2":
-        return np.array([0.5 * (1 - xi[0]), 0.5 * (1 + xi[0])]), np.array([[-0.5], [0.5]])
-    if shape == "bar3":
-        x = xi[0]
-        return np.array([0.5 * (x - 1) * x, 0.5 * (x + 1) * x, 1 - x * x]), np.array([[x - 0.5], [x + 0.5], [-2 * x]])
+    if shape in ("bar2", "bar3"):
+        return _bar(xi, shape == "bar3")
     if shape in ("tria3", "tetra4"):
         return _simplex(xi, None)
     if shape == "tria6":
