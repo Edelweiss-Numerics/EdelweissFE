@@ -26,17 +26,19 @@
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
 """The tie of a scalar field across an interface (``surfaceToDeformableSurfacePenalty``, ``type=tied``,
-``tiedScalarFields``): the nonlocal field of gradient-enhanced elements held equal on both sides by a penalty per unit
+``>>tiedField``): the nonlocal field of gradient-enhanced elements held equal on both sides by a penalty per unit
 area :math:`\\kappa = \\beta D / h`, :math:`D = l^2` the coefficient of its gradient term (see :ref:`a nonlocal field
 across the tie <contact-tie-fields>`).
 
 The interface patch test: a linear field crosses the tie without a force, on matching and non-matching meshes, and a
 uniform jump of the field is distributed as the consistent nodal flux of a uniform flux on both faces. Then the
 tangent by finite differences, the bound of the stiffness for the critical time step against the tangent and against
-the exact eigenvalue, the block layout, and what is refused.
+the exact eigenvalue, the block layout, what is refused, and the ``>>tiedField`` blocks of an input file.
 """
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from _hexa20cube import _SIDE, twoBlockModel  # noqa: E402  (tests/ is on sys.path)
@@ -51,15 +53,18 @@ from edelweissfe.constraints.surfacetodeformablesurfacepenalty import (
 )
 from edelweissfe.constraints.surfacetodeformablesurfacepenalty import (
     SurfaceToDeformableSurfacePenaltySchema,
+    TiedFieldSchema,
 )
 from edelweissfe.elements.displacementelement.element import DisplacementElement
 from edelweissfe.generators.surfaceelementgenerator import buildContactFacets
+from edelweissfe.helpers.inputfilehelpers import fillFEModelFromInputFile
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.points.node import Node
 from edelweissfe.sections.plane import PlaneSectionSchema
 from edelweissfe.sections.plane import Section as PlaneSection
 from edelweissfe.sets.elementset import ElementSet
+from edelweissfe.utils.inputfileparser import parseInputFile
 from edelweissfe.utils.residualtangentcheck import (
     finiteDifferenceTangent,
     residualContributionAndTangent,
@@ -67,6 +72,9 @@ from edelweissfe.utils.residualtangentcheck import (
 
 #: The penalty of the displacement per unit area, the nonlocal radius, and the factor of the penalty of the field.
 PENALTY, RADIUS, FACTOR = 1.0e4, 0.5, 10.0
+
+#: The nonlocal field, tied with the coefficient of its gradient term and the factor of its penalty.
+NONLOCAL_FIELD = TiedFieldSchema(field="nonlocal damage", gradientCoefficient=RADIUS**2, penaltyFactor=FACTOR)
 
 
 def _quad8(corners: np.ndarray) -> list:
@@ -128,19 +136,11 @@ class TestTiedScalarField(unittest.TestCase):
         self.journal = Journal()
 
     def _tie(self, model, slaveSurface, masterSurface, **options) -> SurfaceContact:
-        """The tie of the displacement and the nonlocal field (unless ``tiedScalarFields`` says otherwise), its points
-        the quadrature points of the slave facets, paired."""
+        """The tie of the displacement and the nonlocal field (unless ``tiedFields`` says otherwise), its points the
+        quadrature points of the slave facets, paired."""
 
         configuration = SurfaceToDeformableSurfacePenaltySchema(
-            penalty=PENALTY,
-            **(
-                {
-                    "contactType": "tied",
-                    "tiedScalarFields": f"nonlocal damage: {RADIUS**2}",
-                    "scalarPenaltyFactor": FACTOR,
-                }
-                | options
-            ),
+            penalty=PENALTY, **({"contactType": "tied", "tiedFields": (NONLOCAL_FIELD,)} | options)
         )
         tie = SurfaceContact(
             "tie",
@@ -170,12 +170,12 @@ class TestTiedScalarField(unittest.TestCase):
         return slice(tie.nDim * nNodes, (tie.nDim + 1) * nNodes)
 
     def test_the_default_ties_the_displacement_alone(self):
-        """Without ``tiedScalarFields``, the block holds the displacement alone, as before the tie could tie other
+        """Without a ``>>tiedField`` block, the block holds the displacement alone, as before the tie could tie other
         fields."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="")
-        self.assertEqual(tie.tiedScalarFields, [])
+        tie = self._tie(model, slaveSurface, masterSurface, tiedFields=())
+        self.assertEqual(tie.tiedFields, ())
         self.assertEqual(tie.nDof, 3 * len(tie.nodes))
         self.assertEqual(tie.fields, [["displacement"]] * len(tie.nodes))
 
@@ -268,7 +268,7 @@ class TestTiedScalarField(unittest.TestCase):
         are those of the displacement springs, with or without the field tied."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        displacementOnly = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="")
+        displacementOnly = self._tie(model, slaveSurface, masterSurface, tiedFields=())
         tied = self._tie(model, slaveSurface, masterSurface)
         U = 1e-2 * np.random.default_rng(6).standard_normal(tied.nDof)
         nDisplacement = displacementOnly.nDof
@@ -323,37 +323,128 @@ class TestTiedScalarField(unittest.TestCase):
                 self.assertGreaterEqual(np.max(rowSums), largestEigenvalue * (1 - 1e-12))
                 self.assertLess(np.max(rowSums), 10.0 * largestEigenvalue)
 
-    def test_each_field_has_the_penalty_of_its_own_gradient_coefficient(self):
+    def test_each_field_has_the_penalty_of_its_own_gradient_coefficient_and_factor(self):
         """Two tied fields, the nonlocal field and the temperature, each with its own coefficient :math:`D` of the
-        gradient term: each field has a part of its own in the block, and its penalty per unit area is
-        :math:`\\beta D / h` with its own :math:`D`."""
+        gradient term and its own factor :math:`\\beta`: each field has a part of its own in the block, and its penalty
+        per unit area is :math:`\\beta D / h` with its own :math:`\\beta` and :math:`D`."""
 
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        tie = self._tie(model, slaveSurface, masterSurface, tiedScalarFields="nonlocal damage: 4.0; temperature: 2.5")
+        tiedFields = (
+            TiedFieldSchema(field="nonlocal damage", gradientCoefficient=4.0),
+            TiedFieldSchema(field="temperature", gradientCoefficient=2.5, penaltyFactor=20.0),
+        )
+        tie = self._tie(model, slaveSurface, masterSurface, tiedFields=tiedFields)
         nNodes = len(tie._nodes)
-        self.assertEqual(tie.tiedScalarFields, ["nonlocal damage", "temperature"])
-        self.assertEqual(tie.gradientCoefficientsOfTiedScalarFields, [4.0, 2.5])
+        self.assertEqual(tie.tiedFields, tiedFields)
         self.assertEqual(tie.nDof, 5 * nNodes)
         self.assertEqual(
             tie.fields, [["displacement"]] * nNodes + [["nonlocal damage"]] * nNodes + [["temperature"]] * nNodes
         )
-        for coefficient, penaltyTimesArea in zip((4.0, 2.5), tie._scalarPenaltyTimesAreaOfLocated):
-            np.testing.assert_allclose(penaltyTimesArea, FACTOR * coefficient / _SIDE * tie.slave.areas, rtol=1e-14)
+        for factorTimesCoefficient, penaltyTimesArea in zip(
+            (10.0 * 4.0, 20.0 * 2.5), tie._scalarPenaltyTimesAreaOfLocated
+        ):
+            np.testing.assert_allclose(penaltyTimesArea, factorTimesCoefficient / _SIDE * tie.slave.areas, rtol=1e-14)
 
     def test_what_is_refused(self):
         model, slaveSurface, masterSurface = twoBlockModel(self.journal, 0.0)
-        for options in (
-            {"tiedScalarFields": "nonlocal damage"},
-            {"tiedScalarFields": "nonlocal damage: large"},
-            {"tiedScalarFields": "displacement: 1.0"},
-            {"tiedScalarFields": "rotation: 1.0"},
-            {"tiedScalarFields": "nonlocal damage: 1.0; nonlocal damage: 2.0"},
-            {"tiedScalarFields": "nonlocal damage: 0.0"},
-            {"tiedScalarFields": "nonlocal damage: 1.0", "scalarPenaltyFactor": 0.0},
-            {"tiedScalarFields": "nonlocal damage: 1.0", "contactType": "linear"},
+        for options, why in (
+            ({"tiedFields": (TiedFieldSchema(field="displacement", gradientCoefficient=1.0),)}, "always tied"),
+            ({"tiedFields": (TiedFieldSchema(field="rotation", gradientCoefficient=1.0),)}, "not a scalar field"),
+            ({"tiedFields": (TiedFieldSchema(field="nonlocal damag", gradientCoefficient=1.0),)}, "not a scalar field"),
+            ({"tiedFields": (NONLOCAL_FIELD, NONLOCAL_FIELD)}, "two >>tiedField blocks"),
+            (
+                {"tiedFields": (TiedFieldSchema(field="nonlocal damage", gradientCoefficient=0.0),)},
+                "gradientCoefficient",
+            ),
+            (
+                {"tiedFields": (TiedFieldSchema(field="nonlocal damage", gradientCoefficient=1.0, penaltyFactor=0.0),)},
+                "penaltyFactor",
+            ),
+            ({"contactType": "linear"}, "only a tie"),
         ):
-            with self.subTest(options), self.assertRaises(ValueError):
+            with self.subTest(options), self.assertRaisesRegex(ValueError, why):
                 self._tie(model, slaveSurface, masterSurface, **options)
+
+
+class TestTiedFieldBlocksOfAnInputFile(unittest.TestCase):
+    """The ``>>tiedField`` blocks of a ``*constraint`` in an input file: built into the tied fields of the constraint,
+    in their order, and refused as the constraint refuses them."""
+
+    #: Two blocks of C3D20 meeting at z = 1, the top face of the lower one tied to the bottom face of the upper one.
+    MODEL = """
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+100.0, 0.3
+
+*modelGenerator, generator=boxGen, name=lower
+x0=0, y0=0, z0=0, lX=1.0, lY=1.0, lZ=1.0, nX=1, nY=1, nZ=1, elType=C3D20, elProvider=edelweiss
+
+*modelGenerator, generator=boxGen, name=upper
+x0=0, y0=0, z0=1.0, lX=1.0, lY=1.0, lZ=1.0, nX=1, nY=1, nZ=1, elType=C3D20, elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=slave
+surface=lower_front, name=slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=master
+surface=upper_back, name=masterSurf
+
+*section, name=section1, material=linearelastic, type=solid
+lower_all
+upper_all
+"""
+
+    def _tieOfTheDeck(self, tmp, constraint: str) -> SurfaceContact:
+        """The constraint ``tie`` of the input file of :attr:`MODEL` and ``constraint``, as the driver builds it."""
+
+        deck = Path(tmp) / "tie.inp"
+        deck.write_text(self.MODEL + constraint)
+        model = fillFEModelFromInputFile(FEModel(3), parseInputFile(str(deck)), Journal(verbose=False))
+        return model.constraints["tie"]
+
+    @staticmethod
+    def _constraint(contactType: str, *blocks: str) -> str:
+        """A ``*constraint`` of the type ``contactType`` with the ``>>tiedField`` blocks ``blocks``."""
+
+        return (
+            "\n*constraint, name=tie, type=surfaceToDeformableSurfacePenalty\n"
+            f"slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=1e4, type={contactType}\n"
+            + "".join(f">>tiedField, {block}\n" for block in blocks)
+        )
+
+    def test_the_blocks_are_the_tied_fields_in_their_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tie = self._tieOfTheDeck(
+                tmp,
+                self._constraint(
+                    "tied",
+                    "field=nonlocal damage, gradientCoefficient=4.0",
+                    "field=temperature, gradientCoefficient=2.5, penaltyFactor=20",
+                ),
+            )
+        self.assertEqual(
+            tie.tiedFields,
+            (
+                TiedFieldSchema(field="nonlocal damage", gradientCoefficient=4.0, penaltyFactor=10.0),
+                TiedFieldSchema(field="temperature", gradientCoefficient=2.5, penaltyFactor=20.0),
+            ),
+        )
+
+    def test_what_is_refused(self):
+        for contactType, blocks, why in (
+            ("tied", ["field=nonlocal damag, gradientCoefficient=4.0"], "not a scalar field"),
+            ("tied", ["field=nonlocal damage"], "(?i)gradientCoefficient"),
+            (
+                "tied",
+                ["field=nonlocal damage, gradientCoefficient=4.0", "field=nonlocal damage, gradientCoefficient=1.0"],
+                "two >>tiedField blocks",
+            ),
+            ("linear", ["field=nonlocal damage, gradientCoefficient=4.0"], "only a tie"),
+        ):
+            with (
+                self.subTest(contactType=contactType, blocks=blocks),
+                tempfile.TemporaryDirectory() as tmp,
+                self.assertRaisesRegex(ValueError, why),
+            ):
+                self._tieOfTheDeck(tmp, self._constraint(contactType, *blocks))
 
 
 if __name__ == "__main__":
