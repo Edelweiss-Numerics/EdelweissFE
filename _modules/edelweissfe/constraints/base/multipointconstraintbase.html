@@ -213,12 +213,17 @@
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase.fromConstraintDefinition">[docs]</a>
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">fromConstraintDefinition</span><span class="p">(</span>
-        <span class="bp">cls</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">definition</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">,</span> <span class="n">journal</span><span class="p">:</span> <span class="s2">"Journal"</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">cls</span><span class="p">,</span>
+        <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">definition</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+        <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">,</span>
+        <span class="n">journal</span><span class="p">:</span> <span class="s2">"Journal"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">subKeywordOptions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"MultiPointConstraintBase"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Create this constraint from a parsed ``.inp`` constraint definition.</span>
 
 <span class="sd">        See :meth:`edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition`</span>
-<span class="sd">        for the rationale; this is the same seam for the multi-point-constraint hierarchy.</span>
+<span class="sd">        for the rationale and the ``&gt;&gt;`` blocks; this is the same seam for the multi-point-constraint hierarchy.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -228,6 +233,10 @@
 <span class="sd">            The parsed option mapping for this constraint (the datalines-derived ``kwargs``).</span>
 <span class="sd">        model</span>
 <span class="sd">            The model tree.</span>
+<span class="sd">        journal</span>
+<span class="sd">            The journal instance.</span>
+<span class="sd">        subKeywordOptions</span>
+<span class="sd">            The ``&gt;&gt;`` blocks of the definition, by sub-keyword name.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>

@@ -173,7 +173,6 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">chain</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -488,12 +487,14 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_accumulateNodalFluxesFieldwise</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entities</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field.</span>
+<span class="w">        </span><span class="sd">"""Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field, of the fields each entity couples</span>
+<span class="sd">        at each of its nodes (``fields``), as it is located (:meth:`_locate`): a field the node carries but the entity</span>
+<span class="sd">        does not couple there is no flux of the entity, and a node an entity lists more than once, with another field</span>
+<span class="sd">        each time (a tie of the displacement and of a scalar field), counts each field once.</span>
 
-<span class="sd">        A node shared by many entities contributes the same count to each of them, so the nodes are</span>
-<span class="sd">        first counted, and each distinct node's fields are then looked up only once, weighted by</span>
-<span class="sd">        that count. The result is an integer sum and hence identical to visiting every node of every</span>
-<span class="sd">        entity.</span>
+<span class="sd">        A node shared by many entities contributes the same count to each of them, so the pairs of a node and a field</span>
+<span class="sd">        are first counted, and each distinct pair is then looked up only once, weighted by that count. The result is an</span>
+<span class="sd">        integer sum and hence identical to visiting every field of every node of every entity.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -509,14 +510,18 @@
 
         <span class="n">nAccumulatedFluxesFieldwise</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">phenomena</span><span class="o">.</span><span class="n">keys</span><span class="p">(),</span> <span class="mi">0</span><span class="p">)</span>
 
-        <span class="n">nodeMultiplicity</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">chain</span><span class="o">.</span><span class="n">from_iterable</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">nodes</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">entities</span><span class="p">))</span>
+        <span class="n">multiplicityOfNodeAndField</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">field</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">entities</span>
+            <span class="k">for</span> <span class="n">node</span><span class="p">,</span> <span class="n">fieldsAtTheNode</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">entity</span><span class="o">.</span><span class="n">nodes</span><span class="p">,</span> <span class="n">entity</span><span class="o">.</span><span class="n">fields</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fieldsAtTheNode</span>
+        <span class="p">)</span>
 
         <span class="n">idcsOfFieldVariables</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">idcsOfFieldVariablesInDofVector</span>
-        <span class="k">for</span> <span class="n">node</span><span class="p">,</span> <span class="n">multiplicity</span> <span class="ow">in</span> <span class="n">nodeMultiplicity</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">fv</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-                <span class="n">indices</span> <span class="o">=</span> <span class="n">idcsOfFieldVariables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">fv</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">indices</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">nAccumulatedFluxesFieldwise</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">+=</span> <span class="n">multiplicity</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span>
+        <span class="k">for</span> <span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">field</span><span class="p">),</span> <span class="n">multiplicity</span> <span class="ow">in</span> <span class="n">multiplicityOfNodeAndField</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">indices</span> <span class="o">=</span> <span class="n">idcsOfFieldVariables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">indices</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">nAccumulatedFluxesFieldwise</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">+=</span> <span class="n">multiplicity</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">nAccumulatedFluxesFieldwise</span>
 

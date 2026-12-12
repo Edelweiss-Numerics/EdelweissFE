@@ -1550,19 +1550,21 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_rowSumsOfThePenaltyConstraints</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">nextIncrement</span><span class="p">:</span> <span class="n">NextIncrement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The row sums of the absolute value of the penalty constraints' stiffness, scaled by the lumped mass on both</span>
-<span class="sd">        sides, :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}| / \\sqrt{M_i M_j}`: what the constraints add to the squared</span>
-<span class="sd">        frequency of every degree of freedom they couple (see :doc:`/theory/criticaltimestep`, "Penalty constraints").</span>
-<span class="sd">        Every constraint of the discrete system bounds its own, at the state given, or over the next increment if it</span>
-<span class="sd">        is given, with the column weights :math:`1/\\sqrt{M_j}`</span>
+<span class="w">        </span><span class="sd">"""The row sums of the absolute value of the penalty constraints' stiffness, scaled by the lumped coefficient</span>
+<span class="sd">        the increment divides by on both sides, :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}| / \\sqrt{M_i M_j}`: what the</span>
+<span class="sd">        constraints add to the squared frequency of every degree of freedom integrated by central differences, and to</span>
+<span class="sd">        the rate of every one integrated by forward Euler, where :math:`M` is the lumped damping (see</span>
+<span class="sd">        :doc:`/theory/criticaltimestep`, "Penalty constraints"). Every constraint of the discrete system bounds its own,</span>
+<span class="sd">        at the state given, or over the next increment if it is given, with the column weights :math:`1/\\sqrt{M_j}`</span>
 <span class="sd">        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`); the</span>
-<span class="sd">        rows are then scaled by :math:`1/\\sqrt{M_i}`.</span>
+<span class="sd">        rows are then scaled by :math:`1/\\sqrt{M_i}`. A penalty couples one field with itself (the displacement, a tied</span>
+<span class="sd">        nonlocal field), so a row holds the columns of its own order only.</span>
 
-<span class="sd">        The masses are those the increment divides by, on the degrees of freedom integrated by central differences; a</span>
-<span class="sd">        degree of freedom without one, or with a prescribed motion, has no equation of motion and neither oscillates</span>
-<span class="sd">        nor lets a spring oscillate it: its weight and its row are zero. A multi-point-constraint slave moves with its</span>
-<span class="sd">        masters: its weight is the sum of theirs, by the absolute value of its coefficients, and its row is folded onto</span>
-<span class="sd">        them likewise.</span>
+<span class="sd">        The coefficients are those the increment divides by: the inertia on the degrees of freedom integrated by central</span>
+<span class="sd">        differences, the damping on those integrated by forward Euler; a degree of freedom with a prescribed motion has</span>
+<span class="sd">        no equation of motion and neither oscillates nor lets a spring oscillate it: its weight and its row are zero. A</span>
+<span class="sd">        multi-point-constraint slave moves with its masters: its weight is the sum of theirs, by the absolute value of</span>
+<span class="sd">        its coefficients, and its row is folded onto them likewise.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -1586,7 +1588,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">constraints</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
 
-        <span class="n">scaling</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span>
+        <span class="n">scaling</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_Minv</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">dirichlet</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stepActions</span><span class="p">[</span><span class="s2">"dirichlet"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
             <span class="n">scaling</span><span class="p">[</span><span class="n">dirichlet</span><span class="o">.</span><span class="n">constrainedDofIndices</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
 
@@ -1692,6 +1694,7 @@
             <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheElements</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheEntities</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">options</span><span class="p">[</span><span class="s2">"follow-critical-time-step"</span><span class="p">]:</span>
@@ -1730,6 +1733,7 @@
             <span class="n">rowSums</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheElements</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheEntities</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_secondOrderMask</span><span class="p">,</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">mpcTransformation</span><span class="p">,</span>
         <span class="p">)</span>
 

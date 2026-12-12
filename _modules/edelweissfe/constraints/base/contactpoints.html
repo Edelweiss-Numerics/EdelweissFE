@@ -219,6 +219,15 @@
 <span class="sd">model of another kind (:func:`refusePointsMadeForAnotherKindOfModel`). Whether the bodies of such a kind are slices of</span>
 <span class="sd">the same thickness as the finite elements they meet in a plane model is not checked: that is for the model to ensure.</span>
 
+<span class="sd">A scalar field the points carry besides the displacement -- the nonlocal field of a gradient-enhanced model, which a</span>
+<span class="sd">tie can tie as well -- is told in the same two parts: its value at the origin, :math:`\\bar{N}^0`, and its change</span>
+<span class="sd">:math:`c \\cdot \\bar{\\boldsymbol{n}}` from there, with the field's solution :math:`\\bar{\\boldsymbol{n}}` of the</span>
+<span class="sd">block. The nodes of finite elements carry the total of the field, so its value at their origins is zero; a particle</span>
+<span class="sd">knows its fields at the configuration of its last update, and its nodes carry the increment from there. The points move</span>
+<span class="sd">the field with the same interpolation vector as the displacement: the methods that interpolate and distribute</span>
+<span class="sd">(:meth:`ContactPoints.changesFromTheOriginsOfLocatedPoints`, :meth:`ContactPoints.addForceResidual`) take a field of any</span>
+<span class="sd">number of components per node, the displacement's :math:`n_\\mathrm{dim}` or the one of a scalar field.</span>
+
 <span class="sd">:class:`ContactPoints` is what a constraint needs from its contact points; a constraint written against it -- the</span>
 <span class="sd">pairing with the master, the gap, the law -- is written once for every kind of point. Two kinds are here: the nodes of</span>
 <span class="sd">a slave surface (:mod:`~edelweissfe.constraints.base.contactpointsatslavenodes`) and the quadrature points of its faces</span>
@@ -387,6 +396,30 @@
 
 
 
+<div class="viewcode-block" id="dofsOfNodes">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.dofsOfNodes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">dofsOfNodes</span><span class="p">(</span><span class="n">nodes</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The degrees of freedom of nodes in a part of a block that holds a field node by node: the components of each</span>
+<span class="sd">    node in a row.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    nodes</span>
+<span class="sd">        The positions of the nodes in the part of the block.</span>
+<span class="sd">    nComponents</span>
+<span class="sd">        The number of components of the field per node: :math:`n_\\mathrm{dim}` for the displacement, one for a scalar</span>
+<span class="sd">        field.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        The degrees of freedom, node by node.</span>
+<span class="sd">    """</span>
+
+    <span class="k">return</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">nodes</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">nComponents</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">nComponents</span><span class="p">))</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span></div>
+
+
+
 <div class="viewcode-block" id="ContactPoints">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ContactPoints</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
@@ -396,11 +429,12 @@
 <span class="sd">    (:meth:`currentPointCoordinates`), pairs those within reach with the master surface, and then *locates* the paired</span>
 <span class="sd">    ones (:meth:`locatePoints`): they name the nodes they act on, which become the slave part of the constraint's</span>
 <span class="sd">    block. Within the increment the constraint evaluates the located points only: where they are, from their origins</span>
-<span class="sd">    (:meth:`originsOfLocatedPoints`) and their displacements (:meth:`displacementsOfLocatedPoints`), the residual</span>
-<span class="sd">    contribution of the forces on them</span>
+<span class="sd">    (:meth:`originsOfLocatedPoints`) and their displacements (:meth:`changesFromTheOriginsOfLocatedPoints`), the</span>
+<span class="sd">    residual contribution of the forces on them</span>
 <span class="sd">    (:meth:`addForceResidual`) and, for the tangent, their interpolation vectors</span>
 <span class="sd">    (:meth:`interpolationOfLocatedPoint`), all at once for the bound of the stiffness</span>
-<span class="sd">    (:meth:`interpolationMatrixOfLocatedPoints`).</span>
+<span class="sd">    (:meth:`interpolationMatrixOfLocatedPoints`). A tied scalar field is evaluated alike, from its values at the</span>
+<span class="sd">    origins (:meth:`valuesOfAFieldAtTheOriginsOfLocatedPoints`).</span>
 
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
@@ -481,27 +515,52 @@
 <span class="sd">        """</span></div>
 
 
-<div class="viewcode-block" id="ContactPoints.displacementsOfLocatedPoints">
-<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints">[docs]</a>
+<div class="viewcode-block" id="ContactPoints.changesFromTheOriginsOfLocatedPoints">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints">[docs]</a>
     <span class="nd">@abstractmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">displacementsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The displacements of the located points from their origins (:meth:`originsOfLocatedPoints`):</span>
-<span class="sd">        :math:`C \\boldsymbol{u}`, the interpolation vectors of the points times the displacement</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">changesFromTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The change of a field at the located points from their origins (:meth:`originsOfLocatedPoints`):</span>
+<span class="sd">        :math:`C \\boldsymbol{u}`, the interpolation vectors of the points times the field's solution</span>
 <span class="sd">        :math:`\\boldsymbol{u}` they move with -- ``U`` for the points of finite elements, ``dU`` for points whose</span>
-<span class="sd">        nodes carry the increment. Both are passed; each kind takes the one it moves with.</span>
+<span class="sd">        nodes carry the increment. Both are passed; each kind takes the one it moves with. For the displacement, the</span>
+<span class="sd">        displacements of the points from their origins.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        U</span>
-<span class="sd">            The total displacement of the slave part of the constraint's block.</span>
+<span class="sd">            The field's total solution of the slave part of the constraint's block, node by node.</span>
 <span class="sd">        dU</span>
-<span class="sd">            The increment of the slave part of the constraint's block.</span>
+<span class="sd">            Its increment, likewise.</span>
+<span class="sd">        nComponents</span>
+<span class="sd">            The number of components of the field per node: :math:`n_\\mathrm{dim}` for the displacement, one for a</span>
+<span class="sd">            scalar field.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        numpy.ndarray</span>
-<span class="sd">            The displacements, of shape (nLocated, nDim).</span>
+<span class="sd">            The changes, of shape (nLocated, number of components of the field).</span>
 <span class="sd">        """</span></div>
+
+
+<div class="viewcode-block" id="ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">valuesOfAFieldAtTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The values of a scalar field at the origins of the located points, where the field's solution of the slave</span>
+<span class="sd">        part of the block is zero (see the module documentation). Zero by default: the nodes of finite elements carry</span>
+<span class="sd">        the total of the field.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        field</span>
+<span class="sd">            The name of the field.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The values, of shape (nLocated,).</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">interpolationMatrixOfLocatedPoints</span><span class="p">()</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span></div>
 
 
 <div class="viewcode-block" id="ContactPoints.coordinatesOfLocatedPoints">
@@ -514,7 +573,7 @@
 <span class="sd">        U</span>
 <span class="sd">            The total displacement of the slave part of the constraint's block.</span>
 <span class="sd">        dU</span>
-<span class="sd">            The increment of the slave part of the constraint's block.</span>
+<span class="sd">            Its increment.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -522,7 +581,8 @@
 <span class="sd">            The coordinates, of shape (nLocated, nDim).</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">originsOfLocatedPoints</span><span class="p">()</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">displacementsOfLocatedPoints</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">dU</span><span class="p">)</span></div>
+        <span class="n">origins</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">originsOfLocatedPoints</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">origins</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">changesFromTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">dU</span><span class="p">,</span> <span class="n">origins</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span></div>
 
 
 <div class="viewcode-block" id="ContactPoints.addForceResidual">
@@ -531,18 +591,20 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">addForceResidual</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">forces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">directions</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Add the residual contribution of the forces of penalty springs at located points, :math:`f\\, c \\otimes n`</span>
 <span class="sd">        per point: the negative of the force :math:`-f\\, n` on the point, distributed with its interpolation vector.</span>
-<span class="sd">        A spring acts along a unit direction :math:`n`: the normal of a contact, an axis of a tie.</span>
+<span class="sd">        A spring acts along a unit direction :math:`n` of the components of a field: the normal of a contact, an axis</span>
+<span class="sd">        of a tie, the one component of a tied scalar field.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        P</span>
-<span class="sd">            The slave part of the constraint's residual contribution; augmented.</span>
+<span class="sd">            The part of the constraint's residual contribution of the field the springs act on, at the slave nodes,</span>
+<span class="sd">            node by node; augmented.</span>
 <span class="sd">        points</span>
 <span class="sd">            The located points that carry a force (indices into the located points).</span>
 <span class="sd">        forces</span>
 <span class="sd">            The forces :math:`f` of their springs, the normal forces of a contact (negative in contact).</span>
 <span class="sd">        directions</span>
-<span class="sd">            The unit directions of their springs, of shape (len(points), nDim).</span>
+<span class="sd">            The unit directions of their springs, of shape (len(points), number of components of the field).</span>
 <span class="sd">        """</span></div>
 
 
@@ -560,8 +622,8 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        tuple[numpy.ndarray, numpy.ndarray]</span>
-<span class="sd">            Its degrees of freedom in the slave part of the block, node by node, and its interpolation vector :math:`c`</span>
-<span class="sd">            over these nodes.</span>
+<span class="sd">            The positions of its nodes in the slave part of the block (:func:`dofsOfNodes` gives their degrees of</span>
+<span class="sd">            freedom for a field), and its interpolation vector :math:`c` over these nodes.</span>
 <span class="sd">        """</span></div>
 
 

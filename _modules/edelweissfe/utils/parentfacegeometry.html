@@ -309,6 +309,35 @@
         <span class="p">)</span>
     <span class="k">return</span> <span class="n">rules</span><span class="p">[</span><span class="n">nPoints</span><span class="p">]</span></div>
 
+
+
+<div class="viewcode-block" id="sizesOfParentFaces">
+<a class="viewcode-back" href="../../../developer/utils.html#edelweissfe.utils.parentfacegeometry.sizesOfParentFaces">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">sizesOfParentFaces</span><span class="p">(</span><span class="n">faceType</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">nodeCoordinates</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The size :math:`h` of parent faces, from their corner nodes: the length of a line face, the square root of the</span>
+<span class="sd">    area of a quadrilateral face (half the cross product of its diagonals). A curved face is measured by its chords.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    faceType</span>
+<span class="sd">        One of the keys of :data:`PARENT_FACE_PARAMETRIC_COORDS`.</span>
+<span class="sd">    nodeCoordinates</span>
+<span class="sd">        The coordinates of the nodes of each face, in the canonical order (corners first), of shape</span>
+<span class="sd">        ``(nFaces, nNodes, nDim)``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        The sizes, of shape ``(nFaces,)``.</span>
+<span class="sd">    """</span>
+
+    <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">nodeCoordinates</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">faceType</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"line2"</span><span class="p">,</span> <span class="s2">"line3"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">x</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">faceType</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"quad4"</span><span class="p">,</span> <span class="s2">"quad8"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">x</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"sizesOfParentFaces: unsupported parent face type '</span><span class="si">{</span><span class="n">faceType</span><span class="si">}</span><span class="s2">'."</span><span class="p">)</span></div>
+
 </pre></div>
 
            </div>

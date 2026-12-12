@@ -194,7 +194,7 @@
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABC</span><span class="p">,</span> <span class="n">abstractmethod</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -263,24 +263,41 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">CriticalTimeStepEstimateFromTheBoundOfEachDof</span><span class="p">(</span><span class="n">CriticalTimeStepEstimateOfTheDofs</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A part's estimate from one upper bound of the squared frequency per degree of freedom, :math:`\\omega_i^2`: the</span>
 <span class="sd">    critical time step with the penalty constraints is :math:`2 / \\sqrt{\\max_i (\\omega_i^2 + r_i)}` over the degrees</span>
-<span class="sd">    of freedom the constraints couple, or the part's own where that is smaller. The finite elements give it, with the</span>
-<span class="sd">    largest squared frequency of the elements at each degree of freedom</span>
+<span class="sd">    of freedom integrated by central differences the constraints couple, or the part's own where that is smaller. The</span>
+<span class="sd">    finite elements give it, with the largest squared frequency of the elements at each degree of freedom</span>
 <span class="sd">    (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).</span>
 
+<span class="sd">    At a degree of freedom integrated by forward Euler (a field with a damping and no inertia), the row :math:`r_i` is</span>
+<span class="sd">    scaled by the damping and adds to a rate, :math:`\\Delta t \\le 2 / \\max_i (\\lambda_i + r_i)`. The part bounds no</span>
+<span class="sd">    rate of such a field (Marmot's elements leave the forward Euler limit of a first-order nonlocal field unbounded), so</span>
+<span class="sd">    :math:`\\lambda_i = 0` there: the rows of the constraints are bounded alone, the part's own rate stays outside the</span>
+<span class="sd">    estimate, as it is without them (see :doc:`/theory/criticaltimestep`, "A penalty on a field integrated by forward</span>
+<span class="sd">    Euler").</span>
+
 <span class="sd">    Besides ``value`` and ``dofs``, its field ``squaredFrequencies`` holds the upper bound of the squared frequency of</span>
-<span class="sd">    each degree of freedom, in the order of ``dofs``.</span>
+<span class="sd">    each degree of freedom, and ``integratedByCentralDifferences`` whether it is integrated by central differences</span>
+<span class="sd">    (True) or by forward Euler (False, its squared frequency unused), both in the order of ``dofs``.</span>
 <span class="sd">    """</span>
 
     <span class="n">squaredFrequencies</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
 
 <div class="viewcode-block" id="CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
         <span class="n">rowSums</span> <span class="o">=</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span>
         <span class="n">coupled</span> <span class="o">=</span> <span class="n">rowSums</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">coupled</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
-        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">squaredFrequencies</span><span class="p">[</span><span class="n">coupled</span><span class="p">]</span> <span class="o">+</span> <span class="n">rowSums</span><span class="p">[</span><span class="n">coupled</span><span class="p">])))</span></div>
+        <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
+        <span class="n">coupledOfSecondOrder</span> <span class="o">=</span> <span class="n">coupled</span> <span class="o">&amp;</span> <span class="bp">self</span><span class="o">.</span><span class="n">integratedByCentralDifferences</span>
+        <span class="k">if</span> <span class="n">coupledOfSecondOrder</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="n">largestSquaredFrequency</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">squaredFrequencies</span><span class="p">[</span><span class="n">coupledOfSecondOrder</span><span class="p">]</span> <span class="o">+</span> <span class="n">rowSums</span><span class="p">[</span><span class="n">coupledOfSecondOrder</span><span class="p">]</span>
+            <span class="p">)</span>
+            <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">largestSquaredFrequency</span><span class="p">))</span>
+        <span class="n">coupledOfFirstOrder</span> <span class="o">=</span> <span class="n">coupled</span> <span class="o">&amp;</span> <span class="o">~</span><span class="bp">self</span><span class="o">.</span><span class="n">integratedByCentralDifferences</span>
+        <span class="k">if</span> <span class="n">coupledOfFirstOrder</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rowSums</span><span class="p">[</span><span class="n">coupledOfFirstOrder</span><span class="p">]))</span>
+        <span class="k">return</span> <span class="n">criticalTimeStep</span></div>
 </div>
 
 
@@ -376,9 +393,10 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
         <span class="c1">#: The estimate from the bound of each degree of freedom (:meth:`estimateFromTheBoundOfEachDof`), and the</span>
-        <span class="c1">#: numbering and the multi-point constraints it is of.</span>
+        <span class="c1">#: numbering, the order of integration of the degrees of freedom and the multi-point constraints it is of.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_numberingOfThatEstimate</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_integratedByCentralDifferencesOfThatEstimate</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformationOfThatEstimate</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
@@ -429,12 +447,16 @@
 <div class="viewcode-block" id="CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">estimateFromTheBoundOfEachDof</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">system</span><span class="p">,</span> <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">system</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CriticalTimeStepEstimateFromTheBoundOfEachDof</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the</span>
 <span class="sd">        bound of its squared frequency, the largest squared frequency of the elements there, :math:`\\omega_i^2 =</span>
-<span class="sd">        \\max_{e \\ni i} (2 / \\Delta t_e)^2`. Formed anew for every numbering, from the elements' critical time steps</span>
-<span class="sd">        of the last estimate; its ``value`` is the smallest of them.</span>
+<span class="sd">        \\max_{e \\ni i} (2 / \\Delta t_e)^2`, and whether it is integrated by central differences: the elements bound</span>
+<span class="sd">        no rate of a degree of freedom integrated by forward Euler</span>
+<span class="sd">        (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`). The bounds are formed anew for every numbering, from</span>
+<span class="sd">        the elements' critical time steps of the last estimate; its ``value`` is the smallest of them. The order of</span>
+<span class="sd">        integration is taken anew for every vector given (a model with particles derives it in every increment), at the</span>
+<span class="sd">        cost of an index into it.</span>
 
 <span class="sd">        With multi-point constraints, a slave moves with its masters, and an element at the slave acts on the masters</span>
 <span class="sd">        (through :math:`T^T K T`): a master takes the largest squared frequency of the elements at it and at its slaves</span>
@@ -446,6 +468,9 @@
 <span class="sd">        ----------</span>
 <span class="sd">        system</span>
 <span class="sd">            The discrete system, whose numbering the estimate is of.</span>
+<span class="sd">        integratedByCentralDifferences</span>
+<span class="sd">            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward</span>
+<span class="sd">            Euler or not at all.</span>
 <span class="sd">        mpcTransformation</span>
 <span class="sd">            The condensation of the multi-point constraints of the discrete system; None if it has none.</span>
 
@@ -473,11 +498,23 @@
                 <span class="n">ofTheElements</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
                 <span class="n">dofs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">mpcTransformation</span><span class="o">.</span><span class="n">foldLargestOntoMasters</span><span class="p">(</span><span class="n">ofTheElements</span><span class="p">))</span>
                 <span class="n">squaredFrequencies</span> <span class="o">=</span> <span class="n">mpcTransformation</span><span class="o">.</span><span class="n">foldLargestOntoMasters</span><span class="p">(</span><span class="n">squaredFrequencies</span><span class="p">)</span>
+            <span class="c1"># Of the central differences everywhere until the order is taken, below.</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimateFromTheBoundOfEachDof</span><span class="p">(</span>
-                <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">squaredFrequencies</span><span class="p">[</span><span class="n">dofs</span><span class="p">]</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span>
+                <span class="n">dofs</span><span class="p">,</span>
+                <span class="n">squaredFrequencies</span><span class="p">[</span><span class="n">dofs</span><span class="p">],</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">),</span>
             <span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_numberingOfThatEstimate</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformationOfThatEstimate</span> <span class="o">=</span> <span class="n">mpcTransformation</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_integratedByCentralDifferencesOfThatEstimate</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_integratedByCentralDifferencesOfThatEstimate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">integratedByCentralDifferences</span><span class="p">:</span>
+            <span class="n">estimate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span>
+                <span class="n">estimate</span><span class="p">,</span>
+                <span class="n">integratedByCentralDifferences</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">integratedByCentralDifferences</span><span class="p">)[</span><span class="n">estimate</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span> <span class="o">!=</span> <span class="mf">0.0</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_integratedByCentralDifferencesOfThatEstimate</span> <span class="o">=</span> <span class="n">integratedByCentralDifferences</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span></div>
 </div>
 
@@ -717,9 +754,11 @@
 <span class="sd">            True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a</span>
 <span class="sd">            damping alone) it did not have at the last estimate, and when the critical time step at worst</span>
 <span class="sd">            (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints</span>
-<span class="sd">            that couple the entities' degrees of freedom: their row sums are those of now, the entities' stiffness may</span>
-<span class="sd">            have grown by the square of the same factor as in :meth:`criticalTimeStepAtWorst`. The penalty constraints</span>
-<span class="sd">            make nothing due where the last estimate is none (a discrete system whose entities give no estimate).</span>
+<span class="sd">            that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared</span>
+<span class="sd">            frequencies may have grown by the square of the inverse of the same factor as in</span>
+<span class="sd">            :meth:`criticalTimeStepAtWorst`, their rates of a field integrated by forward Euler by its inverse. The</span>
+<span class="sd">            penalty constraints make nothing due where the last estimate is none (a discrete system whose entities give</span>
+<span class="sd">            no estimate).</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbering</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="p">:</span>
@@ -739,12 +778,16 @@
             <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
         <span class="p">):</span>
             <span class="k">return</span> <span class="kc">False</span>
-        <span class="c1"># With the entities' stiffness grown by 1/fall^2, their critical time step with the constraints is fall times</span>
-        <span class="c1"># the one with the constraints' row sums scaled by fall^2.</span>
+        <span class="c1"># With the entities' critical time step fallen to fall times, their squared frequencies have grown by at most</span>
+        <span class="c1"># 1/fall^2 and their rates (of the degrees of freedom integrated by forward Euler) by at most 1/fall; so their</span>
+        <span class="c1"># critical time step with the constraints is at least fall times the one with the constraints' row sums scaled</span>
+        <span class="c1"># by fall^2 at the degrees of freedom with an inertia, by fall at those with a damping alone.</span>
         <span class="n">massFactor</span><span class="p">,</span> <span class="n">stiffnessFactor</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fallSinceTheEstimate</span><span class="p">(</span><span class="n">increment</span><span class="p">,</span> <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">)</span>
         <span class="n">fall</span> <span class="o">=</span> <span class="n">massFactor</span> <span class="o">*</span> <span class="n">stiffnessFactor</span>
+        <span class="n">scalingOfTheRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">hasInertia</span><span class="p">,</span> <span class="n">fall</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">fall</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">(</span>
-            <span class="n">fall</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">fall</span><span class="o">**</span><span class="mi">2</span> <span class="o">*</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span>
+            <span class="n">fall</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">scalingOfTheRows</span> <span class="o">*</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">)</span>
+            <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span>
         <span class="p">)</span></div>
 
 
@@ -878,6 +921,15 @@
 <span class="sd">    has no critical time step of its own: it raises the frequencies of the degrees of freedom it couples, so it lowers</span>
 <span class="sd">    the critical time step only where it acts, and only by what it adds there.</span>
 
+<span class="sd">    On a field integrated by forward Euler (a first-order nonlocal field, with a damping and no inertia), :math:`M` is</span>
+<span class="sd">    the lumped damping and :math:`r_i` adds to the rate the part bounds, :math:`\\Delta t \\le 2/\\max_i(\\lambda_i +</span>
+<span class="sd">    r_i)` -- a tie of a nonlocal field (:ref:`a nonlocal field across the tie &lt;contact-tie-fields&gt;`). The entities that</span>
+<span class="sd">    carry their own inertia bound the fields of either order, each in its own block, and take the rows there; the</span>
+<span class="sd">    finite elements bound no rate of such a field (Marmot's elements leave a first-order nonlocal field unbounded), so</span>
+<span class="sd">    their bound takes the rows of those fields with :math:`\\lambda_i = 0`</span>
+<span class="sd">    (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`): the constraints' rate is bounded, the elements' own is</span>
+<span class="sd">    not, as without the constraints.</span>
+
 <span class="sd">    **The value is not the constraints' own.** It is the critical time step of the parts *with* the constraints' rows</span>
 <span class="sd">    added at the degrees of freedom they couple, so it is never above the parts' own estimates as they were when it was</span>
 <span class="sd">    taken; and a part estimated anew is estimated before it (the elements of a new mesh, the entities right before it),</span>
@@ -923,6 +975,7 @@
         <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
         <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
+        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the</span>
@@ -939,6 +992,9 @@
 <span class="sd">            The critical time step of the finite elements, as last estimated.</span>
 <span class="sd">        entities</span>
 <span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
+<span class="sd">        integratedByCentralDifferences</span>
+<span class="sd">            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward</span>
+<span class="sd">            Euler or not at all: whether the elements add its row to a squared frequency or to a rate.</span>
 <span class="sd">        mpcTransformation</span>
 <span class="sd">            The condensation of the multi-point constraints of the discrete system; None if it has none</span>
 <span class="sd">            (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).</span>
@@ -946,7 +1002,14 @@
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span>
             <span class="n">CriticalTimeStepEstimate</span><span class="p">(</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_withTheRowSums</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="n">entities</span><span class="p">,</span> <span class="n">mpcTransformation</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_withTheRowSums</span><span class="p">(</span>
+                    <span class="n">system</span><span class="p">,</span>
+                    <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">,</span>
+                    <span class="n">elements</span><span class="p">,</span>
+                    <span class="n">entities</span><span class="p">,</span>
+                    <span class="n">integratedByCentralDifferences</span><span class="p">,</span>
+                    <span class="n">mpcTransformation</span><span class="p">,</span>
+                <span class="p">)</span>
             <span class="p">)</span>
         <span class="p">)</span></div>
 
@@ -959,6 +1022,7 @@
         <span class="n">rowSumsOverTheNextIncrement</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
         <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
+        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints</span>
@@ -977,12 +1041,15 @@
 <span class="sd">            The critical time step of the finite elements, as last estimated.</span>
 <span class="sd">        entities</span>
 <span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
+<span class="sd">        integratedByCentralDifferences</span>
+<span class="sd">            One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for</span>
+<span class="sd">            :meth:`estimate`.</span>
 <span class="sd">        mpcTransformation</span>
 <span class="sd">            The condensation of the multi-point constraints of the discrete system; None if it has none.</span>
 <span class="sd">        """</span>
 
         <span class="n">overTheNextIncrement</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_withTheRowSums</span><span class="p">(</span>
-            <span class="n">system</span><span class="p">,</span> <span class="n">rowSumsOverTheNextIncrement</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="n">entities</span><span class="p">,</span> <span class="n">mpcTransformation</span>
+            <span class="n">system</span><span class="p">,</span> <span class="n">rowSumsOverTheNextIncrement</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="n">entities</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">,</span> <span class="n">mpcTransformation</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">overTheNextIncrement</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">overTheNextIncrement</span><span class="p">)</span></div>
@@ -994,6 +1061,7 @@
         <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
         <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
+        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">mpcTransformation</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The critical time step of the parts, as last estimated, with the row sums of the penalty constraints added</span>
@@ -1009,6 +1077,10 @@
 <span class="sd">            The critical time step of the elements, as last estimated.</span>
 <span class="sd">        entities</span>
 <span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
+<span class="sd">        integratedByCentralDifferences</span>
+<span class="sd">            One where a degree of freedom is integrated by central differences, zero elsewhere: the elements add its row</span>
+<span class="sd">            to a squared frequency there, to a rate where it is integrated by forward Euler; the entities know the order</span>
+<span class="sd">            of their own blocks.</span>
 <span class="sd">        mpcTransformation</span>
 <span class="sd">            The condensation of the multi-point constraints; None without.</span>
 
@@ -1019,9 +1091,9 @@
 <span class="sd">        """</span>
 
         <span class="k">return</span> <span class="nb">min</span><span class="p">(</span>
-            <span class="n">elements</span><span class="o">.</span><span class="n">estimateFromTheBoundOfEachDof</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">mpcTransformation</span><span class="p">)</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span>
-                <span class="n">rowSumsOfThePenaltyConstraints</span>
-            <span class="p">),</span>
+            <span class="n">elements</span><span class="o">.</span><span class="n">estimateFromTheBoundOfEachDof</span><span class="p">(</span>
+                <span class="n">system</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">,</span> <span class="n">mpcTransformation</span>
+            <span class="p">)</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">),</span>
             <span class="n">entities</span><span class="o">.</span><span class="n">withThePenaltyConstraints</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">),</span>
         <span class="p">)</span></div>
 

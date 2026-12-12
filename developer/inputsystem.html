@@ -455,6 +455,12 @@ is how a module opts in. <code class="docutils literal notranslate"><span class=
 <code class="docutils literal notranslate"><span class="pre">buildSchemaFromOptions</span></code> – which is precisely why those two fields are marked
 <code class="docutils literal notranslate"><span class="pre">structuralOnly</span></code> on the schema in the first place: it documents that they’re resolved here, not
 validated as plain strings.</p>
+<p><code class="docutils literal notranslate"><span class="pre">fromConstraintDefinition</span></code> also receives the <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> blocks of the <code class="docutils literal notranslate"><span class="pre">*constraint</span></code>, by sub-keyword
+name (<code class="docutils literal notranslate"><span class="pre">subKeywordOptions</span></code>), and hands both to <code class="docutils literal notranslate"><span class="pre">buildSchemaFromOptions(cls.schema,</span> <span class="pre">definition,</span>
+<span class="pre">subKeywordOptions)</span></code>. So any constraint can declare a repeatable block as a
+<a class="reference internal" href="#edelweissfe.utils.schema.subKeywordField" title="edelweissfe.utils.schema.subKeywordField"><code class="xref py py-func docutils literal notranslate"><span class="pre">subKeywordField()</span></code></a> of its schema, with no path of its own in the
+parser or the model constructor – e.g. <code class="docutils literal notranslate"><span class="pre">surfaceToDeformableSurfacePenalty</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField</span></code>.</p>
 <p>This is also the seam that lets EdelweissMeshfree (or a script) construct a
 <code class="xref py py-class docutils literal notranslate"><span class="pre">StepAction</span></code> directly, in Python, with a real
 <a class="reference internal" href="../model/sets.html#edelweissfe.sets.nodeset.NodeSet" title="edelweissfe.sets.nodeset.NodeSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">NodeSet</span></code></a> – with no <code class="docutils literal notranslate"><span class="pre">.inp</span></code> file, parser, or dict in sight. The

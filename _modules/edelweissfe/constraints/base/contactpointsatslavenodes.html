@@ -344,25 +344,28 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinatesOfLocated</span></div>
 
 
-<div class="viewcode-block" id="ContactPointsAtSlaveNodes.displacementsOfLocatedPoints">
-<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">displacementsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">""":math:`\\boldsymbol{U}`, the total displacement of the located nodes.</span>
+<div class="viewcode-block" id="ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">changesFromTheOriginsOfLocatedPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">U</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">nComponents</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The total of the field at the located nodes; see</span>
+<span class="sd">        :meth:`ContactPoints.changesFromTheOriginsOfLocatedPoints`.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        U</span>
-<span class="sd">            The total displacement of the slave part of the block; the nodes move with it.</span>
+<span class="sd">            The field's total solution of the slave part of the block, node by node; the nodes move with it.</span>
 <span class="sd">        dU</span>
 <span class="sd">            The increment of the slave part of the block; unused.</span>
+<span class="sd">        nComponents</span>
+<span class="sd">            The number of components of the field per node.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        numpy.ndarray</span>
-<span class="sd">            The displacements, of shape (nLocated, nDim).</span>
+<span class="sd">            The changes, of shape (nLocated, number of components of the field).</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="n">U</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinatesOfLocated</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">U</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinatesOfLocated</span><span class="p">),</span> <span class="n">nComponents</span><span class="p">))</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsAtSlaveNodes.addForceResidual">
@@ -382,13 +385,13 @@
 <span class="sd">            The unit directions of their springs.</span>
 <span class="sd">        """</span>
 
-        <span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinatesOfLocated</span><span class="o">.</span><span class="n">shape</span><span class="p">)[</span><span class="n">points</span><span class="p">]</span> <span class="o">+=</span> <span class="n">forces</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">directions</span></div>
+        <span class="n">P</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">directions</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))[</span><span class="n">points</span><span class="p">]</span> <span class="o">+=</span> <span class="n">forces</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">directions</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsAtSlaveNodes.interpolationOfLocatedPoint">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">interpolationOfLocatedPoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The degrees of freedom of a located node, and :math:`c = [1]`.</span>
+<span class="w">        </span><span class="sd">"""The position of a located node in the slave part of the block, and :math:`c = [1]`.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -398,11 +401,10 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        tuple[numpy.ndarray, numpy.ndarray]</span>
-<span class="sd">            The degrees of freedom and the interpolation vector.</span>
+<span class="sd">            The position of the node and the interpolation vector.</span>
 <span class="sd">        """</span>
 
-        <span class="n">nDim</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_referenceCoordinates</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="n">nDim</span><span class="p">,</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">nDim</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">k</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ContactPointsAtSlaveNodes.interpolationMatrixOfLocatedPoints">

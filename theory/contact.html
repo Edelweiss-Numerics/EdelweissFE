@@ -1356,6 +1356,61 @@ homogeneous state is transmitted exactly where every slave face lies within one 
 straddles an edge of the master faces integrates a kink of the master’s shape functions, and the traction varies by
 that quadrature error near the edge. Fine slave faces against coarse master faces confine it to the edges of the
 master faces.</p>
+<p id="contact-tie-fields"><strong>A nonlocal field across the tie.</strong> Gradient-enhanced bodies carry a nonlocal field <span class="math notranslate nohighlight">\(\bar{N}\)</span> besides the
+displacement, balanced by <span class="math notranslate nohighlight">\(\eta \dot{\bar{N}} + \bar{N} - l^2 \nabla^2 \bar{N} = L\)</span> (with a micro-inertia,
+<span class="math notranslate nohighlight">\(m \ddot{\bar{N}}\)</span> besides). A tie of the displacement alone leaves each side with a free boundary of that
+balance, <span class="math notranslate nohighlight">\(l^2 \nabla\bar{N} \cdot \boldsymbol{n} = 0\)</span>: no flux crosses, the damage of the particles ends at
+the tie in a sharp edge, and a crack that reaches the tie cannot grow across it. A <code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField</span></code> block names a scalar
+field the tie holds equal across the interface besides the displacement, with the coefficient of its gradient term
+(<code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField,</span> <span class="pre">field=nonlocal</span> <span class="pre">damage,</span> <span class="pre">gradientCoefficient=4.0</span></code> for <span class="math notranslate nohighlight">\(l = 2\)</span>). The tie always ties the
+displacement, so the nodes of both sides must carry it besides the tied fields: the temperature of the heat-transfer
+elements (<code class="docutils literal notranslate"><span class="pre">DC3D20T</span></code>, …), whose nodes carry no displacement, cannot be tied. It is the same tie once more, one
+spring per point along the one component of the field, stretched by the <em>jump</em> of the field between the point and its
+master point,</p>
+<div class="math notranslate nohighlight">
+\[[\bar{N}] = \bar{N}^0_p + \boldsymbol{c} \cdot \bar{\boldsymbol{n}} - N^m \cdot \bar{\boldsymbol{n}}^m ,
+\qquad f = \kappa A_p\, [\bar{N}] , \qquad
+\boldsymbol{K} = \kappa A_p \, [\boldsymbol{c}, -N^m] \otimes [\boldsymbol{c}, -N^m] ,\]</div>
+<p>with the value of the field at the origin of the point <span class="math notranslate nohighlight">\(\bar{N}^0_p\)</span> – zero for finite elements, whose nodes
+carry the total, the value at the last update for a particle, whose nodes carry the increment; the particle knows it
+from the value and the gradient at its center – and the nodal values <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}}\)</span> of either side.
+The force is the penalty form of the continuity of the field: the flux <span class="math notranslate nohighlight">\(l^2 \nabla\bar{N} \cdot
+\boldsymbol{n}\)</span> crosses the tie as <span class="math notranslate nohighlight">\(\kappa [\bar{N}]\)</span> per unit area. The field is interpolated as the
+displacement: with the interpolation vector <span class="math notranslate nohighlight">\(\boldsymbol{c}\)</span> of the point, and with the parent face shape
+functions <span class="math notranslate nohighlight">\(N^m\)</span> of the master. This is right for the gradient-enhanced elements of Marmot used at a tie
+(<code class="docutils literal notranslate"><span class="pre">GC3D20</span></code>, <code class="docutils literal notranslate"><span class="pre">GC3D20R</span></code>, <code class="docutils literal notranslate"><span class="pre">GCAX8R</span></code>, …), whose nonlocal field lives on all their nodes with the shape functions of
+the displacement; a master face whose nodes do not all carry the field cannot be located. Both sides reproduce a
+linear field exactly, so a linear field crosses the tie with no jump and no force, and a uniform jump is distributed
+as the consistent nodal flux of a uniform flux on both faces (<code class="docutils literal notranslate"><span class="pre">tests/test_tie_scalar_fields.py</span></code>). A field has no
+state at rest: a jump at the pairing is closed, not kept.</p>
+<p>The weak form of the balance of a field <span class="math notranslate nohighlight">\(\phi\)</span> holds a gradient term <span class="math notranslate nohighlight">\(D\, \nabla\phi \cdot
+\nabla\delta\phi\)</span> – <span class="math notranslate nohighlight">\(D = l^2\)</span> for the nonlocal field, the conductivity for the temperature –, whose stiffness
+per unit area of a face of the size <span class="math notranslate nohighlight">\(h\)</span> is of the order <span class="math notranslate nohighlight">\(D/h\)</span>. The penalty per unit area is scaled alike,</p>
+<div class="math notranslate nohighlight">
+\[\kappa = \beta \, \frac{D}{h} ,\]</div>
+<p>with the coefficient <span class="math notranslate nohighlight">\(D\)</span> (<code class="docutils literal notranslate"><span class="pre">gradientCoefficient</span></code>) and the factor <span class="math notranslate nohighlight">\(\beta\)</span> (<code class="docutils literal notranslate"><span class="pre">penaltyFactor</span></code>, by default 10)
+given per field in its <code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField</span></code> block, and the size <span class="math notranslate nohighlight">\(h\)</span> of the master face the point is tied to (the length
+of a line face, the square root of the area of a quadrilateral, from its corners). A flux then opens the jump
+<span class="math notranslate nohighlight">\((h/\beta)\, \nabla\phi \cdot \boldsymbol{n}\)</span>, a tenth of the change of the field over one master face by default;
+a larger <span class="math notranslate nohighlight">\(\beta\)</span> closes it further and stiffens the rows of the field in the critical time step. Where the two
+sides differ, <span class="math notranslate nohighlight">\(D\)</span> is the larger of the two, so that the penalty dominates the stiffer side; a coefficient that
+changes with the state (a nonlocal interaction that weakens with damage) is given at its largest. A field whose balance
+has no gradient term – the pressure of a mixed element, a plastic multiplier of an element – carries no flux and is
+not tied, and a nonlocal field that is not a scalar (<code class="docutils literal notranslate"><span class="pre">strain</span> <span class="pre">symmetric</span></code>) cannot be tied. The areas <span class="math notranslate nohighlight">\(A_p\)</span> are
+those of the displacement springs, with the ring weight of an axisymmetric model or the thickness of a plane one.</p>
+<p>In an explicit analysis the springs of the field enter the critical time step like the displacement springs
+(<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>, “Penalty constraints”): their row sums, scaled by the lumped coefficient of the
+field on both sides, add to the bound of the field’s degrees of freedom. A nonlocal field with a micro-inertia is
+integrated by central differences, and the rows add to the squared frequencies, at the elements and at the particles.
+A first-order field (a nonlocal viscosity, no micro-inertia) is integrated by forward Euler; its rows, scaled by the
+damping, are rates: they add to the rates of the particles’ field block, and at the degrees of freedom of finite
+elements, whose estimate holds no rate of a first-order field (Marmot’s elements do not bound it), they are bounded
+alone, <span class="math notranslate nohighlight">\(\Delta t \le 2/\max_i r_i\)</span> (<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>, “A penalty on a field integrated by
+forward Euler”). The tie of a first-order nonlocal field is thus in the critical time step on both sides. Under
+<code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the weights of a field a constraint acts on stay constant per field, so a tied
+nonlocal field keeps them, as the displacement does.
+The springs of the field store no mechanical energy: the energy, the forces and the tractions the tie reports are
+those of its displacement springs.</p>
 <p><strong>A new mesh.</strong> The tie is decided once, at the first update: which points are tied, and to which material point of
 the master. A new mesh of either side does not decide it again, in whatever configuration the model is then. It hands
 the tie on: which points are tied, the master point of each in the reference configuration, and the displacement of

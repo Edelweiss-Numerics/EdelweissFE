@@ -185,6 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#parent-element-faces-and-facet-quadrature">Parent element faces and facet quadrature</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.parentfacegeometry.facetQuadratureRule"><code class="docutils literal notranslate"><span class="pre">facetQuadratureRule()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.parentfacegeometry.parentFaceShapeFunctions"><code class="docutils literal notranslate"><span class="pre">parentFaceShapeFunctions()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.parentfacegeometry.sizesOfParentFaces"><code class="docutils literal notranslate"><span class="pre">sizesOfParentFaces()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.parentfacegeometry.PARENT_FACE_PARAMETRIC_COORDS"><code class="docutils literal notranslate"><span class="pre">PARENT_FACE_PARAMETRIC_COORDS</span></code></a></li>
 </ul>
 </li>
@@ -1231,6 +1232,28 @@ one – so an integral over the facet is <code class="docutils literal notransla
 <dd class="field-even"><p>The shape function values, ordered like the canonical node ordering and summing to one, of shape
 <code class="docutils literal notranslate"><span class="pre">(nNodes,)</span></code>, or <code class="docutils literal notranslate"><span class="pre">(...,</span> <span class="pre">nNodes)</span></code> for many points. For <code class="docutils literal notranslate"><span class="pre">quad8</span></code> and <code class="docutils literal notranslate"><span class="pre">line3</span></code> these take <em>negative</em> values
 near the corners, which is the whole point of this module.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.utils.parentfacegeometry.sizesOfParentFaces">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.utils.parentfacegeometry.</span></span><span class="sig-name descname"><span class="pre">sizesOfParentFaces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">faceType</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodeCoordinates</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/parentfacegeometry.html#sizesOfParentFaces"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.parentfacegeometry.sizesOfParentFaces" title="Link to this definition"></a></dt>
+<dd><p>The size <span class="math notranslate nohighlight">\(h\)</span> of parent faces, from their corner nodes: the length of a line face, the square root of the
+area of a quadrilateral face (half the cross product of its diagonals). A curved face is measured by its chords.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>faceType</strong> (<em>str</em>) – One of the keys of <a class="reference internal" href="#edelweissfe.utils.parentfacegeometry.PARENT_FACE_PARAMETRIC_COORDS" title="edelweissfe.utils.parentfacegeometry.PARENT_FACE_PARAMETRIC_COORDS"><code class="xref py py-data docutils literal notranslate"><span class="pre">PARENT_FACE_PARAMETRIC_COORDS</span></code></a>.</p></li>
+<li><p><strong>nodeCoordinates</strong> (<em>ndarray</em>) – The coordinates of the nodes of each face, in the canonical order (corners first), of shape
+<code class="docutils literal notranslate"><span class="pre">(nFaces,</span> <span class="pre">nNodes,</span> <span class="pre">nDim)</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The sizes, of shape <code class="docutils literal notranslate"><span class="pre">(nFaces,)</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>numpy.ndarray</p>

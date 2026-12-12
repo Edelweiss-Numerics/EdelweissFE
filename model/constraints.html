@@ -133,10 +133,10 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.nPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.nPoints</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.areas"><code class="docutils literal notranslate"><span class="pre">ContactPoints.areas</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual"><code class="docutils literal notranslate"><span class="pre">ContactPoints.addForceResidual()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.coordinatesOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.coordinatesOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates"><code class="docutils literal notranslate"><span class="pre">ContactPoints.currentPointCoordinates()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.describe"><code class="docutils literal notranslate"><span class="pre">ContactPoints.describe()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.displacementsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes"><code class="docutils literal notranslate"><span class="pre">ContactPoints.finiteElementNodes()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.interpolationMatrixOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationOfLocatedPoint"><code class="docutils literal notranslate"><span class="pre">ContactPoints.interpolationOfLocatedPoint()</span></code></a></li>
@@ -150,20 +150,22 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.referenceNormals"><code class="docutils literal notranslate"><span class="pre">ContactPoints.referenceNormals()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.regenerated"><code class="docutils literal notranslate"><span class="pre">ContactPoints.regenerated()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.searchLayout"><code class="docutils literal notranslate"><span class="pre">ContactPoints.searchLayout()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.axisymmetric"><code class="docutils literal notranslate"><span class="pre">ContactPoints.axisymmetric</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.locatedOnlyWhenConnected"><code class="docutils literal notranslate"><span class="pre">ContactPoints.locatedOnlyWhenConnected</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.surfaceNodes"><code class="docutils literal notranslate"><span class="pre">ContactPoints.surfaceNodes</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.circumferenceAt"><code class="docutils literal notranslate"><span class="pre">circumferenceAt()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.dofsOfNodes"><code class="docutils literal notranslate"><span class="pre">dofsOfNodes()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt"><code class="docutils literal notranslate"><span class="pre">outOfPlaneExtentAt()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.refusePointsMadeForAnotherKindOfModel"><code class="docutils literal notranslate"><span class="pre">refusePointsMadeForAnotherKindOfModel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.axisTolerance"><code class="docutils literal notranslate"><span class="pre">axisTolerance</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.addForceResidual"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.addForceResidual()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.currentPointCoordinates"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.currentPointCoordinates()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.describe"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.describe()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.displacementsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.finiteElementNodes"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.finiteElementNodes()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationMatrixOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.interpolationMatrixOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint"><code class="docutils literal notranslate"><span class="pre">ContactPointsAtSlaveNodes.interpolationOfLocatedPoint()</span></code></a></li>
@@ -189,9 +191,9 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.pointQuadraturePoint"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.pointQuadraturePoint</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.areas"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.areas</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.addForceResidual"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.addForceResidual()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.currentPointCoordinates()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.describe"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.describe()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.displacementsOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.displacementsOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.finiteElementNodes"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.finiteElementNodes()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationMatrixOfLocatedPoints"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.interpolationMatrixOfLocatedPoints()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint"><code class="docutils literal notranslate"><span class="pre">ContactPointsOnSlaveSurface.interpolationOfLocatedPoint()</span></code></a></li>
@@ -1816,7 +1818,20 @@ takes up the difference, so the forces stay exact), displaced from rest as at th
 interpolated onto the new points of a refined slave side. It is not the <code class="docutils literal notranslate"><span class="pre">tie</span></code> constraint below, which eliminates the
 degrees of freedom of slave nodes exactly; the penalty tie is compliant by <span class="math notranslate nohighlight">\(t/k\)</span>, adds to the frequencies of an
 explicit analysis, works for both kinds of contact point on the parent faces, and does not compete with hanging nodes.
-Both keep a gap at rest, the <code class="docutils literal notranslate"><span class="pre">tie</span></code> with <code class="docutils literal notranslate"><span class="pre">adjust=False</span></code>. Which to use when: <a class="reference internal" href="../theory/contact.html#contact-two-ties"><span class="std std-ref">Two ties</span></a>.</p>
+Both keep a gap at rest, the <code class="docutils literal notranslate"><span class="pre">tie</span></code> with <code class="docutils literal notranslate"><span class="pre">adjust=False</span></code>. Which to use when: <a class="reference internal" href="../theory/contact.html#contact-two-ties"><span class="std std-ref">Two ties</span></a>.
+A <code class="docutils literal notranslate"><span class="pre">&gt;&gt;tiedField</span></code> block ties a scalar field besides the displacement, one block per field, given with the coefficient
+<code class="docutils literal notranslate"><span class="pre">gradientCoefficient</span></code> (<code class="docutils literal notranslate"><span class="pre">D</span></code>) of its gradient term – e.g. the nonlocal field of gradient-enhanced elements and
+particles with <code class="docutils literal notranslate"><span class="pre">D</span></code> the squared nonlocal radius –, with a penalty per unit area <code class="docutils literal notranslate"><span class="pre">penaltyFactor</span> <span class="pre">*</span> <span class="pre">D</span> <span class="pre">/</span> <span class="pre">h</span></code> (<code class="docutils literal notranslate"><span class="pre">h</span></code> the
+size of the master face, <code class="docutils literal notranslate"><span class="pre">penaltyFactor</span></code> by default 10), so that the field and its flux cross the tie instead of
+ending at it (<a class="reference internal" href="../theory/contact.html#contact-tie-fields"><span class="std std-ref">a nonlocal field across the tie</span></a>):</p>
+<div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*constraint</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">tie</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">surfaceToDeformableSurfacePenalty</span>
+<span class="nv">slaveSurface</span><span class="ow">=</span><span class="m">ring_facets</span>,<span class="nv"> masterSurface</span><span class="ow">=</span><span class="m">farField_facets</span>,<span class="nv"> penalty</span><span class="ow">=</span><span class="m">1e4</span>,<span class="nv"> type</span><span class="ow">=</span><span class="m">tied</span>
+&gt;&gt;tiedField,<span class="nv"> field</span><span class="ow">=</span><span class="m">nonlocal damage</span>,<span class="nv"> gradientCoefficient</span><span class="ow">=</span><span class="m">4.0</span>
+&gt;&gt;tiedField,<span class="nv"> field</span><span class="ow">=</span><span class="m">temperature</span>,<span class="nv"> gradientCoefficient</span><span class="ow">=</span><span class="m">2.5</span>,<span class="nv"> penaltyFactor</span><span class="ow">=</span><span class="m">20</span>
+</pre></div>
+</div>
+<p>The displacement is always tied, so the nodes of both sides must carry it: the temperature of heat-transfer elements,
+whose nodes carry no displacement, cannot be tied.</p>
 <p>Scope: frictionless normal penalty contact, or a tie, under <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>, on both the implicit and the explicit
 solver path, in 3D, plane and axisymmetric models. Coulomb friction and augmented Lagrange are <strong>not</strong> implemented here
 (the node-based constraint has both), and <code class="docutils literal notranslate"><span class="pre">sliding=finite</span></code> is rejected rather than approximated. The master
@@ -1917,11 +1932,38 @@ member of that family, and it is what the corner-liftoff defect actually calls f
 <td><p>float, default=0.0</p></td>
 <td><p>With initialOverlap=pushApart: the time over which the overlap found at the first contact search is pushed apart: it is taken out of the gap at first and fed back in smoothly (starting and ending at rest) over this time. 0: pushed apart at once.</p></td>
 </tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">tiedField</span></code></td>
+<td><p>tuple, default=()</p></td>
+<td><p>With type=tied: a scalar field the tie holds equal across the interface besides the displacement, which it always ties; one block per field. The nodes of both sides must carry the displacement as well: the temperature of heat-transfer elements, whose nodes carry no displacement, cannot be tied.</p></td>
+</tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id30">
+<table class="docutils align-default" id="id30">
+<caption><span class="caption-text">Keyword: tiedField</span><a class="headerlink" href="#id30" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Type / Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">field</span></code></td>
+<td><p>str (required)</p></td>
+<td><p>The scalar field, e.g. ‘nonlocal damage’ or ‘temperature’.</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">gradientCoefficient</span></code></td>
+<td><p>float (required)</p></td>
+<td><p>The coefficient D of the term D grad(phi) . grad(delta phi) of the field’s balance as the elements integrate it: the squared nonlocal radius l^2 for the nonlocal field of gradient-enhanced elements and particles, the conductivity for the temperature; where the two sides differ, the larger.</p></td>
+</tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">penaltyFactor</span></code></td>
+<td><p>float, default=10.0</p></td>
+<td><p>The factor beta of the penalty per unit area beta * D / h, h the size of the master face. The jump of the field across the tie is then 1/beta of the change of the field over one master face; a larger beta closes it further and lowers the critical time step of the field.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="literal-block-wrapper docutils container" id="id31">
 <div class="code-block-caption"><span class="caption-text">Example (the hexa20 acceptance test, with the measured results in its header):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDeformableSurfaceContactPatchHexa20/test.inp</span></code></span><a class="headerlink" href="#id30" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDeformableSurfaceContactPatchHexa20/test.inp</span></code></span><a class="headerlink" href="#id31" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** THE ACCEPTANCE TEST for integrated (Gauss-point-to-segment) contact on serendipity elements,</span>
 <span class="c c-Singleline">** i.e. for issue #112. Same model as NodeToDeformableSurfaceContactPatchHexa20 -- two blocks of</span>
 <span class="c c-Singleline">** identical 1x1 footprint and matching 2x2 hexa20 interface meshes under uniform compression,</span>
@@ -2034,9 +2076,9 @@ upper_all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id31">
+<div class="literal-block-wrapper docutils container" id="id32">
 <div class="code-block-caption"><span class="caption-text">Example (explicit dynamics):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NEDSurfaceContact/test.inp</span></code></span><a class="headerlink" href="#id31" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NEDSurfaceContact/test.inp</span></code></span><a class="headerlink" href="#id32" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** Integrated (Gauss-point-to-segment) contact on the EXPLICIT dynamic path: the same model and the</span>
 <span class="c c-Singleline">** same decisive check as NEDContact, with type=surfaceToDeformableSurfacePenalty.</span>
 <span class="c c-Singleline">**</span>
@@ -2163,9 +2205,9 @@ upper_all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id32">
+<div class="literal-block-wrapper docutils container" id="id33">
 <div class="code-block-caption"><span class="caption-text">Example (a tie with a gap at rest, across a refinement of its master side):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceTieHexa20AMR/test.inp</span></code></span><a class="headerlink" href="#id32" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceTieHexa20AMR/test.inp</span></code></span><a class="headerlink" href="#id33" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** A tie (surfaceToDeformableSurfacePenalty, type=tied) between two hexa20 blocks with non-matching faces -- the lower</span>
 <span class="c c-Singleline">** block one element, the upper one 4 x 4 -- and a gap of 0.02 between them, which is part of the state at rest: the tie</span>
 <span class="c c-Singleline">** does not close it. Each quadrature point of the upper block's bottom face is tied to the closest point of its closest</span>
@@ -2315,8 +2357,8 @@ contact points are quadrature points for the same reason: nodes cannot transmit 
 distributing it with the parent-face shape functions lets a corner node carry a tensile force from a non-negative
 pressure field. With <code class="docutils literal notranslate"><span class="pre">contactPoints=nodes</span></code> it is the contact of nodes against a rigid body, with a penalty per unit
 area (times the tributary area of a node) and a small-sliding gap.</p>
-<table class="docutils align-default" id="id33">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id33" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id34">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id34" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -2358,9 +2400,9 @@ area (times the tributary area of a node) and a small-sliding gap.</p>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id34">
+<div class="literal-block-wrapper docutils container" id="id35">
 <div class="code-block-caption"><span class="caption-text">Example (hexa20 block on a rigid support):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactPatchHexa20/test.inp</span></code></span><a class="headerlink" href="#id34" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactPatchHexa20/test.inp</span></code></span><a class="headerlink" href="#id35" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** Integrated (Gauss-point-to-segment) contact of a serendipity (hexa20) block against a DISCRETE</span>
 <span class="c c-Singleline">** RIGID BODY. The block (1x1 footprint, 2x2x1 hexa20, nu = 0) is pressed onto a fixed rigid box</span>
 <span class="c c-Singleline">** (an STL, larger than the footprint) whose top face is at z = 1. The exact solution is homogeneous</span>
@@ -2440,9 +2482,9 @@ block_all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id35">
+<div class="literal-block-wrapper docutils container" id="id36">
 <div class="code-block-caption"><span class="caption-text">Example (explicit dynamics):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NEDSurfaceToDiscreteRigidBodyContact/test.inp</span></code></span><a class="headerlink" href="#id35" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/NEDSurfaceToDiscreteRigidBodyContact/test.inp</span></code></span><a class="headerlink" href="#id36" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** Integrated contact against a DISCRETE RIGID BODY on the EXPLICIT dynamic path: a block is pushed</span>
 <span class="c c-Singleline">** onto a fixed rigid box (an STL, top face at z = 1), with the same material, loading and solver</span>
 <span class="c c-Singleline">** settings as NEDSurfaceContact, whose deformable lower block is here replaced by the rigid box.</span>
@@ -2521,9 +2563,9 @@ upper_all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id36">
+<div class="literal-block-wrapper docutils container" id="id37">
 <div class="code-block-caption"><span class="caption-text">Example (the nodes of a block against a rotating cylinder, <code class="docutils literal notranslate"><span class="pre">contactPoints=nodes</span></code>):
-<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactAtNodes/test.inp</span></code></span><a class="headerlink" href="#id36" title="Link to this code"></a></div>
+<code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactAtNodes/test.inp</span></code></span><a class="headerlink" href="#id37" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">LinearElastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> provider</span><span class="ow">=</span><span class="m">edelweiss</span>
 <span class="c c-Singleline">**Isotropic</span>
 <span class="c c-Singleline">**E    nu</span>
@@ -2637,8 +2679,8 @@ motivates mortar methods.</p>
 the corner triangulation excludes the midside nodes from the facet node lists entirely, leaving
 slave midside nodes untied.</p>
 <p>Module <code class="docutils literal notranslate"><span class="pre">edelweissfe.constraints.tie</span></code></p>
-<span class="target" id="module-edelweissfe.constraints.tie"></span><table class="docutils align-default" id="id37">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id37" title="Link to this table"></a></caption>
+<span class="target" id="module-edelweissfe.constraints.tie"></span><table class="docutils align-default" id="id38">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id38" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -2672,8 +2714,8 @@ slave midside nodes untied.</p>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id38">
-<div class="code-block-caption"><span class="caption-text">Example (hexa20, midside triangulation): <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/TieHexa20Patch/test.inp</span></code></span><a class="headerlink" href="#id38" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id39">
+<div class="code-block-caption"><span class="caption-text">Example (hexa20, midside triangulation): <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/TieHexa20Patch/test.inp</span></code></span><a class="headerlink" href="#id39" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** tie patch test: two hexa20 blocks with matching interface meshes (2x2 vs 2x2), bonded by the</span>
 <span class="c c-Singleline">** DOF-elimination tie constraint, under uniform compression with nu = 0. The upper block, 0.98</span>
 <span class="c c-Singleline">** tall, starts with a 0.02 gap that the tie's adjust (default) closes at construction by moving</span>
@@ -2755,8 +2797,8 @@ upper_all
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id39">
-<div class="code-block-caption"><span class="caption-text">Example (explicit dynamics): <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/TieNED/test.inp</span></code></span><a class="headerlink" href="#id39" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id40">
+<div class="code-block-caption"><span class="caption-text">Example (explicit dynamics): <code class="docutils literal notranslate"><span class="pre">testfiles/edelweiss-only/TieNED/test.inp</span></code></span><a class="headerlink" href="#id40" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="c c-Singleline">** explicit-dynamics (NED, central difference) tie test: two CPE4 patches with MISMATCHED</span>
 <span class="c c-Singleline">** interface meshes (2 vs 3 elements across), bonded by the DOF-elimination tie, top edge pushed</span>
 <span class="c c-Singleline">** down by a prescribed-velocity Dirichlet ramp. The tie in explicit dynamics adds no stiffness</span>
@@ -2924,8 +2966,8 @@ records file, one line per slave node:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">&lt;</span><span class="n">slaveLabel</span><span class="o">&gt;</span>  <span class="o">&lt;</span><span class="n">masterLabel</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">weight</span><span class="o">&gt;</span>  <span class="o">&lt;</span><span class="n">masterLabel</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">weight</span><span class="o">&gt;</span>  <span class="o">...</span>
 </pre></div>
 </div>
-<table class="docutils align-default" id="id40">
-<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id40" title="Link to this table"></a></caption>
+<table class="docutils align-default" id="id41">
+<caption><span class="caption-text">Options:</span><a class="headerlink" href="#id41" title="Link to this table"></a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Option</p></th>
 <th class="head"><p>Type / Default</p></th>
@@ -2939,8 +2981,8 @@ records file, one line per slave node:</p>
 </tr>
 </tbody>
 </table>
-<div class="literal-block-wrapper docutils container" id="id41">
-<div class="code-block-caption"><span class="caption-text">Example (static 2:1 patch test): <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/AMR_PatchTestU/test.inp</span></code></span><a class="headerlink" href="#id41" title="Link to this code"></a></div>
+<div class="literal-block-wrapper docutils container" id="id42">
+<div class="code-block-caption"><span class="caption-text">Example (static 2:1 patch test): <code class="docutils literal notranslate"><span class="pre">testfiles/marmot/AMR_PatchTestU/test.inp</span></code></span><a class="headerlink" href="#id42" title="Link to this code"></a></div>
 <div class="highlight-edelweiss notranslate"><div class="highlight"><pre><span></span><span class="k">*material</span>,<span class="nv"> name</span><span class="ow">=</span><span class="m">linearelastic</span>,<span class="nv"> id</span><span class="ow">=</span><span class="m">mat</span>
 30000, 0.15
 
@@ -3356,18 +3398,26 @@ defining
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fromConstraintDefinition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">definition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/constraintbase.html#ConstraintBase.fromConstraintDefinition"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fromConstraintDefinition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">definition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subKeywordOptions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/constraintbase.html#ConstraintBase.fromConstraintDefinition"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition" title="Link to this definition"></a></dt>
 <dd><p>Create this constraint from a parsed <code class="docutils literal notranslate"><span class="pre">.inp</span></code> constraint definition.</p>
 <p>The one place a module’s input-file shape (set/surface <em>names</em>, string-typed booleans) is
 turned into the typed arguments its real constructor takes. Override it together with a
 typed <code class="docutils literal notranslate"><span class="pre">__init__</span></code>; leave it alone and the dict-consuming constructor is used unchanged.</p>
+<p>A constraint with a schema builds it from both arguments,
+<code class="docutils literal notranslate"><span class="pre">buildSchemaFromOptions(cls.schema,</span> <span class="pre">definition,</span> <span class="pre">subKeywordOptions)</span></code>
+(<a class="reference internal" href="../developer/inputsystem.html#edelweissfe.utils.schema.buildSchemaFromOptions" title="edelweissfe.utils.schema.buildSchemaFromOptions"><code class="xref py py-func docutils literal notranslate"><span class="pre">buildSchemaFromOptions()</span></code></a>), so that every constraint may
+declare repeatable <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> blocks as <a class="reference internal" href="../developer/inputsystem.html#edelweissfe.utils.schema.subKeywordField" title="edelweissfe.utils.schema.subKeywordField"><code class="xref py py-func docutils literal notranslate"><span class="pre">subKeywordField()</span></code></a> fields
+of its schema, as the sections and the output managers do. A constraint without a schema
+has none: the parser refuses a <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> line under it.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>name</strong> (<em>str</em>) – The name of the constraint.</p></li>
 <li><p><strong>definition</strong> (<em>dict</em>) – The parsed option mapping for this constraint (the datalines-derived <code class="docutils literal notranslate"><span class="pre">kwargs</span></code>).</p></li>
 <li><p><strong>model</strong> (<a class="reference internal" href="../developer/models.html#edelweissfe.models.femodel.FEModel" title="edelweissfe.models.femodel.FEModel"><em>FEModel</em></a>) – The model tree.</p></li>
-<li><p><strong>journal</strong> (<a class="reference internal" href="../developer/journal.html#edelweissfe.journal.journal.Journal" title="edelweissfe.journal.journal.Journal"><em>Journal</em></a>)</p></li>
+<li><p><strong>journal</strong> (<a class="reference internal" href="../developer/journal.html#edelweissfe.journal.journal.Journal" title="edelweissfe.journal.journal.Journal"><em>Journal</em></a>) – The journal instance.</p></li>
+<li><p><strong>subKeywordOptions</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>list</em><em>[</em><em>dict</em><em>]</em><em>] </em><em>| </em><em>None</em>) – The <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> blocks of the definition: the option mappings of the blocks of each sub-keyword, by its name,
+in the order of the input file.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4068,6 +4118,14 @@ integrate – in an axisymmetric model with <a class="reference internal" href="
 <a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.axisymmetric" title="edelweissfe.constraints.base.contactpoints.ContactPoints.axisymmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">ContactPoints.axisymmetric</span></code></a> whether it was made for an axisymmetric model; a constraint refuses points made for a
 model of another kind (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.refusePointsMadeForAnotherKindOfModel" title="edelweissfe.constraints.base.contactpoints.refusePointsMadeForAnotherKindOfModel"><code class="xref py py-func docutils literal notranslate"><span class="pre">refusePointsMadeForAnotherKindOfModel()</span></code></a>). Whether the bodies of such a kind are slices of
 the same thickness as the finite elements they meet in a plane model is not checked: that is for the model to ensure.</p>
+<p>A scalar field the points carry besides the displacement – the nonlocal field of a gradient-enhanced model, which a
+tie can tie as well – is told in the same two parts: its value at the origin, <span class="math notranslate nohighlight">\(\bar{N}^0\)</span>, and its change
+<span class="math notranslate nohighlight">\(c \cdot \bar{\boldsymbol{n}}\)</span> from there, with the field’s solution <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}}\)</span> of the
+block. The nodes of finite elements carry the total of the field, so its value at their origins is zero; a particle
+knows its fields at the configuration of its last update, and its nodes carry the increment from there. The points move
+the field with the same interpolation vector as the displacement: the methods that interpolate and distribute
+(<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code></a>, <a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual" title="edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.addForceResidual()</span></code></a>) take a field of any
+number of components per node, the displacement’s <span class="math notranslate nohighlight">\(n_\mathrm{dim}\)</span> or the one of a scalar field.</p>
 <p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactPoints</span></code></a> is what a constraint needs from its contact points; a constraint written against it – the
 pairing with the master, the gap, the law – is written once for every kind of point. Two kinds are here: the nodes of
 a slave surface (<a class="reference internal" href="#module-edelweissfe.constraints.base.contactpointsatslavenodes" title="edelweissfe.constraints.base.contactpointsatslavenodes"><code class="xref py py-mod docutils literal notranslate"><span class="pre">contactpointsatslavenodes</span></code></a>) and the quadrature points of its faces
@@ -4082,11 +4140,12 @@ a slave surface (<a class="reference internal" href="#module-edelweissfe.constra
 (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates" title="edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates"><code class="xref py py-meth docutils literal notranslate"><span class="pre">currentPointCoordinates()</span></code></a>), pairs those within reach with the master surface, and then <em>locates</em> the paired
 ones (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.locatePoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.locatePoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">locatePoints()</span></code></a>): they name the nodes they act on, which become the slave part of the constraint’s
 block. Within the increment the constraint evaluates the located points only: where they are, from their origins
-(<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>) and their displacements (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">displacementsOfLocatedPoints()</span></code></a>), the residual
-contribution of the forces on them
+(<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>) and their displacements (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">changesFromTheOriginsOfLocatedPoints()</span></code></a>), the
+residual contribution of the forces on them
 (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual" title="edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addForceResidual()</span></code></a>) and, for the tangent, their interpolation vectors
 (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationOfLocatedPoint" title="edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationOfLocatedPoint"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint()</span></code></a>), all at once for the bound of the stiffness
-(<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints()</span></code></a>).</p>
+(<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.interpolationMatrixOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">interpolationMatrixOfLocatedPoints()</span></code></a>). A tied scalar field is evaluated alike, from its values at the
+origins (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints()</span></code></a>).</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.nPoints">
 <span class="sig-name descname"><span class="pre">nPoints</span></span><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.nPoints" title="Link to this definition"></a></dt>
@@ -4125,17 +4184,17 @@ unit area times this area is the stiffness of the point’s spring.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual" title="edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addForceResidual</span></code></a>(P, points, forces, directions)</p></td>
 <td><p>Add the residual contribution of the forces of penalty springs at located points, <span class="math notranslate nohighlight">\(f\, c \otimes n\)</span> per point: the negative of the force <span class="math notranslate nohighlight">\(-f\, n\)</span> on the point, distributed with its interpolation vector.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.coordinatesOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.coordinatesOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code></a>(U, dU)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></code></a>(U, dU, ...)</p></td>
+<td><p>The change of a field at the located points from their origins (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>): <span class="math notranslate nohighlight">\(C \boldsymbol{u}\)</span>, the interpolation vectors of the points times the field's solution <span class="math notranslate nohighlight">\(\boldsymbol{u}\)</span> they move with -- <code class="docutils literal notranslate"><span class="pre">U</span></code> for the points of finite elements, <code class="docutils literal notranslate"><span class="pre">dU</span></code> for points whose nodes carry the increment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.coordinatesOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.coordinatesOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code></a>(U, dU)</p></td>
 <td><p>The current coordinates of the located points: their origins plus their displacements.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates" title="edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates" title="edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
 <td><p>The coordinates of all contact points in the configuration of the model, for the contact search.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.describe" title="edelweissfe.constraints.base.contactpoints.ContactPoints.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.describe" title="edelweissfe.constraints.base.contactpoints.ContactPoints.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
 <td><p>What the contact points are, for the journal.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">displacementsOfLocatedPoints</span></code></a>(U, dU)</p></td>
-<td><p>The displacements of the located points from their origins (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>): <span class="math notranslate nohighlight">\(C \boldsymbol{u}\)</span>, the interpolation vectors of the points times the displacement <span class="math notranslate nohighlight">\(\boldsymbol{u}\)</span> they move with -- <code class="docutils literal notranslate"><span class="pre">U</span></code> for the points of finite elements, <code class="docutils literal notranslate"><span class="pre">dU</span></code> for points whose nodes carry the increment.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes" title="edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code></a>()</p></td>
 <td><p>The nodes of finite elements the contact points can act on, so that a constraint can refuse a master surface on the same nodes (self-contact).</p></td>
@@ -4176,6 +4235,9 @@ unit area times this area is the stiffness of the point’s spring.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.searchLayout" title="edelweissfe.constraints.base.contactpoints.ContactPoints.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
 <td><p>What identifies the contact points in a checkpoint, see <code class="xref py py-class docutils literal notranslate"><span class="pre">FrozenContactSearch</span></code>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code></a>(field)</p></td>
+<td><p>The values of a scalar field at the origins of the located points, where the field's solution of the slave part of the block is zero (see the module documentation).</p></td>
+</tr>
 </tbody>
 </table>
 <dl class="py method">
@@ -4183,15 +4245,43 @@ unit area times this area is the stiffness of the point’s spring.</p>
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">addForceResidual</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directions</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#ContactPoints.addForceResidual"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.addForceResidual" title="Link to this definition"></a></dt>
 <dd><p>Add the residual contribution of the forces of penalty springs at located points, <span class="math notranslate nohighlight">\(f\, c \otimes n\)</span>
 per point: the negative of the force <span class="math notranslate nohighlight">\(-f\, n\)</span> on the point, distributed with its interpolation vector.
-A spring acts along a unit direction <span class="math notranslate nohighlight">\(n\)</span>: the normal of a contact, an axis of a tie.</p>
+A spring acts along a unit direction <span class="math notranslate nohighlight">\(n\)</span> of the components of a field: the normal of a contact, an axis
+of a tie, the one component of a tied scalar field.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>P</strong> (<em>ndarray</em>) – The slave part of the constraint’s residual contribution; augmented.</p></li>
+<li><p><strong>P</strong> (<em>ndarray</em>) – The part of the constraint’s residual contribution of the field the springs act on, at the slave nodes,
+node by node; augmented.</p></li>
 <li><p><strong>points</strong> (<em>ndarray</em>) – The located points that carry a force (indices into the located points).</p></li>
 <li><p><strong>forces</strong> (<em>ndarray</em>) – The forces <span class="math notranslate nohighlight">\(f\)</span> of their springs, the normal forces of a contact (negative in contact).</p></li>
-<li><p><strong>directions</strong> (<em>ndarray</em>) – The unit directions of their springs, of shape (len(points), nDim).</p></li>
+<li><p><strong>directions</strong> (<em>ndarray</em>) – The unit directions of their springs, of shape (len(points), number of components of the field).</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#ContactPoints.changesFromTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.changesFromTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p>The change of a field at the located points from their origins (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>):
+<span class="math notranslate nohighlight">\(C \boldsymbol{u}\)</span>, the interpolation vectors of the points times the field’s solution
+<span class="math notranslate nohighlight">\(\boldsymbol{u}\)</span> they move with – <code class="docutils literal notranslate"><span class="pre">U</span></code> for the points of finite elements, <code class="docutils literal notranslate"><span class="pre">dU</span></code> for points whose
+nodes carry the increment. Both are passed; each kind takes the one it moves with. For the displacement, the
+displacements of the points from their origins.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>U</strong> (<em>ndarray</em>) – The field’s total solution of the slave part of the constraint’s block, node by node.</p></li>
+<li><p><strong>dU</strong> (<em>ndarray</em>) – Its increment, likewise.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the field per node: <span class="math notranslate nohighlight">\(n_\mathrm{dim}\)</span> for the displacement, one for a
+scalar field.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The changes, of shape (nLocated, number of components of the field).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4204,7 +4294,7 @@ A spring acts along a unit direction <span class="math notranslate nohighlight">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>U</strong> (<em>ndarray</em>) – The total displacement of the slave part of the constraint’s block.</p></li>
-<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the constraint’s block.</p></li>
+<li><p><strong>dU</strong> (<em>ndarray</em>) – Its increment.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4248,29 +4338,6 @@ A spring acts along a unit direction <span class="math notranslate nohighlight">
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">displacementsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#ContactPoints.displacementsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.displacementsOfLocatedPoints" title="Link to this definition"></a></dt>
-<dd><p>The displacements of the located points from their origins (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints.originsOfLocatedPoints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">originsOfLocatedPoints()</span></code></a>):
-<span class="math notranslate nohighlight">\(C \boldsymbol{u}\)</span>, the interpolation vectors of the points times the displacement
-<span class="math notranslate nohighlight">\(\boldsymbol{u}\)</span> they move with – <code class="docutils literal notranslate"><span class="pre">U</span></code> for the points of finite elements, <code class="docutils literal notranslate"><span class="pre">dU</span></code> for points whose
-nodes carry the increment. Both are passed; each kind takes the one it moves with.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>U</strong> (<em>ndarray</em>) – The total displacement of the slave part of the constraint’s block.</p></li>
-<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the constraint’s block.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The displacements, of shape (nLocated, nDim).</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>numpy.ndarray</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes">
 <span class="sig-name descname"><span class="pre">finiteElementNodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#ContactPoints.finiteElementNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes" title="Link to this definition"></a></dt>
 <dd><p>The nodes of finite elements the contact points can act on, so that a constraint can refuse a master
@@ -4309,8 +4376,8 @@ part of the block: the matrix <span class="math notranslate nohighlight">\(C\)</
 <dd class="field-odd"><p><strong>k</strong> (<em>int</em>) – The index of the located point.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Its degrees of freedom in the slave part of the block, node by node, and its interpolation vector <span class="math notranslate nohighlight">\(c\)</span>
-over these nodes.</p>
+<dd class="field-even"><p>The positions of its nodes in the slave part of the block (<a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.dofsOfNodes" title="edelweissfe.constraints.base.contactpoints.dofsOfNodes"><code class="xref py py-func docutils literal notranslate"><span class="pre">dofsOfNodes()</span></code></a> gives their degrees of
+freedom for a field), and its interpolation vector <span class="math notranslate nohighlight">\(c\)</span> over these nodes.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray]</p>
@@ -4493,6 +4560,25 @@ normal of a master (an elastic bedding, <a class="reference internal" href="#mod
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints">
+<span class="sig-name descname"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">field</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.valuesOfAFieldAtTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p>The values of a scalar field at the origins of the located points, where the field’s solution of the slave
+part of the block is zero (see the module documentation). Zero by default: the nodes of finite elements carry
+the total of the field.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>field</strong> (<em>str</em>) – The name of the field.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The values, of shape (nLocated,).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.ContactPoints.axisymmetric">
 <span class="sig-name descname"><span class="pre">axisymmetric</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.ContactPoints.axisymmetric" title="Link to this definition"></a></dt>
@@ -4554,6 +4640,28 @@ with the sizes of their elements, a kind of another library with the sizes of it
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>ValueError</strong> – If a point lies below the axis by more than the round-off.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpoints.dofsOfNodes">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.contactpoints.</span></span><span class="sig-name descname"><span class="pre">dofsOfNodes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpoints.html#dofsOfNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpoints.dofsOfNodes" title="Link to this definition"></a></dt>
+<dd><p>The degrees of freedom of nodes in a part of a block that holds a field node by node: the components of each
+node in a row.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>nodes</strong> (<em>ndarray</em>) – The positions of the nodes in the part of the block.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the field per node: <span class="math notranslate nohighlight">\(n_\mathrm{dim}\)</span> for the displacement, one for a scalar
+field.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The degrees of freedom, node by node.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4673,17 +4781,17 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.addForceResidual" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.addForceResidual"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addForceResidual</span></code></a>(P, points, forces, directions)</p></td>
 <td><p>Add <span class="math notranslate nohighlight">\(f\, n\)</span> at each given node; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.addForceResidual()</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></code></a>(U, dU, ...)</p></td>
+<td><p>The total of the field at the located nodes; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
 <td><p>The current coordinates of the located points: their origins plus their displacements.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.currentPointCoordinates" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.currentPointCoordinates" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
 <td><p>The current coordinates of the slave nodes.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.describe" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.describe" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
 <td><p>The number of slave nodes, for the journal.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">displacementsOfLocatedPoints</span></code></a>(U, dU)</p></td>
-<td><p><span class="math notranslate nohighlight">\(\boldsymbol{U}\)</span>, the total displacement of the located nodes.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.finiteElementNodes" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.finiteElementNodes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code></a>()</p></td>
 <td><p>The slave nodes.</p></td>
@@ -4692,7 +4800,7 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 <td><p>The identity: every located node is its own point; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.interpolationMatrixOfLocatedPoints()</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint</span></code></a>(k)</p></td>
-<td><p>The degrees of freedom of a located node, and <span class="math notranslate nohighlight">\(c = [1]\)</span>.</p></td>
+<td><p>The position of a located node in the slave part of the block, and <span class="math notranslate nohighlight">\(c = [1]\)</span>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.isTouchedBy" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.isTouchedBy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">isTouchedBy</span></code></a>(model, change)</p></td>
 <td><p>Whether a change of the mesh touched the source elements of the slave surface.</p></td>
@@ -4724,6 +4832,9 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.searchLayout" title="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
 <td><p>The labels of the slave nodes identify the contact points in a checkpoint.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code>(field)</p></td>
+<td><p>The values of a scalar field at the origins of the located points, where the field's solution of the slave part of the block is zero (see the module documentation).</p></td>
+</tr>
 </tbody>
 </table>
 <dl class="py method">
@@ -4738,6 +4849,28 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 <li><p><strong>forces</strong> (<em>ndarray</em>) – The forces of their springs.</p></li>
 <li><p><strong>directions</strong> (<em>ndarray</em>) – The unit directions of their springs.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints">
+<span class="sig-name descname"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsatslavenodes.html#ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.changesFromTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p>The total of the field at the located nodes; see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>U</strong> (<em>ndarray</em>) – The field’s total solution of the slave part of the block, node by node; the nodes move with it.</p></li>
+<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the block; unused.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the field per node.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The changes, of shape (nLocated, number of components of the field).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4774,26 +4907,6 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints">
-<span class="sig-name descname"><span class="pre">displacementsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsatslavenodes.html#ContactPointsAtSlaveNodes.displacementsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.displacementsOfLocatedPoints" title="Link to this definition"></a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\boldsymbol{U}\)</span>, the total displacement of the located nodes.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>U</strong> (<em>ndarray</em>) – The total displacement of the slave part of the block; the nodes move with it.</p></li>
-<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the block; unused.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The displacements, of shape (nLocated, nDim).</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>numpy.ndarray</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.finiteElementNodes">
 <span class="sig-name descname"><span class="pre">finiteElementNodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsatslavenodes.html#ContactPointsAtSlaveNodes.finiteElementNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.finiteElementNodes" title="Link to this definition"></a></dt>
 <dd><p>The slave nodes.</p>
@@ -4825,13 +4938,13 @@ in an axisymmetric model. A located node takes itself into the block of the cons
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint">
 <span class="sig-name descname"><span class="pre">interpolationOfLocatedPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsatslavenodes.html#ContactPointsAtSlaveNodes.interpolationOfLocatedPoint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsatslavenodes.ContactPointsAtSlaveNodes.interpolationOfLocatedPoint" title="Link to this definition"></a></dt>
-<dd><p>The degrees of freedom of a located node, and <span class="math notranslate nohighlight">\(c = [1]\)</span>.</p>
+<dd><p>The position of a located node in the slave part of the block, and <span class="math notranslate nohighlight">\(c = [1]\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>k</strong> (<em>int</em>) – The index of the located node.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The degrees of freedom and the interpolation vector.</p>
+<dd class="field-even"><p>The position of the node and the interpolation vector.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray]</p>
@@ -5167,17 +5280,17 @@ out-of-plane extent of the body at its origin.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.addForceResidual" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.addForceResidual"><code class="xref py py-obj docutils literal notranslate"><span class="pre">addForceResidual</span></code></a>(P, points, forces, directions)</p></td>
 <td><p>Add <span class="math notranslate nohighlight">\(f\, N^s \otimes n\)</span> to the parent face nodes of each given point; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.addForceResidual()</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></code></a>(U, dU, ...)</p></td>
+<td><p><span class="math notranslate nohighlight">\(N^s(\xi_q) \cdot U^s\)</span>, from the total of the field at the parent face nodes; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">coordinatesOfLocatedPoints</span></code>(U, dU)</p></td>
 <td><p>The current coordinates of the located points: their origins plus their displacements.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">currentPointCoordinates</span></code></a>(model)</p></td>
 <td><p>The current positions of all contact points, on the <em>curved</em> slave parent surface.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.describe" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.describe" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>()</p></td>
 <td><p>The number of points, slave facets and quadrature points per facet, for the journal.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.displacementsOfLocatedPoints" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.displacementsOfLocatedPoints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">displacementsOfLocatedPoints</span></code></a>(U, dU)</p></td>
-<td><p><span class="math notranslate nohighlight">\(N^s(\xi_q) \cdot U^s\)</span>, from the total displacement of the parent face nodes.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.finiteElementNodes" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.finiteElementNodes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finiteElementNodes</span></code></a>()</p></td>
 <td><p>All parent face nodes of the slave surface.</p></td>
@@ -5186,7 +5299,7 @@ out-of-plane extent of the body at its origin.</p>
 <td><p>The shape functions <span class="math notranslate nohighlight">\(N^s(\xi_q)\)</span> of the located points, each over its own copy of the nodes of its parent face; see <code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.interpolationMatrixOfLocatedPoints()</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interpolationOfLocatedPoint</span></code></a>(k)</p></td>
-<td><p>The degrees of freedom of the parent face nodes of a located point, and its shape functions there.</p></td>
+<td><p>The positions of the parent face nodes of a located point in the slave part of the block, its own copy of them, and its shape functions there.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.isTouchedBy" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.isTouchedBy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">isTouchedBy</span></code></a>(model, change)</p></td>
 <td><p>Whether a mesh change touched the source elements of the slave surface, so the contact points must be rebuilt from the regenerated facets.</p></td>
@@ -5218,6 +5331,9 @@ out-of-plane extent of the body at its origin.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.searchLayout" title="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.searchLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">searchLayout</span></code></a>()</p></td>
 <td><p>The slave facets and the quadrature rule identify the contact points in a checkpoint.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">valuesOfAFieldAtTheOriginsOfLocatedPoints</span></code>(field)</p></td>
+<td><p>The values of a scalar field at the origins of the located points, where the field's solution of the slave part of the block is zero (see the module documentation).</p></td>
+</tr>
 </tbody>
 </table>
 <dl class="py method">
@@ -5233,6 +5349,28 @@ out-of-plane extent of the body at its origin.</p>
 <li><p><strong>forces</strong> (<em>ndarray</em>) – The forces of their springs.</p></li>
 <li><p><strong>directions</strong> (<em>ndarray</em>) – The unit directions of their springs.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints">
+<span class="sig-name descname"><span class="pre">changesFromTheOriginsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nComponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsonslavesurface.html#ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.changesFromTheOriginsOfLocatedPoints" title="Link to this definition"></a></dt>
+<dd><p><span class="math notranslate nohighlight">\(N^s(\xi_q) \cdot U^s\)</span>, from the total of the field at the parent face nodes; see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPoints.changesFromTheOriginsOfLocatedPoints()</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>U</strong> (<em>ndarray</em>) – The field’s total solution of the slave part of the block, node by node; the points move with it.</p></li>
+<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the block; unused.</p></li>
+<li><p><strong>nComponents</strong> (<em>int</em>) – The number of components of the field per node.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The changes, of shape (nLocated, number of components of the field).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
 </dd>
 </dl>
 </dd></dl>
@@ -5269,26 +5407,6 @@ out-of-plane extent of the body at its origin.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.displacementsOfLocatedPoints">
-<span class="sig-name descname"><span class="pre">displacementsOfLocatedPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">U</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dU</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsonslavesurface.html#ContactPointsOnSlaveSurface.displacementsOfLocatedPoints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.displacementsOfLocatedPoints" title="Link to this definition"></a></dt>
-<dd><p><span class="math notranslate nohighlight">\(N^s(\xi_q) \cdot U^s\)</span>, from the total displacement of the parent face nodes.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>U</strong> (<em>ndarray</em>) – The total displacement of the slave part of the block; the points move with it.</p></li>
-<li><p><strong>dU</strong> (<em>ndarray</em>) – The increment of the slave part of the block; unused.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The displacements, of shape (nLocated, nDim).</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>numpy.ndarray</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.finiteElementNodes">
 <span class="sig-name descname"><span class="pre">finiteElementNodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsonslavesurface.html#ContactPointsOnSlaveSurface.finiteElementNodes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.finiteElementNodes" title="Link to this definition"></a></dt>
 <dd><p>All parent face nodes of the slave surface.</p>
@@ -5320,13 +5438,14 @@ parent face; see <code class="xref py py-meth docutils literal notranslate"><spa
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint">
 <span class="sig-name descname"><span class="pre">interpolationOfLocatedPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/contactpointsonslavesurface.html#ContactPointsOnSlaveSurface.interpolationOfLocatedPoint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint" title="Link to this definition"></a></dt>
-<dd><p>The degrees of freedom of the parent face nodes of a located point, and its shape functions there.</p>
+<dd><p>The positions of the parent face nodes of a located point in the slave part of the block, its own copy of
+them, and its shape functions there.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>k</strong> (<em>int</em>) – The index of the located point.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The degrees of freedom and the interpolation vector.</p>
+<dd class="field-even"><p>The positions of the nodes and the interpolation vector.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray]</p>
@@ -5848,6 +5967,9 @@ stretch of the spring is the displacement of the point from rest in that directi
 springs pull the point back along its whole displacement from rest with the stiffness <span class="math notranslate nohighlight">\(k A\)</span>, whichever way it
 moves.</p>
 <p>It is a contact that never opens and never slides, the stick of a friction law that never slips.</p>
+<p>A tie of a scalar field (the nonlocal field of gradient-enhanced bodies) takes the same springs, with the jump of
+the field across the tie as the one component of the displacement from rest: one spring at every point, of the
+stiffness <span class="math notranslate nohighlight">\(\kappa A\)</span>, that holds the two sides at the same value (see <a class="reference internal" href="../theory/contact.html#contact-tie-fields"><span class="std std-ref">a nonlocal field across the tie</span></a>).</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -5965,17 +6087,18 @@ condense via <a class="reference internal" href="../developer/assembly.html#edel
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase.fromConstraintDefinition">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fromConstraintDefinition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">definition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/multipointconstraintbase.html#MultiPointConstraintBase.fromConstraintDefinition"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase.fromConstraintDefinition" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fromConstraintDefinition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">definition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">journal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subKeywordOptions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/multipointconstraintbase.html#MultiPointConstraintBase.fromConstraintDefinition"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase.fromConstraintDefinition" title="Link to this definition"></a></dt>
 <dd><p>Create this constraint from a parsed <code class="docutils literal notranslate"><span class="pre">.inp</span></code> constraint definition.</p>
 <p>See <a class="reference internal" href="#edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition" title="edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition"><code class="xref py py-meth docutils literal notranslate"><span class="pre">edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition()</span></code></a>
-for the rationale; this is the same seam for the multi-point-constraint hierarchy.</p>
+for the rationale and the <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> blocks; this is the same seam for the multi-point-constraint hierarchy.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>name</strong> (<em>str</em>) – The name of the constraint.</p></li>
 <li><p><strong>definition</strong> (<em>dict</em>) – The parsed option mapping for this constraint (the datalines-derived <code class="docutils literal notranslate"><span class="pre">kwargs</span></code>).</p></li>
 <li><p><strong>model</strong> (<a class="reference internal" href="../developer/models.html#edelweissfe.models.femodel.FEModel" title="edelweissfe.models.femodel.FEModel"><em>FEModel</em></a>) – The model tree.</p></li>
-<li><p><strong>journal</strong> (<a class="reference internal" href="../developer/journal.html#edelweissfe.journal.journal.Journal" title="edelweissfe.journal.journal.Journal"><em>Journal</em></a>)</p></li>
+<li><p><strong>journal</strong> (<a class="reference internal" href="../developer/journal.html#edelweissfe.journal.journal.Journal" title="edelweissfe.journal.journal.Journal"><em>Journal</em></a>) – The journal instance.</p></li>
+<li><p><strong>subKeywordOptions</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>list</em><em>[</em><em>dict</em><em>]</em><em>] </em><em>| </em><em>None</em>) – The <code class="docutils literal notranslate"><span class="pre">&gt;&gt;</span></code> blocks of the definition, by sub-keyword name.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

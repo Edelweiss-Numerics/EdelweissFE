@@ -349,6 +349,17 @@ are.</p>
 is taken with the larger of the two: <span class="math notranslate nohighlight">\(\Lambda\)</span> of the elements, and the particles’ field matrix with the rows
 added. This is not proven: the elements’ argument needs the Rayleigh quotient, which the unsymmetric particles do not
 have, and the particles’ needs a bound per block, which the elements do not give.</p>
+<p><strong>A penalty on a field integrated by forward Euler</strong> (the tie of a first-order nonlocal field,
+<a class="reference internal" href="contact.html#contact-tie-fields"><span class="std std-ref">a nonlocal field across the tie</span></a>). Its row sums are scaled by the lumped damping,
+<span class="math notranslate nohighlight">\(r_i = \sum_j |K^\mathrm{c}_{ij}| / \sqrt{C_i C_j}\)</span>, which bounds the rate
+<span class="math notranslate nohighlight">\(\lambda(\boldsymbol{C}^{-1}\boldsymbol{K})\)</span> as the mass-scaled rows bound <span class="math notranslate nohighlight">\(\omega^2\)</span>: added to the rate
+of a part, <span class="math notranslate nohighlight">\(\Delta t \le 2/\max_i(\lambda_i + r_i)\)</span> – the argument above, with the damping lent instead of
+the mass. For a dashpot <span class="math notranslate nohighlight">\(c\)</span> held by a penalty <span class="math notranslate nohighlight">\(k\)</span> alone, <span class="math notranslate nohighlight">\(r = k/c\)</span> and the estimate is the exact
+<span class="math notranslate nohighlight">\(2c/k\)</span>. The particles bound their first-order fields in their own block and take the rows there. The finite
+elements bound no rate of a first-order field – Marmot’s elements leave the forward Euler limit of a first-order
+nonlocal field unbounded –, so at their degrees of freedom <span class="math notranslate nohighlight">\(\lambda_i = 0\)</span>: the rows of the constraints are
+bounded alone, <span class="math notranslate nohighlight">\(\Delta t \le 2/\max_i r_i\)</span> over the first-order degrees of freedom they couple, and the
+elements’ own rate stays outside the estimate, as it is without the constraints (“What the estimate does not see”).</p>
 <p><strong>With multi-point constraints</strong> (a <code class="docutils literal notranslate"><span class="pre">tie</span></code> of a fine mesh to a coarse one, hanging nodes), a slave moves with its
 masters, <span class="math notranslate nohighlight">\(u_s = \sum_a N_{sa} u_a\)</span>, and the system that oscillates is the condensed one,
 <span class="math notranslate nohighlight">\(\boldsymbol{T}^T \boldsymbol{K} \boldsymbol{T}\)</span> over the independent degrees of freedom <span class="math notranslate nohighlight">\(\boldsymbol{y}\)</span>,
@@ -502,8 +513,10 @@ which bounds its springs: against the spring, of the order of the penetration ov
 bounded from its tangent has in its bound what its tangent holds.</p></li>
 <li><p><strong>A constraint that couples particles and finite elements at once</strong>: taken with the larger of the two arguments,
 which is not proven (see “The particles”).</p></li>
-<li><p><strong>A penalty on a field integrated by forward Euler</strong> (a field with a damping and no inertia): its rows are added to
-no estimate.</p></li>
+<li><p><strong>The rate of a field integrated by forward Euler at the degrees of freedom of finite elements</strong> (a first-order
+nonlocal field, with a damping and no inertia): Marmot’s elements do not bound it. A penalty on such a field adds
+its rows to a rate of zero there, so the rate of the constraint is in the estimate, the elements’ own is not (“A
+penalty on a field integrated by forward Euler”).</p></li>
 <li><p><strong>A constraint that bounds nothing</strong>: one that gives neither a tangent nor its springs, and says so; its stiffness
 stays outside the estimate.</p></li>
 <li><p><strong>The tangent of a rate-dependent material.</strong> The stiffness the particles are estimated with is that of a zero
@@ -570,8 +583,11 @@ every increment – as they must be, since their estimate is what limits the ana
 estimate of the particles is above the increment in use by some factor <span class="math notranslate nohighlight">\(m\)</span>, and it is taken anew only every
 <span class="math notranslate nohighlight">\(\ln m / -\ln(1-\delta)\)</span> increments, unless their masses fall faster than expected.</p>
 <p>Where penalty constraints couple the particles, the same critical time step at worst is kept for the particles’ rows
-with the constraints added: the particles’ stiffness may have grown by <span class="math notranslate nohighlight">\(1/f^2\)</span>, <span class="math notranslate nohighlight">\(f = \min(1,
-\sqrt{\alpha}, \beta)(1 - \delta)^n\)</span>, the constraints’ rows are those of now. The particles are estimated anew also
+with the constraints added: with <span class="math notranslate nohighlight">\(f = \min(1, \sqrt{\alpha}, \beta)(1 - \delta)^n\)</span>, the particles’ squared
+frequencies may have grown by <span class="math notranslate nohighlight">\(1/f^2\)</span>, the rates of their first-order fields by <span class="math notranslate nohighlight">\(1/f\)</span>, and the
+constraints’ rows, those of now, are scaled alike – by <span class="math notranslate nohighlight">\(f^2\)</span> where a degree of freedom has an inertia, by
+<span class="math notranslate nohighlight">\(f\)</span> where it has a damping alone –, so that the critical time step with them is <span class="math notranslate nohighlight">\(f\)</span> times the one of the
+estimate with the scaled rows. The particles are estimated anew also
 when <code class="docutils literal notranslate"><span class="pre">courant-number</span></code> times that one falls below the time increment in use – the margin a contact at the particles’
 nodes leaves is smaller than their own.</p>
 <p><strong>The penalty constraints: after every evaluation of the net force</strong>
@@ -628,14 +644,21 @@ bound of <span class="math notranslate nohighlight">\(2/\omega_\mathrm{max}\)</s
 
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.solvers.base.criticaltimestep.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dofs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">squaredFrequencies</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepEstimateFromTheBoundOfEachDof"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.solvers.base.criticaltimestep.</span></span><span class="sig-name descname"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dofs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">squaredFrequencies</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">integratedByCentralDifferences</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepEstimateFromTheBoundOfEachDof"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="Link to this definition"></a></dt>
 <dd><p>A part’s estimate from one upper bound of the squared frequency per degree of freedom, <span class="math notranslate nohighlight">\(\omega_i^2\)</span>: the
 critical time step with the penalty constraints is <span class="math notranslate nohighlight">\(2 / \sqrt{\max_i (\omega_i^2 + r_i)}\)</span> over the degrees
-of freedom the constraints couple, or the part’s own where that is smaller. The finite elements give it, with the
-largest squared frequency of the elements at each degree of freedom
+of freedom integrated by central differences the constraints couple, or the part’s own where that is smaller. The
+finite elements give it, with the largest squared frequency of the elements at each degree of freedom
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof()</span></code></a>).</p>
+<p>At a degree of freedom integrated by forward Euler (a field with a damping and no inertia), the row <span class="math notranslate nohighlight">\(r_i\)</span> is
+scaled by the damping and adds to a rate, <span class="math notranslate nohighlight">\(\Delta t \le 2 / \max_i (\lambda_i + r_i)\)</span>. The part bounds no
+rate of such a field (Marmot’s elements leave the forward Euler limit of a first-order nonlocal field unbounded), so
+<span class="math notranslate nohighlight">\(\lambda_i = 0\)</span> there: the rows of the constraints are bounded alone, the part’s own rate stays outside the
+estimate, as it is without them (see <a class="reference internal" href="#"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>, “A penalty on a field integrated by forward
+Euler”).</p>
 <p>Besides <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">dofs</span></code>, its field <code class="docutils literal notranslate"><span class="pre">squaredFrequencies</span></code> holds the upper bound of the squared frequency of
-each degree of freedom, in the order of <code class="docutils literal notranslate"><span class="pre">dofs</span></code>.</p>
+each degree of freedom, and <code class="docutils literal notranslate"><span class="pre">integratedByCentralDifferences</span></code> whether it is integrated by central differences
+(True) or by forward Euler (False, its squared frequency unused), both in the order of <code class="docutils literal notranslate"><span class="pre">dofs</span></code>.</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -650,6 +673,7 @@ each degree of freedom, in the order of <code class="docutils literal notranslat
 <li><p><strong>value</strong> (<em>float</em>)</p></li>
 <li><p><strong>dofs</strong> (<em>ndarray</em>)</p></li>
 <li><p><strong>squaredFrequencies</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>)</p></li>
 </ul>
 </dd>
 </dl>
@@ -926,9 +950,11 @@ class documentation, “Carried weights”).</p>
 <dd class="field-even"><p>True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a
 damping alone) it did not have at the last estimate, and when the critical time step at worst
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepAtWorst()</span></code></a>) has fallen below the one in use – alone, or with the penalty constraints
-that couple the entities’ degrees of freedom: their row sums are those of now, the entities’ stiffness may
-have grown by the square of the same factor as in <a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepAtWorst()</span></code></a>. The penalty constraints
-make nothing due where the last estimate is none (a discrete system whose entities give no estimate).</p>
+that couple the entities’ degrees of freedom: their row sums are those of now, the entities’ squared
+frequencies may have grown by the square of the inverse of the same factor as in
+<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepAtWorst()</span></code></a>, their rates of a field integrated by forward Euler by its inverse. The
+penalty constraints make nothing due where the last estimate is none (a discrete system whose entities give
+no estimate).</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>bool</p>
@@ -993,8 +1019,8 @@ not change the mesh.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate</span></code></a>(system, U)</p></td>
 <td><p>Estimate the critical time step of the elements of the discrete system (<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.elementsWithNodalInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.elementsWithNodalInertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">elementsWithNodalInertia</span></code></a>): the smallest of the elements' own.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimateFromTheBoundOfEachDof</span></code></a>(system[, ...])</p></td>
-<td><p>The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the bound of its squared frequency, the largest squared frequency of the elements there, <span class="math notranslate nohighlight">\(\omega_i^2 = \max_{e \ni i} (2 / \Delta t_e)^2\)</span>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimateFromTheBoundOfEachDof</span></code></a>(system, ...[, ...])</p></td>
+<td><p>The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the bound of its squared frequency, the largest squared frequency of the elements there, <span class="math notranslate nohighlight">\(\omega_i^2 = \max_{e \ni i} (2 / \Delta t_e)^2\)</span>, and whether it is integrated by central differences: the elements bound no rate of a degree of freedom integrated by forward Euler (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></code></a>).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget</span></code>()</p></td>
 <td><p>Forget the last estimate, without counting an estimate: the model has no such part any more, e.g. the discrete system has lost its last penalty constraint.</p></td>
@@ -1026,11 +1052,15 @@ elements’ own. Each element’s is kept, for the bound of each degree of freed
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">
-<span class="sig-name descname"><span class="pre">estimateFromTheBoundOfEachDof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">estimateFromTheBoundOfEachDof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">integratedByCentralDifferences</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="Link to this definition"></a></dt>
 <dd><p>The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the
 bound of its squared frequency, the largest squared frequency of the elements there, <span class="math notranslate nohighlight">\(\omega_i^2 =
-\max_{e \ni i} (2 / \Delta t_e)^2\)</span>. Formed anew for every numbering, from the elements’ critical time steps
-of the last estimate; its <code class="docutils literal notranslate"><span class="pre">value</span></code> is the smallest of them.</p>
+\max_{e \ni i} (2 / \Delta t_e)^2\)</span>, and whether it is integrated by central differences: the elements bound
+no rate of a degree of freedom integrated by forward Euler
+(<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></code></a>). The bounds are formed anew for every numbering, from
+the elements’ critical time steps of the last estimate; its <code class="docutils literal notranslate"><span class="pre">value</span></code> is the smallest of them. The order of
+integration is taken anew for every vector given (a model with particles derives it in every increment), at the
+cost of an index into it.</p>
 <p>With multi-point constraints, a slave moves with its masters, and an element at the slave acts on the masters
 (through <span class="math notranslate nohighlight">\(T^T K T\)</span>): a master takes the largest squared frequency of the elements at it and at its slaves
 (<a class="reference internal" href="../developer/assembly.html#edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation.foldLargestOntoMasters" title="edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation.foldLargestOntoMasters"><code class="xref py py-meth docutils literal notranslate"><span class="pre">foldLargestOntoMasters()</span></code></a>),
@@ -1040,6 +1070,8 @@ where the row sums of the penalty constraints, folded onto the masters as well, 
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>system</strong> – The discrete system, whose numbering the estimate is of.</p></li>
+<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>) – One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+Euler or not at all.</p></li>
 <li><p><strong>mpcTransformation</strong> – The condensation of the multi-point constraints of the discrete system; None if it has none.</p></li>
 </ul>
 </dd>
@@ -1092,6 +1124,14 @@ r_i = \frac{1}{\sqrt{M_i}} \sum_j |K^\mathrm{c}_{ij}| \frac{1}{\sqrt{M_j}} ,\]</
 (<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes" title="edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes()</span></code></a>). A constraint
 has no critical time step of its own: it raises the frequencies of the degrees of freedom it couples, so it lowers
 the critical time step only where it acts, and only by what it adds there.</p>
+<p>On a field integrated by forward Euler (a first-order nonlocal field, with a damping and no inertia), <span class="math notranslate nohighlight">\(M\)</span> is
+the lumped damping and <span class="math notranslate nohighlight">\(r_i\)</span> adds to the rate the part bounds, <span class="math notranslate nohighlight">\(\Delta t \le 2/\max_i(\lambda_i +
+r_i)\)</span> – a tie of a nonlocal field (<a class="reference internal" href="contact.html#contact-tie-fields"><span class="std std-ref">a nonlocal field across the tie</span></a>). The entities that
+carry their own inertia bound the fields of either order, each in its own block, and take the rows there; the
+finite elements bound no rate of such a field (Marmot’s elements leave a first-order nonlocal field unbounded), so
+their bound takes the rows of those fields with <span class="math notranslate nohighlight">\(\lambda_i = 0\)</span>
+(<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></code></a>): the constraints’ rate is bounded, the elements’ own is
+not, as without the constraints.</p>
 <p><strong>The value is not the constraints’ own.</strong> It is the critical time step of the parts <em>with</em> the constraints’ rows
 added at the degrees of freedom they couple, so it is never above the parts’ own estimates as they were when it was
 taken; and a part estimated anew is estimated before it (the elements of a new mesh, the entities right before it),
@@ -1149,7 +1189,7 @@ again on the new one.</p>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate">
-<span class="sig-name descname"><span class="pre">estimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rowSumsOfThePenaltyConstraints</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepWithThePenaltyConstraints.estimate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">estimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rowSumsOfThePenaltyConstraints</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">integratedByCentralDifferences</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepWithThePenaltyConstraints.estimate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate" title="Link to this definition"></a></dt>
 <dd><p>Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the
 parts.</p>
 <dl class="field-list simple">
@@ -1160,6 +1200,8 @@ parts.</p>
 the masters of multi-point constraints.</p></li>
 <li><p><strong>elements</strong> (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements"><em>CriticalTimeStepOfTheElements</em></a>) – The critical time step of the finite elements, as last estimated.</p></li>
 <li><p><strong>entities</strong> (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><em>CriticalTimeStepOfEntitiesWithOwnInertia</em></a>) – The critical time step of the entities that carry their own inertia, as last estimated.</p></li>
+<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>) – One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+Euler or not at all: whether the elements add its row to a squared frequency or to a rate.</p></li>
 <li><p><strong>mpcTransformation</strong> – The condensation of the multi-point constraints of the discrete system; None if it has none
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof()</span></code></a>).</p></li>
 </ul>
@@ -1169,7 +1211,7 @@ the masters of multi-point constraints.</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement">
-<span class="sig-name descname"><span class="pre">estimateOverTheNextIncrement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rowSumsOverTheNextIncrement</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">estimateOverTheNextIncrement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rowSumsOverTheNextIncrement</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">integratedByCentralDifferences</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mpcTransformation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement" title="Link to this definition"></a></dt>
 <dd><p>Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints
 over the states the next increment can reach, if that is smaller: the next increment is averaged with the force
 of the state as well (see “Over the next increment”). It refines the last estimate, and is not counted as one
@@ -1182,6 +1224,8 @@ of its own.</p>
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.NextIncrement" title="edelweissfe.solvers.base.criticaltimestep.NextIncrement"><code class="xref py py-class docutils literal notranslate"><span class="pre">NextIncrement</span></code></a>), as for <a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">estimate()</span></code></a>.</p></li>
 <li><p><strong>elements</strong> (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements"><em>CriticalTimeStepOfTheElements</em></a>) – The critical time step of the finite elements, as last estimated.</p></li>
 <li><p><strong>entities</strong> (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><em>CriticalTimeStepOfEntitiesWithOwnInertia</em></a>) – The critical time step of the entities that carry their own inertia, as last estimated.</p></li>
+<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>) – One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for
+<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">estimate()</span></code></a>.</p></li>
 <li><p><strong>mpcTransformation</strong> – The condensation of the multi-point constraints of the discrete system; None if it has none.</p></li>
 </ul>
 </dd>
