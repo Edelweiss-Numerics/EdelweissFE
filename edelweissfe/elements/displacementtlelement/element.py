@@ -50,7 +50,8 @@ def Hgeo(nablaN, S, dim):
     nablaN
         The derivative of the shape functions w.r.t the actual coordinates.
     S
-        The second Piola-Kirchhoff stress tensor in Voigt notation.
+        The second Piola-Kirchhoff stress tensor in Voigt notation: ``(11, 22, 12)`` in 2D, ``(11, 22, 33, 12, 13, 23)``
+        in 3D.
     dim
         Dimension of the domain.
 
@@ -230,7 +231,7 @@ class DisplacementTLElement(DisplacementElementBase):
                 # use 3D for 2D planeStrain
                 if not self.planeStrain and dim == 2:
                     self.material.computePlaneKirchhoff(stress, self._dStress_dDeformationGradient[i], F, time, dTime)
-                    T = undoVoigtStress(2, stress)
+                    T = undoVoigtStress(2, stress[self._activeVoigtIndices])
                 else:
                     invF = makeDeformationGradient3D(invF, dim)
                     self.material.computeKirchhoff(stress, self._dStress_dDeformationGradient[i], F, time, dTime)
@@ -253,9 +254,9 @@ class DisplacementTLElement(DisplacementElementBase):
                     self.material.computeStress(stress, self._dStress_dStrain[i], self._dStrain[i], time, dTime)
                 self._stateVarsTemp[i][6:12] += self._dStrain[i]
                 Cm = self._dStress_dStrain[i][self._matrixVoigtIndices][:, self._matrixVoigtIndices]
-                Hk = B[i].T @ Cm @ B[i] + Hgeo(self.nablaN[i], stress, dim)
+                Hk = B[i].T @ Cm @ B[i] + Hgeo(self.nablaN[i], stress[self._activeVoigtIndices], dim)
                 # compute inner forces
-                P += B[i].T @ stress[self._matrixVoigtIndices] * detJ * self._weight[i] * self._t
+                P += B[i].T @ stress[self._activeVoigtIndices] * detJ * self._weight[i] * self._t
             # calculate complete stiffness matrix
             K += Hk * detJ * self._t * self._weight[i]
 
@@ -308,7 +309,7 @@ class DisplacementTLElement(DisplacementElementBase):
                 # use 3D for 2D planeStrain
                 if not self.planeStrain and dim == 2:
                     self.material.computePlaneKirchhoff(stress, self._dStress_dDeformationGradient[i], F, time, dTime)
-                    T = undoVoigtStress(2, stress)
+                    T = undoVoigtStress(2, stress[self._activeVoigtIndices])
                 else:
                     invF = makeDeformationGradient3D(invF, dim)
                     self.material.computeKirchhoff(stress, self._dStress_dDeformationGradient[i], F, time, dTime)
@@ -326,7 +327,7 @@ class DisplacementTLElement(DisplacementElementBase):
                     self.material.computeStress(stress, self._dStress_dStrain[i], self._dStrain[i], time, dTime)
                 self._stateVarsTemp[i][6:12] += self._dStrain[i]
                 # compute inner forces
-                P += B[i].T @ stress[self._matrixVoigtIndices] * detJ * self._weight[i] * self._t
+                P += B[i].T @ stress[self._activeVoigtIndices] * detJ * self._weight[i] * self._t
 
     def computeCriticalTimeStepForExplicitDynamics(self, Q: np.ndarray):
         raise NotImplementedError(

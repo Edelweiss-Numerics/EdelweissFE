@@ -38,14 +38,15 @@ from edelweissfe.utils.voigtnotation import (
 
 
 def putCInVoigt(C):
-    """Put the right Cauchy-Green tensor C in length 9 Voigt notation.
+    """Put the right Cauchy-Green tensor C in length 9 Voigt notation: the 6 components in the Voigt order
+    ``(11, 22, 33, 12, 13, 23)``, followed by the lower off-diagonal components ``(21, 31, 32)``.
 
     Parameters
     ----------
     C
         The right Cauchy-Green tensor."""
 
-    return np.array([C[0, 0], C[1, 1], C[2, 2], C[0, 1], C[1, 2], C[0, 2], C[1, 0], C[2, 1], C[2, 0]])
+    return np.array([C[0, 0], C[1, 1], C[2, 2], C[0, 1], C[0, 2], C[1, 2], C[1, 0], C[2, 0], C[2, 1]])
 
 
 def I1(C):  # trace of C in Voigt
@@ -77,7 +78,7 @@ def I2(C):  # second invariant in Voigt
     double
         The second invariant of the right Cauchy-Green tensor."""
 
-    Cm = np.array([[C[0], C[3], C[5]], [C[6], C[1], C[4]], [C[8], C[7], C[2]]])
+    Cm = np.array([[C[0], C[3], C[4]], [C[6], C[1], C[5]], [C[7], C[8], C[2]]])
     CC = Cm @ Cm
     CCv = putCInVoigt(CC)
     return 1 / 2 * (I1(C) ** 2 - I1(CCv))
@@ -98,10 +99,10 @@ def J(C):  # det of F in Voigt
 
     return np.sqrt(
         C[0] * C[1] * C[2]
-        + C[3] * C[4] * C[5]
-        + C[6] * C[7] * C[8]
-        - C[1] * C[5] * C[8]
-        - C[0] * C[4] * C[7]
+        + C[3] * C[5] * C[4]
+        + C[6] * C[8] * C[7]
+        - C[1] * C[4] * C[7]
+        - C[0] * C[5] * C[8]
         - C[2] * C[3] * C[6]
     )
 
