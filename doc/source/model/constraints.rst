@@ -223,8 +223,9 @@ Coulomb friction with consistent tangents, solver integration, and the verificat
 -- is documented in :doc:`/theory/contact`.
 
 In a plane model each slave node stands for its tributary length times the ``thickness`` of the sections of its
-elements (:ref:`contact-plane`). An axisymmetric model (``*job, domain=axisymmetric``) is refused: the constraint is not
-verified on rings; use ``surfacetodeformablesurfacepenalty`` with ``contactPoints=nodes`` there.
+elements (:ref:`contact-plane`); in an axisymmetric model (``*job, domain=axisymmetric``) for its consistent share of
+the rings of its facets, the integral of its shape function times :math:`2 \pi R` over them, so that a node on the axis
+carries an area as well (:ref:`contact-axisymmetric`).
 
 Module ``edelweissfe.constraints.nodetodeformablesurfacepenalty``
 
@@ -389,6 +390,37 @@ Module ``edelweissfe.constraints.surfacetodiscreterigidbodypenalty``
     :language: edelweiss
     :caption: Example (the nodes of a block against a rotating cylinder, ``contactPoints=nodes``):
               ``testfiles/edelweiss-only/SurfaceToDiscreteRigidBodyContactAtNodes/test.inp``
+
+``mortarcontact`` - Segment-to-segment (mortar) contact
+-------------------------------------------------------------------------
+
+The theory -- segmentation and clipping of the overlap, the dual basis, nodal normals, the
+semi-smooth active set, the three formulations, friction, explicit dynamics and the known
+limitations -- is documented in :doc:`/theory/mortar`.
+
+Module ``edelweissfe.constraints.mortarcontact``
+
+.. automodule:: edelweissfe.constraints.mortarcontact
+    :members: __doc__
+
+.. pprint:: constraint:mortarcontact
+    :caption: Options:
+
+.. literalinclude:: ../../../testfiles/edelweiss-only/MortarContactPatchHexa20/test.inp
+    :language: edelweiss
+    :caption: Example: ``testfiles/edelweiss-only/MortarContactPatchHexa20/test.inp``
+
+.. literalinclude:: ../../../testfiles/edelweiss-only/MortarContactSeparation/test.inp
+    :language: edelweiss
+    :caption: Example with separation and re-contact: ``testfiles/edelweiss-only/MortarContactSeparation/test.inp``
+
+In two dimensions the surfaces are edges of the plane elements (``CONLINE2``, ``CONLINE3``), given as
+in 3D; see :ref:`contact-2d-surfaces`.
+
+.. literalinclude:: ../../../testfiles/edelweiss-only/MortarContactPatch2DMatching/test.inp
+    :language: edelweiss
+    :caption: Example in two dimensions (CPE8, matching interface):
+              ``testfiles/edelweiss-only/MortarContactPatch2DMatching/test.inp``
 
 ``tie`` - Surface-to-surface tie (DOF elimination)
 --------------------------------------------------

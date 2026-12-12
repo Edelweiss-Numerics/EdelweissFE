@@ -1,0 +1,70 @@
+** Mortar contact patch test in two dimensions, quadratic elements, MATCHING interface.
+**
+** The non-matching 2D patch decks (MortarContactPatch, MortarContactPatchQuadratic) have no node of
+** one side above a node of the other, except at the ends. Here every non-mortar node lies on a
+** mortar node: the case in which both end projections of a segment, Popp, Gee & Wall (2009),
+** Eqs. (44) and (45), land on +-1 only up to round-off. 3 elements on each side put the nodes at
+** k/6, which are not exact in binary. Before the segment ends were decided by one comparison, a
+** segment could lose both ends here and drop out: a pressure of 0 at one node and 15.75 at
+** another.
+**
+** Two linear elastic blocks stacked along y, E = 1000 and nu = 0, the top edge moved by
+** u_y = -0.02 and the bottom edge held in y; u_x = 0 on the left edges x = 0 only, which removes
+** the rigid-body modes and nothing else. The exact solution is uniaxial: u_y(y) = -0.01 y,
+** sigma_yy = -10, a contact pressure of 10 constant over the interface.
+**
+** Measured: contact pressure 10.000000000 at all 7 non-mortar nodes, RFNormal = 10.
+*material, name=LinearElastic, id=mat, provider=edelweiss
+1000.0, 0.0
+
+*modelGenerator, generator=planeRectQuad, name=lower
+x0=0, l=1.0, y0=0, h=1.0
+nX=3, nY=1
+elType=CPE8
+elProvider=edelweiss
+
+*modelGenerator, generator=planeRectQuad, name=upper
+x0=0, l=1.0, y0=1.0, h=1.0
+nX=3, nY=1
+elType=CPE8
+elProvider=edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_bottom
+name    = slaveSurf
+facets  = wholeFace
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_top
+name    = masterSurf
+facets  = wholeFace
+
+*section, name=secLower, material=mat, type=plane, thickness=1.0
+lower_all
+*section, name=secUpper, material=mat, type=plane, thickness=1.0
+upper_all
+
+*constraint, name=contact, type=mortarcontact
+nonMortarSurface=slaveSurf_facets
+mortarSurface=masterSurf_facets
+field=displacement
+cn=1000.0
+
+*job, name=mortarPatch2DMatching, domain=2d
+*solver, name=theSolver, solver=NIST
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFNormal, nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,1])', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFNormal
+
+*step, solver=theSolver
+maxInc=0.5, minInc=1e-4, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixBottom, nSet=lower_bottom, field=displacement, 2=0.0
+>>dirichlet, name=pushTop,   nSet=upper_top,    field=displacement, 2=-0.02
+>>dirichlet, name=symmX_l, nSet=lower_left, field=displacement, 1=0.0
+>>dirichlet, name=symmX_u, nSet=upper_left, field=displacement, 1=0.0

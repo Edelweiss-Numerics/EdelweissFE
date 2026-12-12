@@ -1,0 +1,4 @@
+** pressure, overclosure (Abaqus order); a negative first overclosure is a clearance
+0.0, -0.005
+120.0, -0.00499
+600.0, -0.00498

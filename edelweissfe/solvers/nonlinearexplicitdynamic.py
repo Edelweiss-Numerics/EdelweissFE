@@ -2604,6 +2604,23 @@ class NED(NonlinearSolverBase):
         self._netForce = self._netForce.onLocations(locations)
         self._internalForce = self._internalForce.onLocations(locations)
 
+        # The constraints whose forces depend on the inertia they act on (the viscous contact damping) need the masses
+        # of their current footprint, which new locations just moved.
+        self._giveTheConstraintsTheirLumpedMass()
+
+    def _giveTheConstraintsTheirLumpedMass(self):
+        """Hand every constraint the unfolded lumped mass of its current footprint
+        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.setLumpedMassForExplicitDynamics`): at new
+        locations, and whenever the lumped operators are derived, which a model with entities that carry their own
+        inertia does only once their inertia is taken, after its locations are known. Nothing before the first
+        derivation."""
+
+        if self._rawLumpedMass is None:
+            return
+        locations = self.system.locations
+        for constraint in self.system.constraints:
+            constraint.setLumpedMassForExplicitDynamics(self._rawLumpedMass[locations[constraint]])
+
     def _assembleLumpedOperators(self):
         """Assemble the lumped inertia and the lumped damping of the elements for the new numbering, and, in a model
         without entities that carry their own inertia, everything the explicit update divides by
@@ -2759,6 +2776,7 @@ class NED(NonlinearSolverBase):
         # Kept before folding, so the kinetic energy diagnostic accounts for the true velocities of
         # all nodes (including tied slaves) rather than master-placed folded mass.
         self._rawLumpedMass = M.copy()
+        self._giveTheConstraintsTheirLumpedMass()
         assembledDamping = damping.copy() if self.mpcTransformation is not None else damping
 
         # Slave DOFs of multi-point constraints carry no own inertia: their mass is folded onto

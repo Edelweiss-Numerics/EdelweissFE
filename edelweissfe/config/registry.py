@@ -181,6 +181,7 @@ _addBuiltins(
     "Constraint",
     [
         "amrtransparencyprobe",
+        "mortarcontact",
         "directionalspringpenalty",
         "elasticbedding",
         "embeddedregion",
@@ -341,6 +342,19 @@ for _elementTypeName in [
     _BUILTINS[("element", _elementTypeName.casefold())] = (
         "edelweissfe.elements.displacementtlelement.element:DisplacementTLElement"
     )
+
+# Geometry-only contact elements, whole faces of a contact surface (facets=wholeFace of the surface
+# element generator). They carry neither degrees of freedom nor stiffness of their own.
+for _elementTypeName in [
+    "CONLINE2",
+    "CONLINE3",
+    "CONQUAD4",
+    "CONQUAD8",
+    "CONQUAD9",
+    "CONTRI3",
+    "CONTRI6",
+]:
+    _BUILTINS[("element", _elementTypeName.casefold())] = "edelweissfe.elements.contactelement.element:ContactElement"
 
 # The `provider=edelweiss` materials, one module and one class name per material.
 for _materialName, _materialDotted in {
