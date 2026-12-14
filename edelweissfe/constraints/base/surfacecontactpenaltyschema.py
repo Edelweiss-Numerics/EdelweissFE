@@ -26,8 +26,8 @@
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
 """
-The options shared by the integrated (surface-to-surface) penalty contact constraints, and the contact points of the
-slave surface they choose.
+The options shared by the integrated (surface-to-surface) penalty contact constraints, the contact points of the
+slave surface and the penalty law they choose.
 """
 
 from dataclasses import dataclass
@@ -39,6 +39,7 @@ from edelweissfe.constraints.base.contactpointsatslavenodes import (
 from edelweissfe.constraints.base.contactpointsonslavesurface import (
     ContactPointsOnSlaveSurface,
 )
+from edelweissfe.constraints.base.penaltylaw import PenaltyLaw, penaltyLaw
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.utils.schema import schemaField
@@ -56,7 +57,8 @@ class SurfaceContactPenaltySchema:
     ``contactType`` here -- a dataclass field literally called ``type`` would shadow the builtin,
     which this project's conventions avoid. ``penalty`` is an interface stiffness modulus per unit
     area, multiplied by the area each contact point stands for (its quadrature weight times the facet measure, or the
-    tributary area of a node, each times the out-of-plane extent: :ref:`contact-out-of-plane`).
+    tributary area of a node, each times the out-of-plane extent: :ref:`contact-out-of-plane`). The law of
+    ``type=tabular`` takes its stiffness from its table instead, and no ``penalty`` (:func:`penaltyLawOfTheOptions`).
     """
 
     slaveSurface: str | None = schemaField(
@@ -68,17 +70,34 @@ class SurfaceContactPenaltySchema:
         required=True,
     )
     penalty: float | None = schemaField(
-        description="The numerical penalty value, an interface stiffness modulus per unit slave " "surface area.",
+        description="The numerical penalty value, an interface stiffness modulus per unit slave surface area. "
+        "Required, except with type=tabular, which takes its stiffness from its table and no penalty.",
         dtype=float,
         default=None,
-        required=True,
     )
     contactType: str = schemaField(
-        description="The formulation type: 'linear' (linear force, constant stiffness with jump) "
-        "or 'quadratic' (quadratic force, linear stiffness).",
+        description="The formulation type: 'linear' (linear force, constant stiffness with jump), "
+        "'quadratic' (quadratic force, linear stiffness) or 'tabular' (the pressures of pressureOverclosureTable).",
         dtype=str,
         default="linear",
         optionName="type",
+    )
+    clearance: float = schemaField(
+        description="With type=linear or quadratic: Abaqus' clearance c0 at which the contact pressure is zero "
+        "(*SURFACE BEHAVIOR). A point closes while its gap is below c0, with the force of the law at the gap less c0: "
+        "surfaces that touch carry the force of the penetration c0, separated ones settle at gaps up to c0. "
+        "searchDistance must reach it. 0: a point closes once it penetrates.",
+        dtype=float,
+        default=0.0,
+    )
+    pressureOverclosureTable: str | None = schemaField(
+        description="With type=tabular: a text file of the contact pressure over the overclosure (the negative gap), "
+        "one 'pressure, overclosure' pair per line (the order of Abaqus' *SURFACE BEHAVIOR, "
+        "PRESSURE-OVERCLOSURE=TABULAR), starting at the pressure 0, the overclosures increasing, the pressures not "
+        "decreasing, the last segment rising. The pressure is linear in between and continued with the last slope "
+        "beyond the table. A negative first overclosure is a clearance, as in Abaqus.",
+        dtype=str,
+        default=None,
     )
     nQuadraturePoints: int = schemaField(
         description="The number of quadrature points per slave facet: 1, 3 or 6 for a Tria3 facet "
@@ -110,6 +129,52 @@ class SurfaceContactPenaltySchema:
         dtype=str,
         default="small",
     )
+
+
+def penaltyLawOfTheOptions(
+    configuration: SurfaceContactPenaltySchema, laws: dict, constraintName: str
+) -> tuple[PenaltyLaw, float]:
+    """The penalty law of the options of an integrated contact constraint (``type``, ``clearance``,
+    ``pressureOverclosureTable``, :func:`~edelweissfe.constraints.base.penaltylaw.penaltyLaw`), and the penalty
+    modulus the constraint multiplies the area of each point with: the option ``penalty``, or 1 for a law whose
+    stiffness is its own (:attr:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.takesAPenaltyModulus`), which
+    so sees the area alone.
+
+    Parameters
+    ----------
+    configuration
+        The options of the constraint.
+    laws
+        The laws the constraint accepts, by name.
+    constraintName
+        The name of the constraint, for error messages.
+
+    Returns
+    -------
+    tuple
+        The law, and the penalty modulus.
+    """
+
+    law = penaltyLaw(configuration.contactType, laws, configuration.clearance, configuration.pressureOverclosureTable)
+    if law.takesAPenaltyModulus:
+        if configuration.penalty is None:
+            raise ValueError(f"Constraint '{constraintName}': type={law.name} requires a penalty.")
+        if configuration.penalty <= 0.0:
+            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
+        penalty = configuration.penalty
+    else:
+        if configuration.penalty is not None:
+            raise ValueError(
+                f"Constraint '{constraintName}': type={law.name} takes its stiffness from its table; do not give a "
+                "penalty."
+            )
+        penalty = 1.0
+    if configuration.searchDistance is not None and configuration.searchDistance < law.clearance:
+        raise ValueError(
+            f"Constraint '{constraintName}': the searchDistance {configuration.searchDistance} is smaller than the "
+            f"clearance {law.clearance}, the gap below which a point closes: points that close would not be paired."
+        )
+    return law, penalty
 
 
 #: The kinds of contact points an input file can choose, by the value of the ``contactPoints`` option.

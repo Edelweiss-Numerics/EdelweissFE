@@ -94,7 +94,7 @@ from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
     ForcesOnlyExplicitEvaluation,
 )
 from edelweissfe.constraints.base.frozencontactsearch import FrozenContactSearch
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw, penaltyLawsAndTheTie
+from edelweissfe.constraints.base.penaltylaw import penaltyLawsAndTheTie
 from edelweissfe.constraints.base.penaltysprings import (
     PenaltySprings,
     SpringGradientOnOwnNodes,
@@ -105,6 +105,7 @@ from edelweissfe.constraints.base.penaltysprings import (
 from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
     SurfaceContactPenaltySchema,
     contactPointsOfTheSlaveSurface,
+    penaltyLawOfTheOptions,
 )
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
@@ -349,8 +350,9 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         default=0.0,
     )
     contactType: str = schemaField(
-        description="The penalty law: 'linear' (linear force, constant stiffness with jump) or 'quadratic' "
-        "(quadratic force, linear stiffness), or 'tied': the contact points are tied to the master surface, in "
+        description="The penalty law: 'linear' (linear force, constant stiffness with jump), 'quadratic' "
+        "(quadratic force, linear stiffness) or 'tabular' (the pressures of pressureOverclosureTable), or 'tied': the "
+        "contact points are tied to the master surface, in "
         "tension and compression and in every direction, by linear springs of the penalty stiffness; each point is "
         "paired once, at the first contact search, and the gap or overlap it has then is the state at rest. "
         "searchDistance is then the distance within which points are tied, once: a point beyond it is never tied.",
@@ -465,11 +467,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._masterSurfaceSetName = masterSurface.name
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
-            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-
-        self.law = penaltyLaw(configuration.contactType, penaltyLawsAndTheTie)
+        self.law, self.penalty = penaltyLawOfTheOptions(configuration, penaltyLawsAndTheTie, name)
 
         self.sliding = configuration.sliding.lower()
         if self.sliding != "small":

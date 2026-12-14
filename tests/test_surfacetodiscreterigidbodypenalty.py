@@ -302,6 +302,26 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
             constraint.getSlaveNodalNormalForces(), 1.0e4 * 0.01 * constraint.slave.areas, rtol=1e-6
         )
 
+    def test_a_clearance_and_a_table_of_pressures_press_on_the_rigid_body(self):
+        """The laws of Abaqus' pressure-overclosure relationships against a rigid support 0.005 below the block: with
+        the clearance 0.01, the penalty times the area times 0.005; a table with the clearance 0.01 and the slope 2e4,
+        the area times 100."""
+
+        model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=-0.005)
+        constraint = self._constraint(model, slaveSurface, rigidBody, clearance=0.01)
+        self._forces(constraint, np.zeros(constraint.nDof))
+        # STL files store single-precision coordinates, so the rigid face sits at -0.005 only to ~1e-9.
+        self.assertAlmostEqual(constraint.totalNormalForce / (-1.0e4 * 0.005 * _SIDE**2), 1.0, places=6)
+
+        table = os.path.join(self.directory.name, "table.txt")
+        with open(table, "w") as f:
+            f.write("0.0, -0.01\n200.0, 0.0\n")
+        constraint = self._constraint(
+            model, slaveSurface, rigidBody, penalty=None, contactType="tabular", pressureOverclosureTable=table
+        )
+        self._forces(constraint, np.zeros(constraint.nDof))
+        self.assertAlmostEqual(constraint.totalNormalForce / (-100.0 * _SIDE**2), 1.0, places=6)
+
     def test_open_rigid_surface_is_rejected(self):
         model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=0.01, openSurface=True)
         with self.assertRaises(ValueError):
