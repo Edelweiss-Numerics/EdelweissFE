@@ -208,36 +208,49 @@ Augmented Lagrange (incremental Uzawa)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 With ``augmentedLagrange=True`` (requires ``sliding=small``), each slave carries a persistent
-normal traction multiplier :math:`\lambda_s \leq 0` (a force), and the contact force becomes
+normal traction multiplier :math:`\lambda_s \leq 0` (a force). The normal force is the Macaulay
+bracket of the augmented trial force,
 
 .. math::
 
-   f_n = \lambda_s + f_n^{pen}(g),
+   f_n = \min\big(0,\; \lambda_s + \hat f(g)\big),
+   \qquad
+   \hat f(g) = \begin{cases} f_n^{pen}(g), & g < 0, \\ -f_n^{pen}(-g), & g \geq 0, \end{cases}
 
-with the penalty part :math:`f_n^{pen}` of the chosen law for :math:`g<0` and zero at open gaps.
-Contact is assembled whenever :math:`g < 0` *or* :math:`\lambda_s < 0`; at an open gap with a
-lingering multiplier, the constant force :math:`\lambda_s \boldsymbol{w}` is applied without any
-stiffness, and the multiplier decays within a few increments (see below). Since
-:math:`\lambda_s` is **constant within an increment, it contributes nothing to the tangent and
-cannot destabilize Newton** -- the entire algorithmic character of the penalty method is
-retained.
+at a gap of either sign, where :math:`\hat f` is the penalty law :math:`f_n^{pen}` continued to open
+gaps as an odd function: :math:`\hat f(g) = \kappa\, g` for the linear law and
+:math:`\hat f(g) = -\tfrac{1}{2} \kappa\, g |g|` for the quadratic one, with :math:`\kappa = p A_s`.
+The continuation keeps the force, and its stiffness :math:`\hat f'(g)`, continuous at :math:`g = 0`.
+A point presses while the trial force is compressive: always at a closed gap, and at an open gap as
+long as its multiplier is not used up, i.e. up to :math:`\hat f(g) = -\lambda_s` -- for the linear
+law up to :math:`g = -\lambda_s / \kappa`. Beyond, the point transmits no force, and the friction
+cone :math:`\mu N` closes with it. Without a multiplier the bracket is the penalty law at a closed
+gap and zero at an open one. Since :math:`\lambda_s` is **constant within an increment**, the
+tangent is the stiffness of the penalty law, :math:`\hat f'(g)` where the point presses, and the
+algorithmic character of the penalty method is retained.
 
-On increment acceptance, the multiplier is updated by the *converged penalty force part*
+On increment acceptance, the multiplier is updated to the augmented force of the converged gap
 (incremental Uzawa):
 
 .. math::
 
-   \lambda_s \leftarrow \min\big(0,\; \lambda_s + f_n^{pen}(g_{conv})\big),
+   \lambda_s \leftarrow \min\big(0,\; \lambda_s + \hat f(g_{conv})\big).
 
-with the linear release measure :math:`\kappa\, g_{conv} > 0` at open gaps. The law-dependence of
-the update is essential and easy to get wrong: the textbook update :math:`\lambda \leftarrow
-\lambda + \kappa g` *is* the penalty force only for the linear law, where it transfers the spring
-force to the multiplier in one step. Under the quadratic law the converged gap scales as
-:math:`g \sim -\sqrt{2 N / \kappa}` for a nodal force :math:`N`, so :math:`\kappa g \sim
--\sqrt{2 \kappa N}` overshoots the required traction by :math:`\sqrt{\kappa / (2N)}` -- orders of
-magnitude at practical penalties (observed: per-node multipliers ~100x the nodal force, total
-normal force spiking 40x, cutback cascade). Updating by the penalty *force* restores the
-one-step transfer property for both laws.
+For the linear law, this pair of force and update is the augmented Lagrange of Simo and Laursen
+(Computers & Structures 42, 1992). At a closed gap the update adds the converged penalty *force*,
+and so transfers the spring force to the multiplier in one step under both laws. The textbook
+update :math:`\lambda \leftarrow \lambda + \kappa g` is this force only for the linear law; under
+the quadratic law :math:`\kappa` is a force per area, :math:`\kappa g` is not a force, and its
+magnitude depends on the unit of length. At an open gap the update releases the multiplier by the
+same continued law, so the multiplier is a force under both laws, and a multiplier is released
+(set to zero) once the trial force turns tensile; it never becomes tensile itself. A multiplier
+:math:`\lambda_s < 0` is a fixed point of the update only at :math:`g = 0`: the converged
+multipliers satisfy the contact conditions exactly, whatever the penalty.
+
+Under the quadratic law the continuation is as soft near :math:`g = 0` as the law itself: a
+multiplier presses across an open gap up to :math:`g = \sqrt{2 |\lambda_s| / \kappa}`, the
+penetration the pure penalty law would need for the same force. The update of the quadratic law
+uses the same construction as Simo and Laursen's for the linear one; it is not part of their work.
 
 Consequences: at fixed penalty the penetration is driven toward zero over the increments (the
 multiplier progressively carries the load), so the **penalty can be reduced by an order of
@@ -1814,8 +1827,12 @@ key physical invariants:
   curved hexa20 mesh; the corner reduction's chord sagitta acts as artificial gap and
   underestimates the total contact force considerably in the committed configuration.
 * **Augmented Lagrange**: at a 10x reduced penalty, the AL solution is closer to a stiff
-  pure-penalty reference than a pure penalty at the same reduced value; one-step force-transfer
-  and clamping of the Uzawa update are unit-checked.
+  pure-penalty reference than a pure penalty at the same reduced value. The Macaulay bracket and
+  the Uzawa update are checked point by point for both laws (the penalty law without a multiplier,
+  the reach of a multiplier across an open gap, continuity at the contact point, the update as a
+  force in every unit system), and on two blocks pressed together the linear multipliers converge
+  to the exact pressure of rigid contact at a soft penalty and are released once the blocks are
+  pulled apart (``tests/test_contact_augmented_lagrange.py``).
 
 Known, deliberate limitations: no self-contact (slave and master surfaces must not share nodes --
 enforced at construction); single assigned facet per slave and increment; pointwise pressure
