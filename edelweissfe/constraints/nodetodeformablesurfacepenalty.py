@@ -32,10 +32,9 @@ master surface, both represented by flat contact facet elements (:mod:`~edelweis
 contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`).
 The slave surface's nodes act as the contact points; each slave node's penalty force is weighted by
 its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets, evaluated
-in the reference configuration, times the thickness of their sections in a plane model), so ``penalty`` has the
-meaning of an interface stiffness modulus per unit area, and the contact response converges under slave surface
-refinement. An axisymmetric model is refused: use
-:mod:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty` with ``contactPoints=nodes`` there.
+in the reference configuration, times the thickness of their sections in a plane model, or its consistent share of
+the rings of its facets in an axisymmetric model), so ``penalty`` has the meaning of an interface stiffness modulus
+per unit area, and the contact response converges under slave surface refinement.
 
 This constraint is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: if either surface's
 source solid elements are refined mid-run (e.g. by :mod:`~edelweissfe.modelmodifiers.adaptivity.
@@ -285,7 +284,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     The slave side is itself a contact facet surface: the constraint's contact points are the
     unique nodes of the ``slaveSurface`` element set, and each node's penalty force is weighted by
     its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets,
-    evaluated in the reference configuration, times the thickness of their sections in a plane model, see
+    evaluated in the reference configuration, times the thickness of their sections in a plane model, or its
+    consistent share of the rings of its facets in an axisymmetric model, see
     :func:`~edelweissfe.constraints.base.contactpointsatslavenodes.tributaryAreasOfSlaveNodes`). ``penalty`` is thus
     an interface stiffness modulus per unit area, the assembled forces approximate a contact *pressure* distribution,
     and the contact response is insensitive to slave surface refinement.
@@ -366,13 +366,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     ):
         super().__init__(name, model)
 
-        if model.axisymmetric:
-            raise NotImplementedError(
-                f"Constraint '{name}': nodeToDeformableSurfacePenalty is not verified in an axisymmetric model; use "
-                "surfaceToDeformableSurfacePenalty (contactPoints=nodes for node-based contact), whose contact points "
-                "stand for the areas of their rings."
-            )
-
         self.name = name
         self.journal = journal
         self._lastSeenTopologyVersion = model.topology.version
@@ -383,8 +376,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.slaveFacetElements = list(slaveSurface)
         self.facetElements = list(masterSurface)
 
-        # The contact points are the unique slave surface nodes, each weighted by its tributary area, times the
-        # thickness of the sections in a plane model.
+        # The contact points are the unique slave surface nodes, each weighted by its tributary area: times the
+        # thickness of the sections in a plane model, its share of the rings in an axisymmetric one.
         self.slaveNodes, self.tributaryAreas = tributaryAreasOfSlaveNodes(self.slaveFacetElements, model)
         self.nSlaves = len(self.slaveNodes)
 
