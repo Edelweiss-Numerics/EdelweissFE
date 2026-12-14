@@ -98,10 +98,9 @@ def test_element_shape_functions_are_those_of_isoparametricshapes(shape):
         np.testing.assert_allclose(dNdXi(*xi), dNIso.T, rtol=1e-13, atol=1e-14)
 
 
-@pytest.mark.parametrize(
-    "faceType, shape", [("quad4", "quad4"), ("quad8", "quad8"), ("line2", "bar2"), ("line3", "bar3")]
-)
-def test_parent_face_shape_functions_are_those_of_isoparametricshapes(faceType, shape):
-    points = np.random.default_rng(2).uniform(-1.0, 1.0, size=(4, 3, NODE_PARAMETRIC_COORDINATES[shape].shape[1]))
-    np.testing.assert_array_equal(PARENT_FACE_PARAMETRIC_COORDS[faceType], NODE_PARAMETRIC_COORDINATES[shape])
-    np.testing.assert_allclose(parentFaceShapeFunctions(faceType, points), shapeFunctions(shape, points), rtol=1e-14)
+@pytest.mark.parametrize("faceType", PARENT_FACE_PARAMETRIC_COORDS)
+def test_parent_face_shape_functions_are_those_of_isoparametricshapes(faceType):
+    """A parent face is named by its shape, and its shape functions are those of that shape."""
+    points = np.random.default_rng(2).uniform(-1.0, 1.0, size=(4, 3, NODE_PARAMETRIC_COORDINATES[faceType].shape[1]))
+    np.testing.assert_array_equal(PARENT_FACE_PARAMETRIC_COORDS[faceType], NODE_PARAMETRIC_COORDINATES[faceType])
+    np.testing.assert_array_equal(parentFaceShapeFunctions(faceType, points), shapeFunctions(faceType, points))

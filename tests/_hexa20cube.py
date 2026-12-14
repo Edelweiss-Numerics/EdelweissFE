@@ -80,7 +80,11 @@ def _hexa20Coordinates(yOffset: float) -> list:
 
 
 def twoBlockModel(
-    journal, penetration: float, nodalWeights: str = "facetConsistent", origin: np.ndarray | None = None
+    journal,
+    penetration: float,
+    nodalWeights: str = "facetConsistent",
+    origin: np.ndarray | None = None,
+    facets: str = "triangulated",
 ) -> tuple:
     """Two hexa20 cubes meeting at y = 0, the lower one overlapping the upper by
     ``penetration``, with the lower block's Ymax face as slave and the upper block's Ymin face
@@ -96,6 +100,9 @@ def twoBlockModel(
         The nodal weights of the contact facets.
     origin
         Where the corner of the two cubes at the origin is moved, e.g. far from the origin of the coordinates.
+    facets
+        The surface element generator's discretization of both surfaces: 'triangulated' (the midside triangulation)
+        or 'wholeFace'.
 
     Returns
     -------
@@ -123,7 +130,13 @@ def twoBlockModel(
         model.surfaces["masterFace"] = {_YMIN: ElementSet("m", [elements["upper"]])}
         model.surfaces["slaveFace"] = {_YMAX: ElementSet("s", [elements["lower"]])}
 
-        masterSetName, _ = buildContactFacets(model, "masterFace", "mst", "midside", nodalWeights, journal)
-        slaveSetName, _ = buildContactFacets(model, "slaveFace", "slv", "midside", nodalWeights, journal)
+        # A face kept whole is not triangulated.
+        triangulation = "midside" if facets == "triangulated" else "corner"
+        masterSetName, _ = buildContactFacets(
+            model, "masterFace", "mst", triangulation, nodalWeights, journal, facets=facets
+        )
+        slaveSetName, _ = buildContactFacets(
+            model, "slaveFace", "slv", triangulation, nodalWeights, journal, facets=facets
+        )
 
     return model, model.elementSets[slaveSetName], model.elementSets[masterSetName]

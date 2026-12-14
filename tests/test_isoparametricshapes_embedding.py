@@ -17,6 +17,7 @@ from edelweissfe.utils.isoparametricshapes import (
     SIMPLEX_SHAPES,
     inverseMapping,
     shapeFunctionsAndDerivatives,
+    shapeFunctionSecondDerivatives,
 )
 
 SHAPES = list(NODE_PARAMETRIC_COORDINATES)
@@ -51,6 +52,27 @@ def test_derivatives_match_finite_differences(shape):
             2 * h
         )
         np.testing.assert_allclose(dN[:, d], num, atol=1e-8)
+
+
+@pytest.mark.parametrize("shape", ["bar2", "bar3", "quad4", "quad8", "quad9"])
+def test_second_derivatives_match_finite_differences(shape):
+    """The closest-point projection onto a curved contact face needs them (its Newton matrix)."""
+    dim = NODE_PARAMETRIC_COORDINATES[shape].shape[1]
+    xi = np.full(dim, 0.2) + 0.05 * np.arange(dim)
+    d2N = shapeFunctionSecondDerivatives(shape, xi)
+    h = 1e-6
+    for d in range(dim):
+        e = np.zeros(dim)
+        e[d] = h
+        num = (shapeFunctionsAndDerivatives(shape, xi + e)[1] - shapeFunctionsAndDerivatives(shape, xi - e)[1]) / (
+            2 * h
+        )
+        np.testing.assert_allclose(d2N[:, :, d], num, atol=1e-8)
+    np.testing.assert_allclose(d2N.sum(axis=0), 0.0, atol=1e-13)
+    points = np.random.default_rng(4).uniform(-1.0, 1.0, size=(4, 3, dim))
+    d2NOfPoints = shapeFunctionSecondDerivatives(shape, points)
+    for index in np.ndindex(points.shape[:-1]):
+        np.testing.assert_allclose(d2NOfPoints[index], shapeFunctionSecondDerivatives(shape, points[index]), atol=1e-15)
 
 
 @pytest.mark.parametrize("shape", SHAPES)
