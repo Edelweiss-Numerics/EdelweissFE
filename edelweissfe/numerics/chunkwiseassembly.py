@@ -87,17 +87,18 @@ def assembleChunkByChunk(
     ofEntity = locations.ofEntity
     nDof = locations.numbering.nDof
 
-    def sumOfChunk(chunk) -> np.ndarray:
+    def sumOfChunk(chunk) -> tuple[int, int, np.ndarray]:
         dofsOfEntities = [ofEntity[entity] for entity in chunk]
         # Memory the sum never touches costs nothing: np.zeros has the operating system hand it out on first use.
         sums = np.zeros((nVectors, nDof))
+        rangeOfDofs = np.array([nDof, 0], dtype=np.intp)
         buffer = np.empty((nVectors, max((len(dofs) for dofs in dofsOfEntities), default=0)))
         for entity, dofs in zip(chunk, dofsOfEntities):
             contributions = buffer[:, : len(dofs)]
             contributions[:] = 0.0
             computeContributions(entity, *contributions)
-            addAtDofs(sums, dofs, buffer)
-        return sums
+            addAtDofs(sums, dofs, buffer, rangeOfDofs)
+        return *rangeOfDofs.tolist(), sums
 
     sumsOfChunks = forEachChunk(entities, sumOfChunk)
     if not isinstance(sumsOfChunks, list):
@@ -107,11 +108,15 @@ def assembleChunkByChunk(
     targets = [vector.asPlainArray() for vector in vectors]
 
     def addSumsOfChunks(partsOfTheVectors):
-        for part in partsOfTheVectors:
-            for sums in sumsOfChunks:
-                for target, sumOfVector in zip(targets, sums):
-                    target[part] += sumOfVector[part]
+        for firstOfPart in partsOfTheVectors:
+            for first, end, sums in sumsOfChunks:
+                # only where the chunk added something: the rest is zero, and reading it would have the operating system
+                # hand out the memory the sum never touched
+                part = slice(max(first, firstOfPart), min(end, firstOfPart + DOFS_PER_PART))
+                if part.start < part.stop:
+                    for target, sumOfVector in zip(targets, sums):
+                        target[part] += sumOfVector[part]
 
-    forEachChunk([slice(first, first + DOFS_PER_PART) for first in range(0, nDof, DOFS_PER_PART)], addSumsOfChunks)
+    forEachChunk(list(range(0, nDof, DOFS_PER_PART)), addSumsOfChunks)
 
     return vectors

@@ -85,9 +85,21 @@ def test_the_vectors_are_the_sums_over_the_entities(dtype, nChunks):
         np.testing.assert_allclose(vector.asPlainArray(), expectedVector, rtol=0.0, atol=1e-12)
 
 
+def test_the_range_of_the_degrees_of_freedom_is_widened():
+    vectors, rangeOfDofs = np.zeros((1, 9)), np.array([9, 0])
+    addAtDofs(vectors, np.array([4, 2, 4]), np.array([[1.0, 2.0, 3.0]]), rangeOfDofs)
+    addAtDofs(vectors, np.array([6]), np.array([[5.0]]), rangeOfDofs)
+    np.testing.assert_array_equal(vectors, [[0.0, 0.0, 2.0, 0.0, 4.0, 0.0, 5.0, 0.0, 0.0]])
+    assert rangeOfDofs.tolist() == [2, 7]
+
+
 def test_rows_shorter_than_the_degrees_of_freedom_are_refused():
-    vectors = np.zeros((1, 4))
+    vectors, rangeOfDofs = np.zeros((1, 4)), np.array([4, 0])
     with pytest.raises(ValueError, match="one row of values per vector"):
-        addAtDofs(vectors, np.array([0, 1, 2]), np.zeros((1, 2)))
+        addAtDofs(vectors, np.array([0, 1, 2]), np.zeros((1, 2)), rangeOfDofs)
     with pytest.raises(ValueError, match="one row of values per vector"):
-        addAtDofs(vectors, np.array([0, 1]), np.zeros((2, 2)))
+        addAtDofs(vectors, np.array([0, 1]), np.zeros((2, 2)), rangeOfDofs)
+    with pytest.raises(TypeError, match="32 or 64 bit integers"):
+        addAtDofs(vectors, np.array([0.0, 1.0]), np.zeros((1, 2)), rangeOfDofs)
+    with pytest.raises(TypeError, match="contiguous arrays of doubles"):
+        addAtDofs(vectors, np.array([0, 1]), np.zeros((1, 2), dtype=np.float32), rangeOfDofs)
