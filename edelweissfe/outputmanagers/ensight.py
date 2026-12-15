@@ -121,6 +121,13 @@ class EnsightPerNodeSchema:
         default=None,
         required=True,
     )
+    name: str | None = schemaField(
+        description="Name of the Ensight variable; the name of the field output if not given. Field outputs "
+        "on different element sets written under the same name form one variable, defined on each of their "
+        "parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).",
+        dtype=str,
+        default=None,
+    )
 
 
 @dataclass(frozen=True)
@@ -132,6 +139,13 @@ class EnsightPerElementSchema:
         dtype=str,
         default=None,
         required=True,
+    )
+    name: str | None = schemaField(
+        description="Name of the Ensight variable; the name of the field output if not given. Field outputs "
+        "on different element sets written under the same name form one variable, defined on each of their "
+        "parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).",
+        dtype=str,
+        default=None,
     )
 
 
@@ -146,6 +160,13 @@ class EnsightPerQuadraturePointSchema:
         dtype=str,
         default=None,
         required=True,
+    )
+    name: str | None = schemaField(
+        description="Name of the Ensight variable; the name of the field output if not given. Field outputs "
+        "on different element sets written under the same name form one variable, defined on each of their "
+        "parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).",
+        dtype=str,
+        default=None,
     )
 
 
@@ -1049,17 +1070,17 @@ class OutputManager(OutputManagerBase):
         current geometry parts. Called at setup and again whenever the mesh changes (AMR)."""
         for definition in self._perNodeDefs:
             fieldOutput = self._fieldOutputController.fieldOutputs[definition.fieldOutput]
-            name = fieldOutput.name.replace(" ", "_")
+            name = (definition.name or fieldOutput.name).replace(" ", "_")
             self.createPerNodeOutput(fieldOutput, self._configPart, name, transient=self._transientCfg)
 
         for definition in self._perElementDefs:
             fieldOutput = self._fieldOutputController.fieldOutputs[definition.fieldOutput]
-            name = fieldOutput.name.replace(" ", "_")
+            name = (definition.name or fieldOutput.name).replace(" ", "_")
             self.createPerElementOutput(fieldOutput, self._configPart, name, transient=self._transientCfg)
 
         for definition in self._perQuadraturePointDefs:
             fieldOutput = self._fieldOutputController.fieldOutputs[definition.fieldOutput]
-            name = fieldOutput.name.replace(" ", "_")
+            name = (definition.name or fieldOutput.name).replace(" ", "_")
             self.createPerQuadraturePointOutput(fieldOutput, name)
 
     def _rebuildForMeshChange(self):
@@ -1074,6 +1095,35 @@ class OutputManager(OutputManagerBase):
         self.geometryParts = self._createGeometryParts(1)
         self._resolveConfigPart()
         self._buildVariableJobs()
+
+    @staticmethod
+    def _checkPartOfVariable(jobs: list[dict], name: str, part: EnsightUnstructuredPart, varSize: int):
+        """Check a further part of an Ensight variable: field outputs written under one name form one variable, which
+        is defined at most once on each part and has one size.
+
+        Parameters
+        ----------
+        jobs
+            The jobs of the variable so far.
+        name
+            The name of the variable.
+        part
+            The part of the new job.
+        varSize
+            The size of the variable in the new job.
+        """
+
+        for job in jobs:
+            if job["part"] is part:
+                raise Exception(
+                    "Ensight variable {:} is defined more than once on part {:}".format(name, part.description)
+                )
+            if job["varSize"] != varSize:
+                raise Exception(
+                    "Ensight variable {:} has {:} component(s) on part {:} but {:} on part {:}".format(
+                        name, varSize, part.description, job["varSize"], job["part"].description
+                    )
+                )
 
     def createPerElementOutput(
         self,
@@ -1135,8 +1185,6 @@ class OutputManager(OutputManagerBase):
 
         if not name:
             name = fieldOutput.name
-        if name in self._transientPerElementVariableJobs:
-            raise Exception("Ensight variable {:} is defined more than once".format(name))
 
         if not isinstance(fieldOutput, ElementFieldOutput):
             raise Exception("Quadrature point output {:} requires an element field output".format(name))
@@ -1199,6 +1247,7 @@ class OutputManager(OutputManagerBase):
             nComponents = np.size(fieldOutput.getLastResult()) // nEntries
             varSize = 3 if self.model.domainSize == 2 and nComponents == 2 else nComponents
 
+        self._checkPartOfVariable(self._transientPerElementVariableJobs[name], name, part, varSize)
         self._transientPerElementVariableJobs[name].append(
             {
                 "fieldOutput": fieldOutput,
@@ -1265,6 +1314,7 @@ class OutputManager(OutputManagerBase):
             )
 
         if transient:
+            self._checkPartOfVariable(self._transientPerNodeVariableJobs[name], name, part, varSize)
             self._transientPerNodeVariableJobs[variableJob["name"]].append(variableJob)
         else:
             raise Exception("Only transient per node outputs are supported!")
