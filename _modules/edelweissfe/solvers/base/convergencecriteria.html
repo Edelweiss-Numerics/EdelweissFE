@@ -255,7 +255,9 @@
 <span class="sd">    A field with :math:`r_{\\max} \\leq R_l \\, \\tilde{q}` is converged irrespective of the correction (linear case),</span>
 <span class="sd">    whether it carries flux or not. Otherwise, a field whose current spatial average flux is below</span>
 <span class="sd">    :math:`\\varepsilon \\, \\tilde{q}` carries no flux; it is converged if</span>
-<span class="sd">    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}`.</span>
+<span class="sd">    :math:`r_{\\max} \\leq \\varepsilon \\, \\tilde{q}` or, failing that, if</span>
+<span class="sd">    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}` (Abaqus' "criterion for residual force when there is</span>
+<span class="sd">    zero flux" and "criterion for displacement correction when there is zero flux").</span>
 
 <span class="sd">    The criterion is formulated for fields; the scalar variables are checked by the ``legacy`` criterion.</span>
 
@@ -288,16 +290,22 @@
 <span class="sd">    correction</span>
 <span class="sd">        The largest absolute correction :math:`c_{\\max}`.</span>
 <span class="sd">    correctionConverged</span>
-<span class="sd">        True if the correction criterion is satisfied.</span>
+<span class="sd">        True if the correction criterion is satisfied, or if the field needs no correction criterion (see</span>
+<span class="sd">        ``correctionChecked``).</span>
 <span class="sd">    indexOfLargestResidual</span>
 <span class="sd">        The index of :math:`r_{\\max}` in the dof vector of the field.</span>
+<span class="sd">    correctionChecked</span>
+<span class="sd">        False if the field is converged by its residual alone, irrespective of its correction (the linear case and</span>
+<span class="sd">        the zero flux residual criterion of the ``abaqus`` criterion): ``correctionConverged`` is then True without a</span>
+<span class="sd">        check of the correction, and the iteration table marks it ``-`` instead of ``✓``.</span>
 <span class="sd">    """</span>
 
     <span class="n">fluxResidual</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">fluxResidualConverged</span><span class="p">:</span> <span class="nb">bool</span>
     <span class="n">correction</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">correctionConverged</span><span class="p">:</span> <span class="nb">bool</span>
-    <span class="n">indexOfLargestResidual</span><span class="p">:</span> <span class="nb">int</span></div>
+    <span class="n">indexOfLargestResidual</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">correctionChecked</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span></div>
 
 
 
@@ -749,9 +757,15 @@
         <span class="c1"># field before the onset of damage, whose residual is round-off or exactly zero) has nothing left to iterate</span>
         <span class="c1"># on, even if its correction is pure round-off of the size of its increment.</span>
         <span class="k">if</span> <span class="n">fluxResidual</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">linearResidualTolerance</span> <span class="o">*</span> <span class="n">timeAveragedFlux</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">FieldConvergence</span><span class="p">(</span><span class="n">fluxResidual</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">correction</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">indexOfMax</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">FieldConvergence</span><span class="p">(</span><span class="n">fluxResidual</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">correction</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">indexOfMax</span><span class="p">,</span> <span class="n">correctionChecked</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
+        <span class="c1"># A field without flux is converged by its residual alone if that is below epsilon q~ (Abaqus' zero flux</span>
+        <span class="c1"># residual criterion); only if it is not is its correction checked, against C_epsilon du_max. Without the</span>
+        <span class="c1"># residual criterion, a field that has not moved (du_max = 0, e.g., in the zero increment) and whose residual</span>
+        <span class="c1"># is round-off above the linear case would never converge.</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_carriesFlux</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">spatialAveragedFlux</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">fluxResidual</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">zeroFluxThreshold</span> <span class="o">*</span> <span class="n">timeAveragedFlux</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">FieldConvergence</span><span class="p">(</span><span class="n">fluxResidual</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">correction</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">indexOfMax</span><span class="p">,</span> <span class="n">correctionChecked</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
             <span class="n">correctionConverged</span> <span class="o">=</span> <span class="n">ddU</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">correction</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">zeroFluxCorrectionTolerance</span> <span class="o">*</span> <span class="n">largestIncrement</span>
             <span class="k">return</span> <span class="n">FieldConvergence</span><span class="p">(</span><span class="n">fluxResidual</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">correction</span><span class="p">,</span> <span class="n">correctionConverged</span><span class="p">,</span> <span class="n">indexOfMax</span><span class="p">)</span>
 

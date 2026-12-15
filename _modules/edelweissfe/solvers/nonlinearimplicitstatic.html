@@ -478,7 +478,8 @@
         <span class="n">description</span><span class="o">=</span><span class="s2">"abaqus criterion: I_p, the iteration from which on R_p is used."</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">9</span>
     <span class="p">)</span>
     <span class="n">abaqusZeroFluxThreshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">schemaField</span><span class="p">(</span>
-        <span class="n">description</span><span class="o">=</span><span class="s2">"abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux."</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, "</span>
+        <span class="s2">"and below which the residual of a field without flux is converged."</span><span class="p">,</span>
         <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span>
         <span class="n">default</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">,</span>
     <span class="p">)</span>

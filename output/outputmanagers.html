@@ -343,6 +343,10 @@ elements with 3 points per direction) are left out. The part is rebuilt after a 
 <td><p>str (required)</p></td>
 <td><p>Name of the result, defined on an elSet (also for perNode results!)</p></td>
 </tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">name</span></code></td>
+<td><p>str, default=None</p></td>
+<td><p>Name of the Ensight variable; the name of the field output if not given. Field outputs on different element sets written under the same name form one variable, defined on each of their parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).</p></td>
+</tr>
 </tbody>
 </table>
 <table class="docutils align-default" id="id4">
@@ -358,6 +362,10 @@ elements with 3 points per direction) are left out. The part is rebuilt after a 
 <td><p>str (required)</p></td>
 <td><p>Name of the result, defined on an elSet (also for perNode results!)</p></td>
 </tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">name</span></code></td>
+<td><p>str, default=None</p></td>
+<td><p>Name of the Ensight variable; the name of the field output if not given. Field outputs on different element sets written under the same name form one variable, defined on each of their parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).</p></td>
+</tr>
 </tbody>
 </table>
 <table class="docutils align-default" id="id5">
@@ -372,6 +380,10 @@ elements with 3 points per direction) are left out. The part is rebuilt after a 
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">fieldOutput</span></code></td>
 <td><p>str (required)</p></td>
 <td><p>Name of an element result at all quadrature points of quadrilaterals or hexahedra, e.g. quadraturePoint=0:4 for CPE8R, 0:9 for CPE8, 0:8 for C3D20R, 0:27 for C3D20; written on a separate part, which splits each element into linear sub-elements, one per quadrature point</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">name</span></code></td>
+<td><p>str, default=None</p></td>
+<td><p>Name of the Ensight variable; the name of the field output if not given. Field outputs on different element sets written under the same name form one variable, defined on each of their parts (e.g. the displacement on every part, for a postprocessor to deform the parts with).</p></td>
 </tr>
 </tbody>
 </table>

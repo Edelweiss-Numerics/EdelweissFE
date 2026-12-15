@@ -167,7 +167,8 @@
 
 <span class="sd">One column per field (and one for the scalar variables, if any), each showing the largest flux residual</span>
 <span class="sd">:math:`\\|R\\|_\\infty` and the largest correction :math:`\\|\\Delta\\Delta U\\|_\\infty` of the iteration, marked ``✓``</span>
-<span class="sd">once the convergence criterion is met. Linear solvers that report per-solve diagnostics (see</span>
+<span class="sd">once the convergence criterion is met. A correction marked ``-`` was not checked: the field is converged by its</span>
+<span class="sd">residual alone (see :attr:`~edelweissfe.solvers.base.convergencecriteria.FieldConvergence.correctionChecked`). Linear solvers that report per-solve diagnostics (see</span>
 <span class="sd">:attr:`~edelweissfe.linsolve.base.LinearSolver.reportsSolveSummary`) get one more column with the solver's</span>
 <span class="sd">iteration count and achieved residual.</span>
 
@@ -253,7 +254,7 @@
                 <span class="n">column</span><span class="o">.</span><span class="n">fluxResidual</span><span class="p">,</span>
                 <span class="s2">"✓"</span> <span class="k">if</span> <span class="n">column</span><span class="o">.</span><span class="n">fluxResidualConverged</span> <span class="k">else</span> <span class="s2">" "</span><span class="p">,</span>
                 <span class="n">column</span><span class="o">.</span><span class="n">correction</span><span class="p">,</span>
-                <span class="s2">"✓"</span> <span class="k">if</span> <span class="n">column</span><span class="o">.</span><span class="n">correctionConverged</span> <span class="k">else</span> <span class="s2">" "</span><span class="p">,</span>
+                <span class="p">(</span><span class="s2">"✓"</span> <span class="k">if</span> <span class="n">column</span><span class="o">.</span><span class="n">correctionChecked</span> <span class="k">else</span> <span class="s2">"-"</span><span class="p">)</span> <span class="k">if</span> <span class="n">column</span><span class="o">.</span><span class="n">correctionConverged</span> <span class="k">else</span> <span class="s2">" "</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="n">fieldColumns</span>
         <span class="p">)</span>

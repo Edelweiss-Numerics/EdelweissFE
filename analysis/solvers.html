@@ -2044,7 +2044,7 @@ cannot switch abruptly either, as a tangent of materials switching between loadi
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxThreshold</span></code></td>
 <td><p>float, default=1e-05</p></td>
-<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.</p></td>
+<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, and below which the residual of a field without flux is converged.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxCorrectionTolerance</span></code></td>
 <td><p>float, default=0.001</p></td>
@@ -2448,7 +2448,7 @@ cannot switch abruptly either, as a tangent of materials switching between loadi
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxThreshold</span></code></td>
 <td><p>float, default=1e-05</p></td>
-<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.</p></td>
+<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, and below which the residual of a field without flux is converged.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxCorrectionTolerance</span></code></td>
 <td><p>float, default=0.001</p></td>
@@ -3634,7 +3634,7 @@ arguments alike.</p>
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxThreshold</span></code></td>
 <td><p>float, default=1e-05</p></td>
-<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.</p></td>
+<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, and below which the residual of a field without flux is converged.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxCorrectionTolerance</span></code></td>
 <td><p>float, default=0.001</p></td>
@@ -5124,7 +5124,7 @@ the module documentation.</p>
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxThreshold</span></code></td>
 <td><p>float, default=1e-05</p></td>
-<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.</p></td>
+<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, and below which the residual of a field without flux is converged.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxCorrectionTolerance</span></code></td>
 <td><p>float, default=0.001</p></td>
@@ -5584,7 +5584,7 @@ initial-acceleration solve evaluate the elements in parallel.</p>
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxThreshold</span></code></td>
 <td><p>float, default=1e-05</p></td>
-<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.</p></td>
+<td><p>abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, and below which the residual of a field without flux is converged.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">abaqusZeroFluxCorrectionTolerance</span></code></td>
 <td><p>float, default=0.001</p></td>
@@ -5836,7 +5836,9 @@ flux, <span class="math notranslate nohighlight">\(\tilde{q}\)</span> is the tim
 <p>A field with <span class="math notranslate nohighlight">\(r_{\max} \leq R_l \, \tilde{q}\)</span> is converged irrespective of the correction (linear case),
 whether it carries flux or not. Otherwise, a field whose current spatial average flux is below
 <span class="math notranslate nohighlight">\(\varepsilon \, \tilde{q}\)</span> carries no flux; it is converged if
-<span class="math notranslate nohighlight">\(c_{\max} \leq C_\varepsilon \, \Delta u_{\max}\)</span>.</p>
+<span class="math notranslate nohighlight">\(r_{\max} \leq \varepsilon \, \tilde{q}\)</span> or, failing that, if
+<span class="math notranslate nohighlight">\(c_{\max} \leq C_\varepsilon \, \Delta u_{\max}\)</span> (Abaqus’ “criterion for residual force when there is
+zero flux” and “criterion for displacement correction when there is zero flux”).</p>
 <p>The criterion is formulated for fields; the scalar variables are checked by the <code class="docutils literal notranslate"><span class="pre">legacy</span></code> criterion.</p>
 <p>Not implemented: the estimate of the next correction from the convergence rate (Abaqus accepts an increment
 if it predicts a small enough correction), and the detection of inactive regions for the spatial average.
@@ -6160,7 +6162,7 @@ nothing: one whose declaration is still None cannot be checkpointed.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.convergencecriteria.FieldConvergence">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.solvers.base.convergencecriteria.</span></span><span class="sig-name descname"><span class="pre">FieldConvergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fluxResidual</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fluxResidualConverged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">correction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">correctionConverged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexOfLargestResidual</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/convergencecriteria.html#FieldConvergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.convergencecriteria.FieldConvergence" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.solvers.base.convergencecriteria.</span></span><span class="sig-name descname"><span class="pre">FieldConvergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fluxResidual</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fluxResidualConverged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">correction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">correctionConverged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexOfLargestResidual</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">correctionChecked</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/convergencecriteria.html#FieldConvergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.convergencecriteria.FieldConvergence" title="Link to this definition"></a></dt>
 <dd><p>The convergence state of one field in one iteration.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -6168,8 +6170,12 @@ nothing: one whose declaration is still None cannot be checkpointed.</p>
 <li><p><strong>fluxResidual</strong> (<em>float</em>) – The largest absolute flux residual <span class="math notranslate nohighlight">\(r_{\max}\)</span>.</p></li>
 <li><p><strong>fluxResidualConverged</strong> (<em>bool</em>) – True if the flux residual criterion is satisfied.</p></li>
 <li><p><strong>correction</strong> (<em>float</em>) – The largest absolute correction <span class="math notranslate nohighlight">\(c_{\max}\)</span>.</p></li>
-<li><p><strong>correctionConverged</strong> (<em>bool</em>) – True if the correction criterion is satisfied.</p></li>
+<li><p><strong>correctionConverged</strong> (<em>bool</em>) – True if the correction criterion is satisfied, or if the field needs no correction criterion (see
+<code class="docutils literal notranslate"><span class="pre">correctionChecked</span></code>).</p></li>
 <li><p><strong>indexOfLargestResidual</strong> (<em>int</em>) – The index of <span class="math notranslate nohighlight">\(r_{\max}\)</span> in the dof vector of the field.</p></li>
+<li><p><strong>correctionChecked</strong> (<em>bool</em>) – False if the field is converged by its residual alone, irrespective of its correction (the linear case and
+the zero flux residual criterion of the <code class="docutils literal notranslate"><span class="pre">abaqus</span></code> criterion): <code class="docutils literal notranslate"><span class="pre">correctionConverged</span></code> is then True without a
+check of the correction, and the iteration table marks it <code class="docutils literal notranslate"><span class="pre">-</span></code> instead of <code class="docutils literal notranslate"><span class="pre">✓</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
@@ -6368,7 +6374,8 @@ broken ones.</p>
 <p id="module-edelweissfe.solvers.base.convergencetable">The table of the Newton-Raphson iterations that the implicit solvers write to the journal.</p>
 <p>One column per field (and one for the scalar variables, if any), each showing the largest flux residual
 <span class="math notranslate nohighlight">\(\|R\|_\infty\)</span> and the largest correction <span class="math notranslate nohighlight">\(\|\Delta\Delta U\|_\infty\)</span> of the iteration, marked <code class="docutils literal notranslate"><span class="pre">✓</span></code>
-once the convergence criterion is met. Linear solvers that report per-solve diagnostics (see
+once the convergence criterion is met. A correction marked <code class="docutils literal notranslate"><span class="pre">-</span></code> was not checked: the field is converged by its
+residual alone (see <code class="xref py py-attr docutils literal notranslate"><span class="pre">correctionChecked</span></code>). Linear solvers that report per-solve diagnostics (see
 <a class="reference internal" href="../developer/linsolveapi.html#edelweissfe.linsolve.base.LinearSolver.reportsSolveSummary" title="edelweissfe.linsolve.base.LinearSolver.reportsSolveSummary"><code class="xref py py-attr docutils literal notranslate"><span class="pre">reportsSolveSummary</span></code></a>) get one more column with the solver’s
 iteration count and achieved residual.</p>
 <p>The rows are written with <a class="reference internal" href="../developer/journal.html#edelweissfe.journal.journal.Journal.preformatted" title="edelweissfe.journal.journal.Journal.preformatted"><code class="xref py py-meth docutils literal notranslate"><span class="pre">preformatted()</span></code></a>, so they are never wrapped,
