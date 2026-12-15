@@ -89,7 +89,15 @@ solution and increment, and a force buffer the elements write into -- and places
 into the shared scatter buffer in a single indexed assignment. Per element, nothing shared is
 touched. The positions each chunk writes to are precomputed once, in
 :func:`~edelweissfe.solvers.base.parallelelementcomputation._chunkedGatherPlan`, and reused for as
-long as the mesh and the degree-of-freedom layout stay the same.
+long as the mesh and the degree-of-freedom layout stay the same. The shared buffer holds the elements alone: in a model with
+particles, whose kernel functions change as they move, the layout is made anew in every increment, and one of all
+entities would cost more than the elements.
+
+The particles of a meshfree model need another scheme. A particle in 3D couples some hundred nodes, so a buffer with a
+part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
+thread soon takes longer than the particles themselves.
+:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it goes,
+and adds these at the end, in parallel.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.
