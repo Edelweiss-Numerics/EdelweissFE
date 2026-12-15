@@ -1336,13 +1336,12 @@
 
         <span class="n">prescribed</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">dirichlet</span> <span class="ow">in</span> <span class="n">stepActions</span><span class="p">[</span><span class="s2">"dirichlet"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">dirichlet</span><span class="o">.</span><span class="n">active</span><span class="p">:</span>
-                <span class="k">continue</span>
             <span class="c1"># the node set may have grown in place (adaptive refinement): let the BC catch up first</span>
             <span class="n">dirichlet</span><span class="o">.</span><span class="n">reconcileIfSetChanged</span><span class="p">()</span>
             <span class="n">indices</span><span class="p">,</span> <span class="n">nodePositions</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_constrainedDofsOf</span><span class="p">(</span><span class="n">dirichlet</span><span class="p">)</span>
-            <span class="c1"># the prescribed values of the nodes that are part of the discrete system, one row per node of the set</span>
-            <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">dirichlet</span><span class="o">.</span><span class="n">delta</span><span class="p">)[</span><span class="n">nodePositions</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+            <span class="c1"># the prescribed values of the nodes that are part of the discrete system, one row per node of the set;</span>
+            <span class="c1"># an inactive BC counts too, with zero, as the solver applies it with a zero increment</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">dirichlet</span><span class="o">.</span><span class="n">prescribedValues</span><span class="p">)[</span><span class="n">nodePositions</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
             <span class="k">if</span> <span class="n">indices</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="n">values</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                     <span class="s2">"Dirichlet '</span><span class="si">{:}</span><span class="s2">': </span><span class="si">{:}</span><span class="s2"> constrained DOF(s) but </span><span class="si">{:}</span><span class="s2"> prescribed value(s) -- the DOF "</span>
