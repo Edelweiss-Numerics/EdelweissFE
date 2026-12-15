@@ -62,7 +62,7 @@ class ParallelSolver:
         reportThreadAvailability(getNumberOfThreads(), self.journal, self.identification)
         return super().beginStep(step, model, fieldOutputController, outputmanagers)
 
-    def forEachChunk(self, entities: list, work):
+    def forEachChunk(self, entities: list, work) -> list:
         """Call ``work(chunk)`` for chunks of ``entities`` on the available threads, as the elements are computed (see
         :func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel`); otherwise as
         :meth:`~edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk`.
@@ -73,6 +73,11 @@ class ParallelSolver:
             The entities, a list.
         work
             Called for each chunk; it must write only to what belongs to the entities of its chunk.
+
+        Returns
+        -------
+        list
+            What ``work`` returned for each chunk, in the order of the entities.
         """
 
-        mapChunksInParallel(entities, work)
+        return mapChunksInParallel(entities, work)

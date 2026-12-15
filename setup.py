@@ -180,6 +180,17 @@ extensions += [
     )
 ]
 
+print("Gather the extension for the chunk-wise assembly of vectors")
+extensions += [
+    Extension(
+        "*",
+        ["edelweissfe/numerics/addatdofs.pyx"],
+        include_dirs=[numpy.get_include()],
+        language="c++",
+        extra_compile_args=compile_flags(arch=arch_flags),
+    )
+]
+
 print("Gather the extension for the threaded multi-point-constraint condensation")
 extensions += [
     Extension(

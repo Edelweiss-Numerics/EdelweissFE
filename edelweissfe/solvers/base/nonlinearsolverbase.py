@@ -417,7 +417,7 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
 
         return P, K
 
-    def forEachChunk(self, entities: list, work: Callable[[list], None]):
+    def forEachChunk(self, entities: list, work: Callable[[list], object]) -> list:
         """Call ``work(chunk)`` for chunks that together hold all ``entities``: the solver's loop over independent
         entities, other than the elements, that the model's discrete system evaluates, e.g. the material points of a
         material point model (see :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.updateMaterialPoints`), or
@@ -432,9 +432,14 @@ class NonlinearSolverBase(OptionSchemaProvider, ABC):
             The entities, a list.
         work
             Called for each chunk; it must write only to what belongs to the entities of its chunk.
+
+        Returns
+        -------
+        list
+            What ``work`` returned for each chunk, in the order of the entities.
         """
 
-        work(entities)
+        return [work(entities)]
 
     @performancetiming.timeit("assemble constraints")
     def assembleConstraintForces(
