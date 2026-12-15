@@ -100,6 +100,8 @@ def assembleChunkByChunk(
         return sums
 
     sumsOfChunks = forEachChunk(entities, sumOfChunk)
+    if not isinstance(sumsOfChunks, list):
+        raise TypeError("assembleChunkByChunk: forEachChunk must return the list of what its chunks returned.")
 
     vectors = [locations.constructDofVector() for _ in range(nVectors)]
     targets = [vector.asPlainArray() for vector in vectors]
