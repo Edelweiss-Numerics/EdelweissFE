@@ -75,6 +75,7 @@ from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
+from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
 from edelweissfe.rigidbodies.discreterigidbody import DiscreteRigidBody
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -401,12 +402,61 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         rpCurrentPosition = rpReferencePosition + rpDisplacement
         bodyFramePoints = rpReferencePosition + (currentPoints - rpCurrentPosition) @ rotationMatrix
 
+        # A point farther from the body than the search distance is assigned no triangle: those outside the body's box,
+        # widened by it, need no search.
+        allVertices = self._rigidTriangles.reshape(-1, 3)
+        lowest, highest = allVertices.min(axis=0), allVertices.max(axis=0)
+        # Tolerance for equal distances: STL is single precision.
+        equalDistanceTolerance = 1e-6 * np.linalg.norm(highest - lowest)
+        if self.searchDistance is None:
+            searched = np.arange(len(bodyFramePoints))
+        else:
+            margin = self.searchDistance + equalDistanceTolerance
+            searched = np.flatnonzero(
+                np.all((bodyFramePoints >= lowest - margin) & (bodyFramePoints <= highest + margin), axis=1)
+            )
+
+        closestTriangle = np.full(len(bodyFramePoints), -1, dtype=np.intp)
+        if len(searched):
+            closestTriangle[searched] = np.concatenate(
+                mapChunksInParallel(
+                    searched.tolist(),
+                    lambda points: self._closestRigidTriangles(
+                        bodyFramePoints[np.array(points)], equalDistanceTolerance
+                    ),
+                )
+            )
+        inContactRange = closestTriangle >= 0
+
+        self._frozenBodyNormals[:] = 0.0
+        self._frozenPlaneOffsets[:] = 0.0
+        normals = self._rigidTriangleNormals[closestTriangle[inContactRange]]
+        self._frozenBodyNormals[inContactRange] = normals
+        self._frozenPlaneOffsets[inContactRange] = rowDot(
+            normals, self._rigidTriangles[closestTriangle[inContactRange], 0] - rpReferencePosition
+        )
+
+    def _closestRigidTriangles(self, bodyFramePoints: np.ndarray, equalDistanceTolerance: float) -> np.ndarray:
+        """The closest rigid triangle of each point, each point for itself: what a search over all points gives, and
+        one over any part of them.
+
+        Parameters
+        ----------
+        bodyFramePoints
+            The points, in the frame of the body, shape (nPoints, 3).
+        equalDistanceTolerance
+            Two triangles whose distances from a point differ by less are equally close to it.
+
+        Returns
+        -------
+        numpy.ndarray
+            The index of the triangle of each point, -1 if none is within the search distance.
+        """
+
         candidatesPerPoint = closestFacetCandidates(bodyFramePoints, list(self._rigidTriangles), self.searchDistance)
 
         # Beyond an edge or a vertex, several triangles share the same closest point; the one whose plane
-        # the point lies farthest in front of measures the gap correctly. Tolerance: STL is single precision.
-        allVertices = self._rigidTriangles.reshape(-1, 3)
-        equalDistanceTolerance = 1e-6 * np.linalg.norm(allVertices.max(axis=0) - allVertices.min(axis=0))
+        # the point lies farthest in front of measures the gap correctly.
 
         # All (point, candidate) pairs are evaluated at once; the selection below scans the candidate ranks,
         # for all points at once, in each point's candidate order.
@@ -448,17 +498,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             closestDistance[p] = distances[pairs]
             closestSignedDistanceToPlane[p] = signedDistancesToPlane[pairs]
 
-        inContactRange = closestTriangle >= 0
         if self.searchDistance is not None:
-            inContactRange &= ~(closestDistance > self.searchDistance)
-
-        self._frozenBodyNormals[:] = 0.0
-        self._frozenPlaneOffsets[:] = 0.0
-        normals = self._rigidTriangleNormals[closestTriangle[inContactRange]]
-        self._frozenBodyNormals[inContactRange] = normals
-        self._frozenPlaneOffsets[inContactRange] = rowDot(
-            normals, self._rigidTriangles[closestTriangle[inContactRange], 0] - rpReferencePosition
-        )
+            closestTriangle[closestDistance > self.searchDistance] = -1
+        return closestTriangle
 
     def _searchLayout(self) -> dict[str, np.ndarray]:
         # The rigid body's triangles are fixed by its geometry file, so their number identifies them.
