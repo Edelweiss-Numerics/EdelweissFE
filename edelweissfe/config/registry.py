@@ -342,6 +342,12 @@ for _elementTypeName in [
         "edelweissfe.elements.displacementtlelement.element:DisplacementTLElement"
     )
 
+# The geometry-only whole-face contact elements, the faces of a contact surface (facets=wholeFace of the surface
+# element generator). They carry neither a material nor a quadrature of their own in elLibrary; their shapes are in
+# elements.contactsurfaceelement.SHAPE_OF_CONTACT_ELEMENT.
+for _elementTypeName in ["CONLINE2", "CONLINE3", "CONQUAD4", "CONQUAD8", "CONQUAD9", "CONTRI3", "CONTRI6"]:
+    _BUILTINS[("element", _elementTypeName.casefold())] = "edelweissfe.elements.contactsurfaceelement:ContactElement"
+
 # The `provider=edelweiss` materials, one module and one class name per material.
 for _materialName, _materialDotted in {
     "linearelastic": "edelweissfe.materials.linearelastic.linearelastic:LinearElasticMaterial",

@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -43,13 +44,17 @@ from edelweissfe.constraints.nodetodeformablesurfacepenalty import (
 from edelweissfe.constraints.nodetodeformablesurfacepenalty import (
     NodeToDeformableSurfacePenaltySchema,
 )
-from edelweissfe.elements.contactsurfaceelement import Tria3ContactFacet
+from edelweissfe.elements.contactsurfaceelement import ContactElement, Tria3ContactFacet
 from edelweissfe.elements.displacementelement.element import DisplacementElement
 from edelweissfe.generators.surfaceelementgenerator import (
     buildContactFacets,
     canonicalParentFace,
 )
 from edelweissfe.journal.journal import Journal
+from edelweissfe.modelmodifiers.surfacefacets.surfacefacets import FacetPlan
+from edelweissfe.modelmodifiers.surfacefacets.surfacefacets import (
+    ModelModifier as SurfaceFacetsModifier,
+)
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.points.node import Node
 from edelweissfe.sets.elementset import ElementSet
@@ -57,6 +62,7 @@ from edelweissfe.utils.facetcontactgeometry import facetNormalAndMeasure
 from edelweissfe.utils.parentfacegeometry import (
     facetQuadratureRule,
     parentFaceShapeFunctions,
+    parentFaceTangents,
 )
 
 #: Edge-to-midside-node map of the hexa20 node ordering, local indices 8..19 in order.
@@ -419,12 +425,12 @@ class TestParentFaceIntegration(unittest.TestCase):
         self.assertEqual(indices, (3, 2, 1, 0, 10, 9, 8, 11))
 
         self.assertEqual(canonicalParentFace("hexa8", 1), ("quad4", (3, 2, 1, 0)))
-        self.assertEqual(canonicalParentFace("quad8", 1), ("line3", (0, 1, 4)))
-        self.assertEqual(canonicalParentFace("quad4", 1), ("line2", (0, 1)))
+        self.assertEqual(canonicalParentFace("quad8", 1), ("bar3", (0, 1, 4)))
+        self.assertEqual(canonicalParentFace("quad4", 1), ("bar2", (0, 1)))
 
-    def test_line3_parent_edge_recovers_simpson(self):
+    def test_bar3_parent_edge_recovers_simpson(self):
         """In 2D the consistent weights of a quadratic edge are Simpson's -- all positive, so the
-        2D case has no obstruction to begin with; this pins the line3 branch."""
+        2D case has no obstruction to begin with; this pins the bar3 branch."""
 
         coords = {0: np.array([0.0, 0.0]), 1: np.array([2.0, 0.0]), 4: np.array([1.0, 0.0])}
         faceType, indices = canonicalParentFace("quad8", 1)
@@ -440,6 +446,155 @@ class TestParentFaceIntegration(unittest.TestCase):
                     loads[i] += measure * w * N[k]
         np.testing.assert_allclose([loads[0], loads[1]], 2.0 / 6.0, atol=1e-13)
         np.testing.assert_allclose(loads[4], 2.0 * 2.0 / 3.0, atol=1e-13)
+
+
+class TestWholeFaceFacets(unittest.TestCase):
+    """The ``facets='wholeFace'`` mode, which emits one curved contact element per source face instead of tiling the
+    face into flat ones.
+
+    The emitted element must be the type that matches the face, its nodes must arrive in the order its shape functions
+    assume, and its normal must point out of the source solid. A permuted order still yields a plausible element of
+    the right type, and an inward normal still integrates to the right area.
+    """
+
+    def setUp(self):
+        self.journal = Journal()
+
+    def _build(self, model, prefix="whole"):
+        with model.topology.changes():
+            facetsSetName, nodesSetName = buildContactFacets(
+                model, "theSurface", prefix, "corner", "facetConsistent", self.journal, facets="wholeFace"
+            )
+        return facetsSetName, nodesSetName
+
+    def _modelWithOneHexa8(self) -> FEModel:
+        """A single straight-edged hexa8 cube of side ``_SIDE``, Ymin face registered as ``theSurface`` -- the same
+        corner ring order as the hexa20 fixture."""
+
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        (hexa20,) = model.surfaces["theSurface"][1]
+        model = FEModel(3)
+        nodes = [Node(i + 1, node.coordinates) for i, node in enumerate(hexa20.nodes[:8])]
+        for node in nodes:
+            model.nodes[node.label] = node
+        with model.topology.changes():
+            (elNumber,) = model.topology.reserveElementNumbers(1)
+            element = DisplacementElement("C3D8", elNumber)
+            element.setNodes(nodes)
+            model.createElement(element)
+        model.surfaces["theSurface"] = {1: ElementSet("theFace", [element])}
+        return model
+
+    def test_the_emitted_type_follows_the_parent_face(self):
+        """A linear hexa face is a quad4 and becomes a CONQUAD4, a quadratic one a quad8 and becomes a CONQUAD8, and a
+        quadratic 2D edge a CONLINE3; the element's shape is its parent face."""
+
+        for model, expected, shape in (
+            (self._modelWithOneHexa8(), "CONQUAD4", "quad4"),
+            (TestContactFacetNodalWeights._modelWithOneHexa20(self), "CONQUAD8", "quad8"),
+            (TestContactFacetNodalWeights._modelWithOneQuad8(self), "CONLINE3", "bar3"),
+        ):
+            facetsSetName, _ = self._build(model)
+            (contactElement,) = model.elementSets[facetsSetName]
+            self.assertIsInstance(contactElement, ContactElement)
+            self.assertEqual(contactElement.elType, expected)
+            self.assertEqual(contactElement.ensightType, shape)
+            self.assertTrue(contactElement.isWholeFace)
+
+    def test_one_element_per_face_rather_than_a_tiling(self):
+        """A quadratic face that the triangulated path would split into six Tria3 facets stays a single element with
+        all eight of its nodes."""
+
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        facetsSetName, nodesSetName = self._build(model)
+
+        (contactElement,) = model.elementSets[facetsSetName]
+        self.assertEqual(len(contactElement.nodes), 8)
+        self.assertEqual(len(model.nodeSets[nodesSetName]), 8)
+
+    def test_the_node_order_is_the_one_of_the_parent_face(self):
+        """Not merely the right set of nodes: the shape functions are written for the parent face's node order --
+        corner cycle first, then the midside of each corner-to-corner edge in the same cycle order."""
+
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        (sourceElement,) = model.surfaces["theSurface"][1]
+        _, canonicalIndices = canonicalParentFace("hexa20", 1)
+
+        facetsSetName, _ = self._build(model)
+        (contactElement,) = model.elementSets[facetsSetName]
+        self.assertEqual(list(contactElement.nodes), [sourceElement.nodes[i] for i in canonicalIndices])
+        # and the face's shape functions interpolate its geometry: its centre is the centre of the cube's face
+        coords = np.array([node.coordinates for node in contactElement.nodes])
+        np.testing.assert_allclose(
+            parentFaceShapeFunctions("quad8", np.zeros(2)) @ coords, [0.5 * _SIDE, 0.0, 0.5 * _SIDE], atol=1e-15
+        )
+
+    def test_generated_normals_point_out_of_the_source_solid(self):
+        """The node order of the face tables winds the face outward, so no orientation correction is applied in this
+        path. An inward-wound face would reverse the contact pressure while leaving its area intact."""
+
+        for model in (self._modelWithOneHexa8(), TestContactFacetNodalWeights._modelWithOneHexa20(self)):
+            facetsSetName, _ = self._build(model)
+            (contactElement,) = model.elementSets[facetsSetName]
+            coords = np.array([node.coordinates for node in contactElement.nodes])
+            tangents = parentFaceTangents(contactElement.ensightType, np.zeros((1, 2)), coords)[0]
+            normal = np.cross(tangents[0], tangents[1])
+            self.assertGreater(float(normal @ np.array([0.0, -1.0, 0.0])), 0.0)
+
+    def test_rebuilding_replaces_rather_than_accumulates(self):
+        """Re-running under the same prefix is idempotent: the surface facet modifier calls this again after an
+        adaptive refinement, and a second set of contact elements on the same face would double every term."""
+
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        facetsSetName, _ = self._build(model)
+        firstNumbers = {element.elNumber for element in model.elementSets[facetsSetName]}
+
+        self._build(model)
+        secondNumbers = {element.elNumber for element in model.elementSets[facetsSetName]}
+
+        self.assertEqual(len(secondNumbers), 1)
+        self.assertTrue(firstNumbers.isdisjoint(secondNumbers), "stale element numbers were handed back out")
+        self.assertEqual(len(model.elements), 2, "the source solid and exactly one contact element")
+
+    def test_the_surface_facet_modifier_replays_whole_faces(self):
+        """The recipe is what the rebuild after a mesh change replays; losing the mode from it would retile the surface
+        into flat facets."""
+
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        facetsSetName, _ = self._build(model)
+        self.assertEqual(model.contactFacetRecipes[facetsSetName][-1], "wholeFace")
+
+        before = {element.elNumber for element in model.elementSets[facetsSetName]}
+        with model.topology.changes():
+            change = SurfaceFacetsModifier("surfaceFacets", model, self.journal).apply(
+                model, FacetPlan([facetsSetName])
+            )
+        (contactElement,) = model.elementSets[facetsSetName]
+        self.assertIsInstance(contactElement, ContactElement)
+        self.assertEqual(change.removedElements, before)
+        self.assertEqual(change.addedElements, {contactElement.elNumber})
+
+    def test_tiling_options_are_rejected_rather_than_ignored(self):
+        """Both options describe how a face is cut up and how the pieces share its area; neither applies to a face
+        kept whole."""
+
+        for option, triangulation, nodalWeights in (
+            ("triangulation", "midside", "facetConsistent"),
+            ("nodalWeights", "corner", "serendipityOptimal"),
+        ):
+            model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+            with self.assertRaises(ValueError) as ctx, model.topology.changes():
+                buildContactFacets(
+                    model, "theSurface", "pfx", triangulation, nodalWeights, self.journal, facets="wholeFace"
+                )
+            self.assertIn(option, str(ctx.exception))
+            self.assertIn("wholeFace", str(ctx.exception))
+
+    def test_unknown_facets_mode_is_rejected(self):
+        model = TestContactFacetNodalWeights._modelWithOneHexa20(self)
+        with self.assertRaises(ValueError) as ctx, model.topology.changes():
+            buildContactFacets(model, "theSurface", "pfx", "corner", "facetConsistent", self.journal, facets="nonsense")
+        self.assertIn("nonsense", str(ctx.exception))
 
 
 if __name__ == "__main__":
