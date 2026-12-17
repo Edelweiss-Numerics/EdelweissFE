@@ -76,6 +76,14 @@ class CriticalTimeStepEstimate:
 
     value: float
 
+    @property
+    def includesADampingOfTheInternalForce(self) -> bool:
+        """Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI
+        particles does (theory page on the critical time step, "The damping in the internal force of the
+        particles")."""
+
+        return False
+
 
 @dataclass(eq=False)
 class CriticalTimeStepEstimateOfTheDofs(CriticalTimeStepEstimate, ABC):
@@ -380,6 +388,11 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
     a new numbering, and in the first evaluation of a step. A degree of freedom that loses its inertia leaves the system
     and can only raise its critical time step.
 
+    Entities with a damping inside their internal force (the stabilization of V-NSNI particles,
+    :attr:`CriticalTimeStepEstimate.includesADampingOfTheInternalForce`) are estimated in every increment: the bound
+    :math:`L` is one for a stiffness, while such a damping can grow within a few increments by orders of magnitude,
+    where particles lose their cover of kernel functions.
+
     Where the entities set the time increment, the margin is used up after one increment, and they are estimated in
     every increment; where another part sets it, they are estimated only every so many increments, as many as their
     margin allows at the rate :math:`\\delta`.
@@ -561,8 +574,9 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         Returns
         -------
         bool
-            True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a
-            damping alone) it did not have at the last estimate, and when the critical time step at worst
+            True in the first evaluation of a step, after a new numbering, when the last estimate includes a damping of
+            the internal force, when a degree of freedom has an inertia (or a damping alone) it did not have at the last
+            estimate, and when the critical time step at worst
             (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints
             that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared
             frequencies may have grown by the square of the inverse of the same factor as in
@@ -572,6 +586,8 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         """
 
         if self._numbering is not system.numbering:
+            return True
+        if self.lastEstimate is not None and self.lastEstimate.includesADampingOfTheInternalForce:
             return True
         inertia, damping = np.asarray(lumpedInertia), np.asarray(lumpedDamping)
         hadInertia = self._inertia > 0.0
