@@ -202,6 +202,43 @@ The consistent contribution of one active slave to the tangent is
 
 where :math:`\boldsymbol{H} \equiv \boldsymbol{0}` for small sliding.
 
+.. _contact-pressure-overclosure:
+
+A clearance, and a table of pressures
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The integrated contacts (``surfaceToDeformableSurfacePenalty``, ``surfaceToDiscreteRigidBodyPenalty``), whose points
+close as their law says, take two more of Abaqus' pressure-overclosure relationships (``*SURFACE BEHAVIOR``, see
+:mod:`~edelweissfe.constraints.base.penaltylaw` for the reference); the node-based contacts close a node once it
+penetrates and take the two laws above alone.
+
+- **A clearance** :math:`c_0 > 0` (option ``clearance``, with ``type=linear`` or ``quadratic``,
+  :class:`~edelweissfe.constraints.base.penaltylaw.ClearancePenaltyLaw`) shifts the law: a point closes while
+  :math:`g < c_0`, with the force, the stiffness and the energy of the law at :math:`g - c_0`,
+
+  .. math::
+     f_n(g) = f_n^0(g - c_0) , \qquad \Pi(g) = \Pi^0(g - c_0) .
+
+  Surfaces that touch carry the force of the penetration :math:`c_0`; separated ones settle at gaps up to
+  :math:`c_0`.
+- **A table** (``type=tabular`` with the file ``pressureOverclosureTable``,
+  :class:`~edelweissfe.constraints.base.penaltylaw.TabularPenaltyLaw`) gives the contact pressure :math:`p` at the
+  overclosures :math:`h_1 < \dots < h_n` of the overclosure :math:`h = -g`, starting at :math:`p_1 = 0`, not
+  decreasing, the last segment rising. The pressure is linear between the table points, zero for :math:`h \le h_1`
+  and continued with the last slope beyond :math:`h_n`; a negative :math:`h_1` is a clearance :math:`c_0 = -h_1`.
+  Its stiffness is its own, so the constraint takes no ``penalty`` and passes the law the area :math:`A` of a point
+  alone:
+
+  .. math::
+     f_n = -A\, p(-g) , \qquad \frac{\mathrm{d}f_n}{\mathrm{d}g} = A\, p'(-g) , \qquad
+     \Pi(g) = A \int_{h_1}^{-g} p(h)\, \mathrm{d}h ,
+
+  the energy exact as the sum of the trapezoids of the segments up to :math:`-g`.
+
+A point that closes at a positive gap is closed while it is *approaching* (:ref:`contact-one-constraint`), so the
+search has to pair it: ``searchDistance`` must not be smaller than the clearance, and the constraint refuses one that
+is.
+
 .. _augmented-lagrange:
 
 Augmented Lagrange (incremental Uzawa)
@@ -896,8 +933,8 @@ yet.
 
 The law is a separate piece as well (:mod:`~edelweissfe.constraints.base.penaltylaw`), and it owns what differs from
 one law to the next, and nothing else (:ref:`contact-law`): the penalty *springs* it puts at the paired points, and
-whether it pairs them *once* or anew in every search. The contact (``linear``, ``quadratic``) puts one spring along the
-normal at every closed point; the tie (:ref:`contact-tie`) one along every axis at every point, and pairs once.
+whether it pairs them *once* or anew in every search. The contact (``linear``, ``quadratic``, with a ``clearance``, or
+``tabular``: :ref:`contact-pressure-overclosure`) puts one spring along the normal at every closed point; the tie (:ref:`contact-tie`) one along every axis at every point, and pairs once.
 Everything the laws share is the constraint's.
 
 **The pairing.** In every update of the connectivity, a point within ``searchDistance`` of the master surface (every
@@ -1618,7 +1655,8 @@ Dirichlet conditions.
 
 **Penalty units.** In both integrated constraints ``penalty`` is a modulus per unit area (force per
 length cubed for ``type=linear``, per length to the fourth for ``type=quadratic``), multiplied by each point's
-area: its integration weight, or the tributary area of a node. A penalty per node converts as
+area: its integration weight, or the tributary area of a node. ``type=tabular`` takes no penalty: its table gives the
+pressure (:ref:`contact-pressure-overclosure`). A penalty per node converts as
 :math:`k_\text{area} = k_\text{node} / A_\text{tributary}`. The penalty per area is independent of the mesh
 size, e.g. under AMR, whereas a penalty per node stiffens the interface by the refinement factor.
 
