@@ -35,8 +35,13 @@ element faces are either reduced to their linear corner-node subset (``triangula
 exact for straight-edged meshes) or triangulated including their midside nodes
 (``triangulation=midside``, strictly more accurate for curved faces). The facets carry
 face-consistent per-node tributary area shares for the pressure-weighted contact formulation;
-``nodalWeights`` selects between the facet tiling's own consistent shares and the non-negative
-weighting that best approximates a *serendipity* face's consistent nodal loads. See the
+``nodalWeights`` selects between the default ``facetConsistent`` shares and the non-negative
+weighting that best approximates a *serendipity* face's consistent nodal loads. What
+``facetConsistent`` means depends on the dimension: in 3D the shares are the consistent nodal loads
+of the flat facet tiling, but in 2D the two Line2 facets of a midside-split quadratic edge carry the
+consistent nodal loads of the quadratic parent edge itself (Simpson's :math:`L/6, 2L/3, L/6` on a
+straight edge). A quadratic quadrilateral face has negative consistent corner loads, which no
+per-node weighting can carry, while those of a quadratic edge are all positive. See the
 :doc:`contact theory documentation </theory/contact>` for the full background.
 
 The underlying :func:`buildContactFacets` is idempotent and re-runnable, so a
@@ -66,7 +71,11 @@ from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.sets.nodeset import NodeSet
-from edelweissfe.utils.parentfacegeometry import PARENT_FACE_PARAMETRIC_COORDS
+from edelweissfe.utils.isoparametricshapes import shapeFunctionsAndDerivatives
+from edelweissfe.utils.parentfacegeometry import (
+    PARENT_FACE_PARAMETRIC_COORDS,
+    facetQuadratureRule,
+)
 from edelweissfe.utils.schema import schemaField
 
 # Face-node-ordering tables, 0-indexed, reduced to each element type's linear corner nodes. Each
@@ -256,6 +265,57 @@ def _assignQuadConsistentShares(quadFacets: list):
         facet.setNodalAreaShares([quadArea / 4.0 / facetsOfNode[node] for node in facet.nodes])
 
 
+def _assignQuadraticEdgeShares(edgeFacets: list):
+    """Assign the consistent lumping of a uniform pressure on a quadratic (3-node) element edge to
+    the two Line2 facets it is split into.
+
+    The consistent nodal loads of a uniform pressure :math:`p` on the edge are
+    :math:`p \\int N_a \\, \\mathrm{d}s` with the edge's own quadratic shape functions :math:`N_a`;
+    for a straight edge with its midside node in the middle these are Simpson's weights
+    :math:`(L/6,\\; 2L/3,\\; L/6)`. The equal per-facet split -- half of each facet's length to each
+    of its two nodes -- gives :math:`(L/4,\\; L/2,\\; L/4)` instead. Unlike on a quadratic
+    quadrilateral face, all three integrals are positive here, so the per-node weighting can be
+    exact.
+
+    Each corner node, which lies on one facet only, receives its whole integral; the midside node's
+    integral is divided between the two facets in the proportion of the part of it over each facet's
+    parametric half. The integrals are evaluated in the reference configuration with the 2-point
+    Gauss rule on each half, with :math:`\\mathrm{d}s = |\\mathrm{d}\\boldsymbol{x} / \\mathrm{d}\\xi| \\,
+    \\mathrm{d}\\xi`. On a straight edge :math:`\\mathrm{d}\\boldsymbol{x} / \\mathrm{d}\\xi = s(\\xi) \\,
+    \\boldsymbol{t}` with a fixed unit tangent :math:`\\boldsymbol{t}` and a linear :math:`s(\\xi)`, so
+    :math:`|s|` is linear, and the integrand a cubic, which the 2-point rule integrates exactly, only while :math:`s` keeps its sign along the
+    edge, i.e. while the midside node lies in the middle half of the edge (between :math:`L/4` and
+    :math:`3L/4` from an end). Only then is the rule exact, whatever the position of the midside
+    node within that range; beyond it the isoparametric map of the edge folds over. On a curved edge
+    :math:`|\\mathrm{d}\\boldsymbol{x} / \\mathrm{d}\\xi|` is not a polynomial and the rule is an
+    approximation, and the shares sum to the edge's approximate arc length rather than to
+    the length of its two chords.
+
+    Parameters
+    ----------
+    edgeFacets
+        The two Line2 facets of one quadratic edge, stamped with their parent face ``line3``.
+    """
+
+    faceNodes = edgeFacets[0].parentFaceNodes
+    coordinates = np.array([node.coordinates for node in faceNodes])
+    barycentric, weights = facetQuadratureRule(2, 2)
+
+    perHalf = []
+    for facet in edgeFacets:
+        xi = barycentric @ facet.vertexParametricCoords
+        # the line3 parent face is the bar3 shape, in the same node ordering (end, end, midside)
+        N, dNdXi = shapeFunctionsAndDerivatives("bar3", xi)
+        ds = np.linalg.norm(dNdXi[..., 0] @ coordinates, axis=-1)
+        halfLength = abs(facet.vertexParametricCoords[1, 0] - facet.vertexParametricCoords[0, 0])
+        perHalf.append(halfLength * (weights * ds) @ N)
+
+    total = perHalf[0] + perHalf[1]
+    for facet, part in zip(edgeFacets, perHalf):
+        positions = [faceNodes.index(node) for node in facet.nodes]
+        facet.setNodalAreaShares([part[k] if k == 2 else total[k] for k in positions])
+
+
 def _applyModifiedSerendipityShares(cornerTriangles: list):
     """Reassign each corner node's tributary share to its two adjacent midside nodes, yielding the
     modified serendipity shape functions ``Ntilde_mid = N_mid + 1/2 (N_c1 + N_c2)``,
@@ -337,7 +397,8 @@ def buildContactFacets(
     triangulation
         The facet triangulation of higher-order element faces: 'corner' or 'midside'.
     nodalWeights
-        The per-node contact weighting: 'facetConsistent' or 'serendipityOptimal'.
+        The per-node contact weighting: 'facetConsistent' or 'serendipityOptimal', see
+        :class:`SurfaceElementGeneratorSchema`.
     journal
         The journal instance.
 
@@ -381,7 +442,8 @@ def buildContactFacets(
 
     if nodalWeights == "serendipityOptimal":
         # Only applies to the corner triangles of 3D quadratic faces; on 2D quadratic edges (Line2 facets)
-        # it would silently do nothing (and their Simpson weights L/6, 2L/3, L/6 are non-negative anyway).
+        # it would silently do nothing. Nor is there anything to reduce there: the default weighting already
+        # gives such an edge its consistent loads, Simpson's L/6, 2L/3, L/6, all non-negative.
         unsupported = set()
         for elementSet in model.surfaces[surfaceName].values():
             for sourceElement in elementSet:
@@ -471,6 +533,13 @@ def buildContactFacets(
                 if nodalWeights == "serendipityOptimal":
                     _applyModifiedSerendipityShares(faceFacets[:4])
 
+            elif parentFaceType == "line3" and len(faceFacets) == 2:
+                # Midside triangulation of a quadratic 2D element edge: two Line2 facets, lumped as the
+                # quadratic edge itself instead of the equal per-facet split. (With triangulation=corner the
+                # edge is one linear Line2 facet over the corner nodes, whose equal split is its own
+                # consistent lumping.)
+                _assignQuadraticEdgeShares(faceFacets)
+
     for facetElement in newElements.values():
         model.createElement(facetElement)
 
@@ -534,7 +603,9 @@ class SurfaceElementGeneratorSchema:
     )
     nodalWeights: str = schemaField(
         description="The per-node contact weighting of the generated facets: 'facetConsistent' "
-        "(the consistent nodal loads of the flat facet tiling itself) or 'serendipityOptimal' "
+        "(in 3D the consistent nodal loads of the flat facet tiling itself; in 2D, for the two facets of a "
+        "midside-split quadratic edge, the consistent nodal loads of the quadratic parent edge, Simpson's "
+        "L/6, 2L/3, L/6 on a straight edge) or 'serendipityOptimal' "
         "(the resultant-exact, non-negative weighting that minimises the mismatch against a "
         "quadratic face's own consistent nodal loads, by reassigning each corner node's share to "
         "its two adjacent midside nodes -- the modified shape functions of Puso, Laursen & "
