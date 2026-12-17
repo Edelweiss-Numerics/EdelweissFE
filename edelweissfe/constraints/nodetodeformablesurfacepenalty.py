@@ -165,8 +165,9 @@ class NodeToDeformableSurfacePenaltySchema:
         default=None,
     )
     sliding: str = schemaField(
-        description="The kinematic treatment of the contact geometry: 'finite' (gap, gradient and "
-        "exact Hessian recomputed from the current Newton iterate every iteration) or 'small' "
+        description="The kinematic treatment of the contact geometry: 'finite' (the closest facet is "
+        "searched once per increment, and the gap to its plane, the gradient and the exact Hessian are "
+        "recomputed from the current Newton iterate every iteration) or 'small' "
         "(Abaqus-style small sliding: the closest-point projection -- facet, clamped local "
         "coordinates, and normal -- is frozen once per increment from the last converged "
         "configuration, making the gap linear in the displacement DOFs).",
@@ -267,20 +268,22 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     This constraint implements :meth:`updateConnectivity`, called once per increment (before the
     discrete system is (re)built, see :class:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST`),
-    re-assigning each slave node to its single closest facet (within ``searchDistance``, if given)
-    based on the last converged configuration -- mirroring the pattern already used by
-    EdelweissMeshfree's ``NonlinearQuasistaticSolver``/``DiscreteRigidBodyPenaltyContact`` for
-    dynamic contact-pair connectivity. Within :meth:`computeKernels`, the gap, its exact gradient,
+    re-assigning each slave node to its single closest facet (the one with the closest point of its
+    closed domain, within ``searchDistance``, if given) based on the last converged configuration --
+    mirroring the pattern already used by EdelweissMeshfree's
+    ``NonlinearQuasistaticSolver``/``DiscreteRigidBodyPenaltyContact`` for dynamic contact-pair connectivity. Within :meth:`computeKernels`, the gap, its exact gradient,
     and its exact Hessian (see :mod:`~edelweissfe.utils.facetcontactgeometry`, including the
     second-derivative term from the facet normal's own pose-dependence -- not curvature, since the
     facet is flat) are recomputed fresh from the *current Newton iterate* every iteration -- no
     geometry is frozen across iterations within an increment.
 
-    Each slave is assigned at most *one* active facet at a time (reassigned each increment). If
-    the slave's assigned facet ever fails its exact in-facet containment test mid-Newton
-    (the true contact point has moved onto a neighboring facet within the same increment), no
-    contact contribution is assembled for that slave until the next connectivity update -- an
-    accepted non-smoothness at facet boundaries.
+    Each slave is assigned at most *one* active facet at a time (reassigned each increment). Within
+    the increment, the gap is the distance to that facet's plane, also where the slave's projection
+    has left the facet: a node on a seam between two facets -- every node of a matching interface --
+    leaves its facet with any tangential motion, and it keeps its contact. The plane's normal and the
+    projection still follow the current iterate; the node passes onto the neighbouring facet at the
+    next connectivity update. Where the two facets meet at an angle, the plane differs from the
+    neighbouring facet by the angle times the distance slid past the seam within the increment.
 
     The slave side is itself a contact facet surface: the constraint's contact points are the
     unique nodes of the ``slaveSurface`` element set, and each node's penalty force is weighted by
@@ -308,8 +311,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     closest point: interior, edge, or vertex; no dead zone at facet seams), and unit normal -- is
     frozen once per increment from the last converged configuration. The gap is then *linear* in
     the displacement DOFs: the gradient is constant, the geometric Hessian term vanishes, and
-    both non-smoothness sources of the finite-sliding formulation (facet-normal snap at seams,
-    mid-Newton containment loss) disappear; only the gap-sign activation switch remains. This is
+    the non-smoothness of the finite-sliding formulation (the turn of the normal and the jump of
+    the gradient at a reassignment across a seam between facets of different normals) disappears
+    within the increment; only the gap-sign activation switch remains. This is
     the appropriate formulation for small-deformation applications, and the required basis for
     friction.
 
@@ -516,58 +520,54 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         newAssignment = [None] * self.nSlaves
 
-        if self.sliding == "small":
-            # Clamped closest-point search (no dead zone at facet seams, non-negative weights). Facet,
-            # weights, and normal are frozen for the whole increment: the gap is linear in the DOFs.
-            nSlavesWithDiscardedHistory = 0
-            candidatesPerSlave = closestFacetCandidates(slaveCoords, facetCoords, self.searchDistance)
-            closestFacet, closestWeights, closestDistance = closestFacets(slaveCoords, facetCoords, candidatesPerSlave)
-            for s in range(self.nSlaves):
-                bestFacet, bestWeights, bestDistance = int(closestFacet[s]), closestWeights[s], closestDistance[s]
+        # Clamped closest-point search (no dead zone at facet seams, non-negative weights).
+        candidatesPerSlave = closestFacetCandidates(slaveCoords, facetCoords, self.searchDistance)
+        closestFacet, closestWeights, closestDistance = closestFacets(slaveCoords, facetCoords, candidatesPerSlave)
 
-                if bestFacet >= 0 and (self.searchDistance is None or bestDistance <= self.searchDistance):
-                    newAssignment[s] = bestFacet
-                    # Only the stored weights are transformed, not those of the search;
-                    # see _validateMasterWeightTransforms.
-                    weightTransform = self.facetElements[bestFacet].weightTransform
-                    self._frozenWeights[s] = bestWeights if weightTransform is None else weightTransform @ bestWeights
-                    normal, _ = facetNormalAndMeasure(facetCoords[bestFacet])
-                    previousNormal = self._frozenNormals[s]
-                    self._frozenNormals[s] = normal
+        nSlavesWithDiscardedHistory = 0
+        for s in range(self.nSlaves):
+            bestFacet, bestWeights, bestDistance = int(closestFacet[s]), closestWeights[s], closestDistance[s]
+            inContactRange = bestFacet >= 0 and (self.searchDistance is None or bestDistance <= self.searchDistance)
 
-                    if previousNormal is None or previousNormal.dot(normal) >= cosOfSmoothNormalChangeLimit:
-                        # Rotate the frictional history into the new frozen tangent plane (nothing to
-                        # rotate without a previous normal: the history is zero then).
-                        projectorOntoTangentPlane = np.eye(self.nDim) - np.outer(normal, normal)
-                        self._tangentialForceConverged[s] = (
-                            projectorOntoTangentPlane @ self._tangentialForceConverged[s]
-                        )
-                    else:
-                        # The slave slid over a crease: discard the frictional history (the slave
-                        # re-enters like a fresh contact on the new face), but keep the normal traction
-                        # multiplier, which is frame-independent.
-                        self._tangentialForceConverged[s] = 0.0
-                        nSlavesWithDiscardedHistory += 1
+            if self.sliding == "finite":
+                # The facet is kept for the increment; the projection onto it is recomputed in every iteration.
+                newAssignment[s] = bestFacet if inContactRange else None
+
+            elif inContactRange:
+                # Facet, weights, and normal are frozen for the whole increment: the gap is linear in the DOFs.
+                newAssignment[s] = bestFacet
+                # Only the stored weights are transformed, not those of the search;
+                # see _validateMasterWeightTransforms.
+                weightTransform = self.facetElements[bestFacet].weightTransform
+                self._frozenWeights[s] = bestWeights if weightTransform is None else weightTransform @ bestWeights
+                normal, _ = facetNormalAndMeasure(facetCoords[bestFacet])
+                previousNormal = self._frozenNormals[s]
+                self._frozenNormals[s] = normal
+
+                if previousNormal is None or previousNormal.dot(normal) >= cosOfSmoothNormalChangeLimit:
+                    # Rotate the frictional history into the new frozen tangent plane (nothing to
+                    # rotate without a previous normal: the history is zero then).
+                    projectorOntoTangentPlane = np.eye(self.nDim) - np.outer(normal, normal)
+                    self._tangentialForceConverged[s] = projectorOntoTangentPlane @ self._tangentialForceConverged[s]
                 else:
-                    self._frozenWeights[s] = None
-                    self._frozenNormals[s] = None
+                    # The slave slid over a crease: discard the frictional history (the slave
+                    # re-enters like a fresh contact on the new face), but keep the normal traction
+                    # multiplier, which is frame-independent.
                     self._tangentialForceConverged[s] = 0.0
-                    self._lambdaN[s] = 0.0
+                    nSlavesWithDiscardedHistory += 1
+            else:
+                self._frozenWeights[s] = None
+                self._frozenNormals[s] = None
+                self._tangentialForceConverged[s] = 0.0
+                self._lambdaN[s] = 0.0
 
-            if self.mu > 0.0 and nSlavesWithDiscardedHistory > 0:
-                self.journal.message(
-                    f"{nSlavesWithDiscardedHistory} slave nodes crossed a crease of the master "
-                    "surface; their frictional history was discarded",
-                    self.name,
-                    level=2,
-                )
-        else:
-            facetCentroids = np.array([np.mean(c, axis=0) for c in facetCoords])
-            for s in range(self.nSlaves):
-                distances = np.linalg.norm(facetCentroids - slaveCoords[s], axis=1)
-                closest = int(np.argmin(distances))
-                if self.searchDistance is None or distances[closest] <= self.searchDistance:
-                    newAssignment[s] = closest
+        if self.mu > 0.0 and nSlavesWithDiscardedHistory > 0:
+            self.journal.message(
+                f"{nSlavesWithDiscardedHistory} slave nodes crossed a crease of the master "
+                "surface; their frictional history was discarded",
+                self.name,
+                level=2,
+            )
 
         return self._assignMasterFacets(newAssignment)
 
@@ -742,7 +742,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             localOffset += m
             yield s, list(range(pStart, pStart + self.nDim)), list(range(fStart, fStart + m))
 
-    def _contactOfSlave(self, s: int, U_np: np.ndarray, pIdcs: list, fIdcs: list) -> "_ContactOfSlave | None":
+    def _contactOfSlave(self, s: int, U_np: np.ndarray, pIdcs: list, fIdcs: list) -> _ContactOfSlave:
         """The contact of a slave node with its facet: the gap, its gradient and Hessian, and the normal force and the
         stiffness the law (and the augmented-Lagrange multiplier) gives it. The force (:meth:`computeKernels`) and the
         bound of the stiffness (:meth:`addBoundOfAbsoluteStiffnessTimes`) are made from it.
@@ -760,8 +760,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         Returns
         -------
-        _ContactOfSlave | None
-            The contact; None if, with finite sliding, the projection has left the facet.
+        _ContactOfSlave
+            The contact; with finite sliding, against the plane of the facet also where the projection has left
+            it.
         """
 
         facetElement = self.facetElements[self._assignedFacetIdx[s]]
@@ -784,17 +785,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             H = None
         else:
             # The gap of a point against a flat facet: its gradient is again w = kron(c, n), with the facet's shape
-            # functions at the projection in c and the facet normal n, its slave block.
+            # functions at the projection in c and the facet normal n, its slave block. The facet is the one of the
+            # search for the whole increment, also where the projection has left it: the gap is the one to its
+            # plane, and the shape functions are extrapolated.
             if nFacetNodes == 3:
-                alpha, beta, inside = tria3Projection(xs, *facetCoords)
-                if not inside:
-                    return None
+                alpha, beta, _ = tria3Projection(xs, *facetCoords)
                 g, w, H = tria3GapGradientHessian(xs, *facetCoords)
                 c = np.array([1.0, -(1.0 - alpha - beta), -alpha, -beta])
             else:
-                t, inside = line2Projection(xs, *facetCoords)
-                if not inside:
-                    return None
+                t, _ = line2Projection(xs, *facetCoords)
                 g, w, H = line2GapGradientHessian(xs, *facetCoords)
                 c = np.array([1.0, -(1.0 - t), -t])
             nBar = w[: self.nDim]
@@ -848,8 +847,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         for activeIdx, (s, pIdcs, fIdcs) in enumerate(self._slavesWithAFacet()):
             contact = self._contactOfSlave(s, U_np, pIdcs, fIdcs)
-            if contact is None:
-                continue
 
             if self.sliding == "small":
                 self._gapCurrent[s] = contact.gap
@@ -912,10 +909,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """The contact of a slave node at its smallest gap within the next increment
         (:func:`~edelweissfe.constraints.base.penaltysprings.smallestGapsWithin`), for the bound of the
         stiffness over it: the normal force and the stiffness the law gives that gap, the gradient and the Hessian of
-        now. With finite sliding, a node whose projection is off its facet now is skipped (also over the next
-        increment), a part of the increment that moves the projection off the facet is not counted (a
-        neighbouring facet is not seen), and the normal turns within the increment, so the gap is affine in it, as
-        ``smallestGapsWithin`` takes it, only to first order.
+        now. With finite sliding, the gap is the one to the plane of the facet, also where the projection leaves it
+        within the increment (a neighbouring facet is not seen), and the normal turns within the increment, so the
+        gap is affine in it, as ``smallestGapsWithin`` takes it, only to first order.
 
         Parameters
         ----------
@@ -943,8 +939,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """
 
         def gapAt(U, dU, timeStep):
-            contactThere = self._contactOfSlave(s, U, pIdcs, fIdcs)
-            return np.inf if contactThere is None else contactThere.gap
+            return self._contactOfSlave(s, U, pIdcs, fIdcs).gap
 
         gap = smallestGapsWithin(nextIncrement, gapAt, U_np, dU, timeStep)
         if not (gap < contact.gap and gap < 0.0):
@@ -1005,8 +1000,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         nodeCoefficients, directions, stiffness, dofs = [], [], [], []
         for s, pIdcs, fIdcs in self._slavesWithAFacet():
             contact = self._contactOfSlave(s, U_np, pIdcs, fIdcs)
-            if contact is None:
-                continue
             slipDirection = None
             if self.mu > 0.0 and contact.normalForce is not None:
                 _, slipDirection = self._stickPredictor(s, contact.normal, contact.normalForce, dU, pIdcs, fIdcs)

@@ -83,17 +83,28 @@ the warning in :mod:`~edelweissfe.utils.facetcontactgeometry` -- this normalize/
 second-derivative algebra is very easy to get subtly wrong, and the module must not be hand-edited
 without re-verification.
 
-The slave is assigned to its single closest facet (by facet centroid distance) once per
-connectivity update -- every increment in an implicit analysis, less often under explicit dynamics
-(see :ref:`contact-explicit-dynamics`) -- from the last converged configuration. Within the
-increment, an exact in-facet containment test
-(barycentric for Tria3, parametric for Line2) gates the contribution: if the projection of the
-slave leaves the assigned facet mid-Newton, no contact is assembled for that slave until the next
-connectivity update. Two non-smoothness sources follow: the facet-normal snap when the closest
-point crosses a facet seam, and the mid-increment containment loss ("dead zones" at facet edges
-and corners, where a penetrating node can temporarily carry no force). Both are accepted
-limitations of this formulation -- and both *vanish identically* in the small-sliding formulation,
-which is the recommended one for the target applications.
+The slave is assigned to its single closest facet -- the facet with the closest point of its
+*closed* domain, by the same search as small sliding (see :ref:`small-sliding-kinematics`) -- once
+per connectivity update -- every increment in an implicit analysis, less often under explicit
+dynamics (see :ref:`contact-explicit-dynamics`) -- from the last converged configuration. Within the
+increment, the gap is the distance :math:`g = \boldsymbol{n} \cdot (\boldsymbol{x}_s -
+\boldsymbol{x}_1)` to the *plane* of that facet, also where the projection of the slave has left the
+facet; the shape functions in :math:`\boldsymbol{w}` are then extrapolated (a weight outside
+:math:`[0, 1]`). This matters at every seam: a node on a seam between two facets -- each node of a
+matching interface -- leaves its facet with any tangential motion, Poisson's expansion under a press
+included. A gate on the projection's containment in the facet would remove the node's force as soon
+as it leaves the facet; the node penetrates, is pushed back, and Newton cycles without converging (the regression deck
+``NodeToDeformableSurfaceContactFiniteSlidingSeams``: a matching press does not converge in its first
+increment, at any increment size). The gap, the gradient and the Hessian are smooth within the
+increment; the node passes onto the neighbouring facet at the next connectivity update. Two
+approximations remain, both vanishing with the increment: where two facets meet at an angle, the
+plane of the facet differs from the neighbouring facet by that angle times the distance the node slid
+past the seam within the increment; and at the reassignment, the normal turns from one facet's to the
+other's (the facet-normal snap). Switching to the neighbouring facet within the Newton iterations
+instead would make the gap non-smooth within the increment: a node pressed into a valley between two
+facets is pushed from either facet onto the other, and Newton alternates between them. The
+small-sliding formulation freezes the facet, the weights and the normal and is the recommended one
+for the target applications.
 
 .. _small-sliding-kinematics:
 
@@ -129,8 +140,8 @@ the master surface is computed once per increment from the last converged config
 
    (Kronecker-product block structure) and the geometric Hessian term vanishes identically.
 
-Both non-smoothness sources of finite sliding disappear; the only remaining switch is the
-gap-sign activation. The formulation is variationally the linearization of the contact kinematics
+The gap is linear within the increment, the normal does not turn in it; the only remaining switch is
+the gap-sign activation. The formulation is variationally the linearization of the contact kinematics
 about the last converged state -- consistent with a small-deformation setting, where the solid
 elements are linearized anyway, while still permitting arbitrarily large *accumulated* sliding
 through the per-increment re-projection. It is also the necessary basis for the frictional
@@ -1666,7 +1677,7 @@ The constraint participates in the implicit solution through three hooks:
 
 ``updateConnectivity(model)`` (once per increment in an implicit analysis, before the discrete system is (re)built)
     Re-assigns every slave to its closest facet from the last converged configuration (clamped
-    closest point for small sliding, centroid distance for finite sliding), refreshes the frozen
+    closest point, for small and for finite sliding), refreshes the frozen
     projection data, rotates the frictional history into the new tangent plane, zeroes the
     history and multiplier of slaves that lost contact, and reports whether the nodes it couples
     changed. The model polls every constraint that is switched on -- the poll must not
@@ -1820,5 +1831,7 @@ key physical invariants:
 Known, deliberate limitations: no self-contact (slave and master surfaces must not share nodes --
 enforced at construction); single assigned facet per slave and increment; pointwise pressure
 oscillation on non-matching meshes and serendipity-face corner liftoff as discussed in
-:ref:`tributary-areas`; the finite-sliding branch retains its seam non-smoothness and dead zones
-and is effectively superseded by ``sliding=small`` for the intended applications.
+:ref:`tributary-areas`; the finite-sliding branch keeps a slave on the plane of its facet within an
+increment and snaps its normal at the reassignment across a seam (see
+:ref:`finite-sliding-kinematics`), and is effectively superseded by ``sliding=small`` for the intended
+applications.
