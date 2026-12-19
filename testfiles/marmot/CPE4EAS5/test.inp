@@ -32,7 +32,6 @@ fieldOutput=maxDisp
 >>perElement, fieldOutput=stress
 >>perElement, fieldOutput=eas0
 >>perElement, fieldOutput=eas1
->>perElement, fieldOutput=eas1
 >>perElement, fieldOutput=eas2
 >>perElement, fieldOutput=eas3
 >>perElement, fieldOutput=eas4
