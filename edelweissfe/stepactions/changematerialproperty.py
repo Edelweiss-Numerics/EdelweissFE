@@ -319,7 +319,7 @@ class StepAction(StepActionBase):
 
         if self.relative:
             if self._referenceValues.size == 0:
-                self._referenceValues = np.array([self._propertyOfElement(el) for el in elements])
+                self._referenceValues = np.array([el.materialProperty(self.theIndex) for el in elements])
                 self._referenceRecordValue = float(self._propertyVector()[self.theIndex])
             elif self._referenceValues.size != len(elements):
                 # the reference values of new elements are unknown, their current ones are already changed
@@ -341,26 +341,6 @@ class StepAction(StepActionBase):
             # Not a re-assignment of the section: that would hand the element a new material
             # along with new, zeroed state variables, wiping its state at every increment.
             el.updateMaterialProperty(self.theIndex, value)
-
-    def _propertyOfElement(self, el) -> float:
-        """The current value of the driven property of an element.
-
-        Parameters
-        ----------
-        el
-            The element.
-
-        Returns
-        -------
-        float
-            The entry of the element's own property vector (Marmot elements), or of its material
-            instance (edelweiss elements).
-        """
-
-        if hasattr(el, "_materialProperties"):
-            return float(el._materialProperties[self.theIndex])
-
-        return float(el.material.materialProperties[self.theIndex])
 
     def _materialLabel(self) -> str:
         """The name of the driven material, for logging.

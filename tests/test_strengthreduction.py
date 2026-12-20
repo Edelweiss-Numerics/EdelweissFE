@@ -236,6 +236,9 @@ class _Element:
     def __init__(self, properties):
         self._materialProperties = np.array(properties, dtype=float)
 
+    def materialProperty(self, index):
+        return self._materialProperties[index]
+
     def updateMaterialProperty(self, index, value):
         self._materialProperties[index] = value
 
@@ -245,6 +248,9 @@ class _ElementWithMaterialInstance:
 
     def __init__(self, properties):
         self.material = SimpleNamespace(materialProperties=np.array(properties, dtype=float))
+
+    def materialProperty(self, index):
+        return self.material.materialProperties[index]
 
     def updateMaterialProperty(self, index, value):
         self.material.materialProperties[index] = value
