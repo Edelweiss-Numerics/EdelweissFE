@@ -230,6 +230,30 @@ def test_without_controller_the_properties_follow_the_step_time(tmp_path):
     assert np.allclose(_kappa(arcLength), _kappa(nist), rtol=1e-12, atol=0.0)
 
 
+def test_change_without_function_is_refused(tmp_path):
+    change = ">>changeMaterialProperty, name=reduce, material=myMaterial, index=2"
+
+    with pytest.raises(ValueError, match="'reduce': option 'f\\(t\\)' is required"):
+        _run(tmp_path, 1000.0, change, solver="NIST", controller="")
+
+
+def test_change_declared_again_follows_its_new_function(tmp_path):
+    # step 2 reduces the yield stress to 275, step 3 declares the action again with a new function, which sets it
+    # to 600; material, index and relative of the re-declaration are ignored
+    change = (
+        f"{ABSOLUTE}\n\n"
+        "*step, solver=theSolver\n"
+        "maxInc=5e-1, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1\n"
+        ">>changeMaterialProperty, name=reduce, material=myMaterial, index=0, relative=True, f(t)='600'"
+    )
+    model, _ = _run(tmp_path, 1000.0, change, solver="NIST", controller="")
+
+    (element,) = model.elements.values()
+    assert element.materialProperty(2) == 600.0
+    assert element.materialProperty(0) == 210000.0
+    assert _kappa(model).min() > 0.0, "the reduction to 275 in step 2 must have yielded the cube"
+
+
 class _Element:
     """An element as the Marmot elements hold their properties, in a vector of their own."""
 
