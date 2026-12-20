@@ -117,7 +117,9 @@ Two criteria are available, selected by the solver option ``convergenceCriterion
     A field with :math:`r_{\\max} \\leq R_l \\, \\tilde{q}` is converged irrespective of the correction (linear case),
     whether it carries flux or not. Otherwise, a field whose current spatial average flux is below
     :math:`\\varepsilon \\, \\tilde{q}` carries no flux; it is converged if
-    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}`.
+    :math:`r_{\\max} \\leq \\varepsilon \\, \\tilde{q}` or, failing that, if
+    :math:`c_{\\max} \\leq C_\\varepsilon \\, \\Delta u_{\\max}` (Abaqus' "criterion for residual force when there is
+    zero flux" and "criterion for displacement correction when there is zero flux").
 
     The criterion is formulated for fields; the scalar variables are checked by the ``legacy`` criterion.
 
@@ -148,9 +150,14 @@ class FieldConvergence:
     correction
         The largest absolute correction :math:`c_{\\max}`.
     correctionConverged
-        True if the correction criterion is satisfied.
+        True if the correction criterion is satisfied, or if the field needs no correction criterion (see
+        ``correctionChecked``).
     indexOfLargestResidual
         The index of :math:`r_{\\max}` in the dof vector of the field.
+    correctionChecked
+        False if the field is converged by its residual alone, irrespective of its correction (the linear case and
+        the zero flux residual criterion of the ``abaqus`` criterion): ``correctionConverged`` is then True without a
+        check of the correction, and the iteration table marks it ``-`` instead of ``✓``.
     """
 
     fluxResidual: float
@@ -158,6 +165,7 @@ class FieldConvergence:
     correction: float
     correctionConverged: bool
     indexOfLargestResidual: int
+    correctionChecked: bool = True
 
 
 class ConvergenceCriterionBase(ABC):
@@ -553,9 +561,15 @@ class AbaqusConvergenceCriterion(ConvergenceCriterionBase):
         # field before the onset of damage, whose residual is round-off or exactly zero) has nothing left to iterate
         # on, even if its correction is pure round-off of the size of its increment.
         if fluxResidual <= self.linearResidualTolerance * timeAveragedFlux:
-            return FieldConvergence(fluxResidual, True, correction, True, indexOfMax)
+            return FieldConvergence(fluxResidual, True, correction, True, indexOfMax, correctionChecked=False)
 
+        # A field without flux is converged by its residual alone if that is below epsilon q~ (Abaqus' zero flux
+        # residual criterion); only if it is not is its correction checked, against C_epsilon du_max. Without the
+        # residual criterion, a field that has not moved (du_max = 0, e.g., in the zero increment) and whose residual
+        # is round-off above the linear case would never converge.
         if not self._carriesFlux(field, spatialAveragedFlux):
+            if fluxResidual <= self.zeroFluxThreshold * timeAveragedFlux:
+                return FieldConvergence(fluxResidual, True, correction, True, indexOfMax, correctionChecked=False)
             correctionConverged = ddU is not None and correction <= self.zeroFluxCorrectionTolerance * largestIncrement
             return FieldConvergence(fluxResidual, True, correction, correctionConverged, indexOfMax)
 

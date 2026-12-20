@@ -1,17 +1,20 @@
 Parallelization
 ===============
 
-EdelweissFE makes use of OpenMP to parallelize the computation of finite elements and for certain solvers, such as SuperLU, UMFPACK, or PARDISO.
+The parallel solvers (``NISTParallel``, ``NISTPArcLength``, ``NIDParallel``, ``NESTParallel`` and ``NEDParallel``)
+compute the elements on a pool of Python threads, which run in parallel on the free-threaded interpreter with the GIL
+disabled (``PYTHON_GIL=0``). Compiled parts, such as the assembly of the system matrix, use OpenMP, and so do linear
+solvers such as PARDISO (through Intel MKL) and the AMG solvers.
 
-If a parallel solver (e.g, NISTParallel, NISTPArcLength) is selected in the .inp file, EdelweissFE  automatically determines the maximum number of threads,
-depending on the host architecture.
-However, it is RECOMMENDED to enforce a fixed number of threads by running
+The number of threads is taken from ``OMP_NUM_THREADS``; if it is not set, EdelweissFE runs on one thread. Set it
+explicitly for every run:
 
 .. code-block:: console
 
-    OMP_NUM_THREADS=XX python edelweiss.py INPUT.inp
+    PYTHON_GIL=0 OMP_NUM_THREADS=XX edelweissfe INPUT.inp
 
-This ensures that the same number of threads ``XX`` is employed both in EdelweissFE as well as in the underlying Intel MKL (e.g., if the PARDISO linear solver is used).
+This ensures that the same number of threads ``XX`` is employed both in EdelweissFE as well as in the underlying
+libraries, e.g. Intel MKL if the PARDISO linear solver is used.
 
 Array operations on the thread pool
 -----------------------------------
@@ -19,15 +22,17 @@ Array operations on the thread pool
 The same thread pool also runs the simple array operations on arrays as long as the system matrix
 (zeroing it before the element loop, adding the scaled mass matrix to it), which numpy alone runs
 on a single thread. :func:`~edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel`
-splits such an operation into slices of the arrays, one call per slice; the result is bitwise the
-serial one.
+splits such an operation into slices of the arrays, which the threads take one by one from a queue
+they share (:func:`~edelweissfe.numerics.parallelizationutilities.mapTasksInParallel`); the result
+is bitwise the serial one.
 
 A loop over independent entities, such as the elements that assemble the mass and the damping of the implicit
 dynamic solvers, the entities whose degrees of freedom the :class:`~edelweissfe.numerics.doflocations.DofLocations`
 locate in the DOF vector, the entities that fill their parts of the VIJ pattern of the system matrix when the discrete
 system is rebuilt, or the elements whose result arrays a field output gathers, runs in chunks of consecutive entities,
-:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel`: each call handles a whole chunk, several
-chunks per thread let the pool balance chunks of unequal cost, and the results come back in the order of the entities,
+:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel`: each call handles a whole chunk, there are
+several chunks per thread, which the threads take one by one from a queue they share, so that they balance chunks of
+unequal cost among them, and the results come back in the order of the entities,
 so what is assembled from them is what the serial loop assembles. The three passes over the entries of the mass
 (which of them couple only time-integrated dofs, the warning about the inertia that is discarded, zeroing it) are
 array operations in slices, as above.
@@ -68,7 +73,7 @@ those variables for the run:
 .. code-block:: console
 
     unset OMP_PROC_BIND OMP_PLACES
-    OMP_NUM_THREADS=XX python edelweiss.py INPUT.inp
+    PYTHON_GIL=0 OMP_NUM_THREADS=XX edelweissfe INPUT.inp
 
 Thread-local buffers in the element loop
 ----------------------------------------
@@ -102,7 +107,10 @@ one-chunk-per-thread split makes the whole loop wait for whichever thread happen
 front.
 
 The element loop therefore cuts substantially more chunks than there are threads
-(:data:`~edelweissfe.solvers.base.parallelelementcomputation._chunksPerThread`) and lets the thread
-pool hand them out on demand: a thread that drew cheap elements comes back for more work rather
-than idling while a neighbour finishes. This costs one plan entry per chunk and nothing per
-element.
+(:data:`~edelweissfe.solvers.base.parallelelementcomputation._chunksPerThread`) and lets the threads
+take them on demand: each thread takes the next chunk that is left, from a queue all threads share
+(:func:`~edelweissfe.numerics.parallelizationutilities.mapTasksInParallel`), so a thread that drew
+cheap elements comes back for more work rather than idling while a neighbour finishes. The pool is
+handed one call per thread, not one per chunk: handing a call to the pool is serial work in the
+calling thread, and with one call per chunk, on many threads, the threads would wait for it. This
+costs one plan entry per chunk and nothing per element.

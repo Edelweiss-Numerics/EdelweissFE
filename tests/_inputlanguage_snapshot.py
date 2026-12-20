@@ -247,14 +247,6 @@ _BRACKET_MODULE_SPECS = [
         "penetrating a deformable master surface, both represented by contact facet elements.",
     ),
     _BracketModuleSpec(
-        "edelweissfe.constraints.nodetodiscreterigidbodypenalty",
-        "constraint",
-        "nodetodiscreterigidbodypenalty",
-        "nodeToDiscreteRigidBodyPenalty",
-        "A penalty based unilateral contact constraint preventing nodes of a node set from "
-        "penetrating the surface of a discrete rigid body.",
-    ),
-    _BracketModuleSpec(
         "edelweissfe.constraints.nodetorigidsurfacepenalty",
         "constraint",
         "nodetorigidsurfacepenalty",
@@ -354,7 +346,7 @@ _BRACKET_MODULE_SPECS = [
         "modelmodifier",
         "hadaptivity",
         "hadaptivity",
-        "Dynamic hanging-node h-adaptivity model modifier for HEX20 elements.",
+        "Dynamic hanging-node h-adaptivity model modifier for HEX20 and QUAD8 elements.",
     ),
     _BracketModuleSpec(
         "edelweissfe.outputmanagers.computetimemonitor",
@@ -503,6 +495,12 @@ _STEP_ACTION_SPECS = [
         "updateDirichlet",
         "Update a previously defined dirichlet definition.",
         "UpdateDirichletSchema",
+    ),
+    _StepActionModuleSpec(
+        "edelweissfe.stepactions.dissipationcontrol",
+        "dissipationcontrol",
+        "dissipationcontrol",
+        "Dissipation controller for the NISTPArcLength solver.",
     ),
     _StepActionModuleSpec(
         "edelweissfe.stepactions.distributedload",

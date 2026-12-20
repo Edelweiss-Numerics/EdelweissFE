@@ -236,15 +236,52 @@ class AbqModelConstructor:
             sType = surfaceDef.get("type", "element").lower()
             surface = {}
             if sType == "element":
-                data = [splitLineAtCommas(line) for line in surfaceDef["datalines"]]
-                for line in data:
-                    elSet, faceNumber = line
-                    faceNumber = int(faceNumber.replace("S", ""))
-                    surface[faceNumber] = model.elementSets[elSet]
+                elSetsOfFace = {}
+                for elSet, faceNumber in (splitLineAtCommas(line) for line in surfaceDef["datalines"]):
+                    elSetsOfFace.setdefault(int(faceNumber.replace("S", "")), []).append(model.elementSets[elSet])
+                for faceNumber, elSets in elSetsOfFace.items():
+                    surface[faceNumber] = self._elementsOfSurfaceFace(model, name, faceNumber, elSets)
 
             model.surfaces[name] = EntityBasedSurface(name, surface)
 
         return model
+
+    def _elementsOfSurfaceFace(self, model, surfaceName: str, faceNumber: int, elSets: list) -> ElementSet:
+        """The elements of a surface that share a face number.
+
+        As in Abaqus, several datalines of one ``*surface`` may name the same face number for
+        different element sets, e.g. the faces S2 of two parts of a body. Each such face number
+        maps to the union of its element sets, registered in the model as
+        ``<surface name>_S<face number>`` so that the model can be written out and read back.
+
+        Parameters
+        ----------
+        model
+            The model holding the element sets.
+        surfaceName
+            The name of the surface.
+        faceNumber
+            The face number the element sets share.
+        elSets
+            The element sets named with this face number, in the order of the datalines.
+
+        Returns
+        -------
+        ElementSet
+            The element set of a single dataline, or else the union of all of them.
+        """
+
+        if len(elSets) == 1:
+            return elSets[0]
+
+        unionName = "{:}_S{:}".format(surfaceName, faceNumber)
+        if unionName in model.elementSets:
+            raise ValueError(
+                "*surface {:}: face S{:} is named by several element sets, and their union needs the "
+                "element set name {:}, which is already taken".format(surfaceName, faceNumber, unionName)
+            )
+        model.elementSets[unionName] = ElementSet(unionName, [el for elSet in elSets for el in elSet])
+        return model.elementSets[unionName]
 
     def createMaterialsFromInputFile(self, model, inputFile):
         """Collects material defintions from the input file.
@@ -348,11 +385,22 @@ class AbqModelConstructor:
             name = constraintKwArgs.pop("name")
             constraintType = constraintKwArgs.pop("type")
             data = constraintKwArgs.pop("datalines")
+            moduleOptions = constraintKwArgs.pop("moduleOptions")
 
             args, kwargs = parseDatalinesToArgsAndKwargs(data)
 
+            # `moduleOptions` carries the nested `>>` sub-keyword blocks (e.g. `>>tiedField`), which the constraint
+            # builds into its schema together with the options of the datalines.
             constraintClass = getConstraintClass(constraintType)
-            constraint = constraintClass.fromConstraintDefinition(name, kwargs, model, journal=self.journal)
+            constraint = constraintClass.fromConstraintDefinition(
+                name,
+                kwargs,
+                model,
+                journal=self.journal,
+                subKeywordOptions={
+                    keyword: withoutParserBookkeeping(blocks) for keyword, blocks in moduleOptions.items()
+                },
+            )
 
             # Multi-point (DOF-elimination) constraints contribute nothing to the load vector or
             # system matrix and must stay outside the numbering/assembly machinery.

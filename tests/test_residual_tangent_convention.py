@@ -171,7 +171,7 @@ def _writeBoxStl(path: Path, lower: tuple, upper: tuple):
     path.write_text("\n".join(lines + ["endsolid box"]) + "\n")
 
 
-def _buildModel(tmp_path: Path, deck: str, domainSize: int) -> FEModel:
+def _buildModel(tmp_path: Path, deck: str, domainSize: int, axisymmetric: bool = False) -> FEModel:
     """The model of ``deck``, set up as the driver does before the first step, without solving anything."""
 
     inpPath = tmp_path / "model.inp"
@@ -179,7 +179,7 @@ def _buildModel(tmp_path: Path, deck: str, domainSize: int) -> FEModel:
     inputfile = parseInputFile(str(inpPath))
 
     journal = Journal(verbose=False)
-    model = FEModel(domainSize)
+    model = FEModel(domainSize, axisymmetric=axisymmetric)
     model = fillFEModelFromInputFile(model, inputfile, journal)
     model.prepareYourself(journal)
     model.advanceToTime(0.0)
@@ -442,30 +442,38 @@ referencePoint=gen_bottomLeftBack
     np.testing.assert_allclose(P[3 * nSlaves : 3 * nSlaves + 3], multipliers.sum(axis=0), rtol=1e-13)
 
 
-def _nodeToDiscreteRigidBodyCase(tmp_path, slaveNodeSet: str):
-    """The node-to-discrete-rigid-body penalty contact of the nodes of ``slaveNodeSet`` against a box below the unit
-    cube, the model, and a state in which the slave nodes penetrate the box's top face."""
+def _surfaceToDiscreteRigidBodyCase(tmp_path, upperCornerOfTheSupport: tuple):
+    """The contact of the nodes of the cube's bottom face (``contactPoints=nodes``) against a box below the unit cube
+    whose top face is at y = 0 and whose upper corner is ``upperCornerOfTheSupport``, the model, and a state in which
+    the located nodes penetrate the box's top face. The nodes are searched in the model's configuration, so a node
+    farther than the search distance from the box is not located."""
 
-    _writeBoxStl(tmp_path / "support.stl", (-1.0, -1.0, -1.0), (2.0, 0.0, 2.0))
+    _writeBoxStl(tmp_path / "support.stl", (-1.0, -1.0, -1.0), upperCornerOfTheSupport)
     model = _buildModel(
         tmp_path,
         _SOLID_BLOCK
         + f"""
+*modelGenerator, generator=surfaceElementGenerator, name=slaveFacets
+surface=gen_bottom
+name=slaveSurf
+
 *modelGenerator, generator=discreteRigidBodyGenerator, name=support, executeAfterManualGeneration=True
 filename={tmp_path / 'support.stl'}
 rpCoordinate='0.5, -0.5, 0.5'
 mass=1.0
 inertia="1.0, 1.0, 1.0"
 
-*constraint, type=nodeToDiscreteRigidBodyPenalty, name=theConstraint
-nSet={slaveNodeSet}
+*constraint, type=surfaceToDiscreteRigidBodyPenalty, name=theConstraint
+slaveSurface=slaveSurf_facets
+contactPoints=nodes
 rigidBody=support
-penalty=1e3
-searchDistance=1.0
+penalty=4e3
+searchDistance=0.5
 """,
         3,
     )
     constraint = model.constraints["theConstraint"]
+    constraint.updateConnectivity(model)
     rpNode = constraint.rpNode
 
     def nodalValue(node, field):
@@ -477,27 +485,30 @@ searchDistance=1.0
     return model, constraint, localVector(constraint, nodalValue)
 
 
-def test_node_to_discrete_rigid_body_penalty(tmp_path):
+def test_surface_to_discrete_rigid_body_penalty_at_nodes(tmp_path):
     """The rotation-rotation block of the reference point is excluded: the constraint omits it (it needs the second
     derivative of the exponential map), as documented in its class docstring."""
 
-    model, constraint, U = _nodeToDiscreteRigidBodyCase(tmp_path, "gen_bottom")
+    model, constraint, U = _surfaceToDiscreteRigidBodyCase(tmp_path, (2.0, 0.0, 2.0))
     rpNode = constraint.rpNode
     rpRotation = _localIndices(constraint, lambda node, field: node is rpNode and field == "rotation")
 
     P = _assertTangentIsTheDerivative(constraint, U, U, excluded=rpRotation)
-    assert constraint.totalNormalForce > 0.0, "the contact must be active"
+    assert len(constraint.nodes) == 5, "the four nodes of the face and the reference point"
+    assert constraint.totalNormalForce < 0.0, "the contact must be active"
 
     # the support pushes every slave node up, out of its top face, and is pushed down
     assert np.all(_forcesOnNodes(constraint, P, lambda node: node is not rpNode)[:, 1] > 0.0)
     assert _forcesOnNodes(constraint, P, lambda node: node is rpNode)[0, 1] < 0.0
 
 
-def test_one_slave_node_to_discrete_rigid_body_penalty_is_assembled_alike_on_both_paths(tmp_path):
-    """With one slave node the block lists exactly nDof**2 = 81 entries (36 + 9 + 18 + 18), in an order that is not
-    column-major: both assemblies place every value at its own entry, so the assembled matrices agree."""
+def test_one_located_node_against_a_discrete_rigid_body_is_assembled_alike_on_both_paths(tmp_path):
+    """A support under one corner of the face only: one node is located, and the block lists exactly nDof**2 = 81
+    entries (36 + 9 + 18 + 18), in an order that is not column-major: both assemblies place every value at its own
+    entry, so the assembled matrices agree."""
 
-    model, constraint, U = _nodeToDiscreteRigidBodyCase(tmp_path, "gen_bottomLeftBack")
+    model, constraint, U = _surfaceToDiscreteRigidBodyCase(tmp_path, (0.1, 0.0, 0.1))
+    assert len(constraint.nodes) == 2, "one node and the reference point"
     assert countEntriesOfBlock(constraint) == constraint.nDof**2
 
     locations = DofLocations(
@@ -512,6 +523,150 @@ def test_one_slave_node_to_discrete_rigid_body_penalty_is_assembled_alike_on_bot
 
     assert np.abs(assembled[0]).max() > 0.0, "the contact must be active"
     np.testing.assert_array_equal(assembled[1], assembled[0])
+
+
+#: The corners of a hexahedron whose bottom face (face 1, nodes 1 to 4) is tilted, z = 0.3 x + 0.1 y - 0.2 x y: its
+#: outward normals are oblique and differ from facet to facet.
+_TILTED_HEXAHEDRON_CORNERS = np.array(
+    [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.3],
+        [1.0, 1.0, 0.2],
+        [0.0, 1.0, 0.1],
+        [0.0, 0.0, 1.5],
+        [1.0, 0.0, 1.5],
+        [1.0, 1.0, 1.5],
+        [0.0, 1.0, 1.5],
+    ]
+)
+
+#: The corners of the edges of a hexahedron, in the order of the midside nodes 9 to 20 of a C3D20(R).
+_HEXAHEDRON_EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+
+
+def _tiltedHexahedron(elType: str) -> str:
+    """One hexahedron of ``elType`` (C3D8, or C3D20R with its midside nodes at the middle of its edges) with the
+    tilted bottom face of :data:`_TILTED_HEXAHEDRON_CORNERS`, and the surface ``bottom`` on that face."""
+
+    coordinates = list(_TILTED_HEXAHEDRON_CORNERS)
+    if elType == "C3D20R":
+        coordinates += [
+            0.5 * (_TILTED_HEXAHEDRON_CORNERS[i] + _TILTED_HEXAHEDRON_CORNERS[j]) for i, j in _HEXAHEDRON_EDGES
+        ]
+    nodeLines = "\n".join(
+        f"{label}, {x:.17g}, {y:.17g}, {z:.17g}" for label, (x, y, z) in enumerate(coordinates, start=1)
+    )
+    connectivity = ", ".join(str(label) for label in range(1, len(coordinates) + 1))
+    return (
+        _MATERIAL
+        + f"""
+*node
+{nodeLines}
+
+*element, type={elType}, provider=edelweiss, elset=block
+1, {connectivity}
+
+*section, name=section1, material=linearelastic, type=solid
+block
+
+*surface, type=element, name=bottom
+block, 1
+"""
+    )
+
+
+#: The element types and facet triangulations the bedding of a 3D face is checked with.
+_BEDDED_HEXAHEDRA = [("C3D8", "corner"), ("C3D20R", "corner"), ("C3D20R", "midside")]
+
+#: The element types and facet triangulations the bedding of a 2D edge is checked with; CAX4 (Marmot) in an
+#: axisymmetric model.
+_BEDDED_QUADRILATERALS = [("CPE4", "corner"), ("CPE8R", "corner"), ("CPE8R", "midside"), ("CAX4", "corner")]
+
+
+def _beddedQuadrilaterals(elType: str, length: float, nX: int, thickness: float) -> tuple[str, bool]:
+    """A plane block ``gen`` of ``elType`` on [0, length] x [0, 1] with the section thickness ``thickness``, and whether
+    its model is axisymmetric: CAX4 is Marmot's axisymmetric element (the test is skipped without Marmot), the others
+    are elements of the edelweiss provider."""
+
+    axisymmetric = elType.startswith("CAX")
+    if axisymmetric:
+        pytest.importorskip("edelweissfe.elements.marmotelement.element")
+    material, provider = (_MARMOT_MATERIAL, "marmot") if axisymmetric else (_MATERIAL, "edelweiss")
+    deck = (
+        material
+        + f"""
+*modelGenerator, generator=planeRectQuad, name=gen
+x0=0, y0=0, l={length}, h=1.0, nX={nX}, nY=1, elType={elType}, elProvider={provider}
+
+*section, name=section1, thickness={thickness}, material=linearelastic, type=plane
+gen_all
+"""
+    )
+    return deck, axisymmetric
+
+
+@pytest.mark.parametrize("elType, triangulation", _BEDDED_HEXAHEDRA)
+def test_elastic_bedding_at_quadrature_points_of_a_tilted_face(tmp_path, elType, triangulation):
+    """Normal and tangential springs at the quadrature points of a tilted, warped face, in tension and compression,
+    interpolated with the 4- or 8-node parent face; pressed uniformly into the bedding, the face is pushed back by the
+    bedding moduli times its area."""
+
+    model = _buildModel(
+        tmp_path,
+        _tiltedHexahedron(elType)
+        + f"""
+*constraint, type=elasticBedding, name=theConstraint
+surface=bottom, normalModulus=50.0, tangentialModulus=20.0, triangulation={triangulation}
+""",
+        3,
+    )
+    constraint = model.constraints["theConstraint"]
+    U = localVector(constraint, lambda node, field: _noise(node, field, 1e-2))
+    _assertTangentIsTheDerivative(constraint, U, U)
+
+    # a uniform motion: the bedding pushes back with k_n along the normal and k_t along the tangents of each facet
+    normals = constraint.slave.referenceNormals()
+    motion = np.array([0.01, -0.02, -0.03])
+    P = residualContributionAndTangent(constraint, localVector(constraint, lambda node, field: motion), None)[0]
+    normalMotions = (normals @ motion)[:, None] * normals
+    expected = constraint.slave.areas @ (50.0 * normalMotions + 20.0 * (motion - normalMotions))
+    np.testing.assert_allclose(_forcesOnNodes(constraint, P, lambda node: True).sum(axis=0), -expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize("elType, triangulation", _BEDDED_QUADRILATERALS)
+def test_tensionless_elastic_bedding_at_nodes(tmp_path, elType, triangulation):
+    """A tensionless bedding at the nodes of the bottom of a plane or axisymmetric block, its left part pressed into
+    the bedding and its right part lifted off: the pressed nodes are pushed back, along the normal and the tangent, and
+    the lifted ones are free; so is the node on the axis of an axisymmetric model, which stands for no area."""
+
+    deck, axisymmetric = _beddedQuadrilaterals(elType, length=1.0, nX=4, thickness=1.0)
+    model = _buildModel(
+        tmp_path,
+        deck
+        + f"""
+*constraint, type=elasticBedding, name=theConstraint
+surface=gen_bottom, normalModulus=50.0, tangentialModulus=20.0, tension=False, contactPoints=nodes, triangulation={triangulation}
+""",
+        2,
+        axisymmetric,
+    )
+    constraint = model.constraints["theConstraint"]
+
+    # pressed in up to x = 0.5, lifted off from x = 0.75, by far more than the perturbation
+    def nodalValue(node, field):
+        return np.array([0.01, -0.05 + 0.09 * node.coordinates[0]]) + _noise(node, field, 1e-3)
+
+    U = localVector(constraint, nodalValue)
+    P = _assertTangentIsTheDerivative(constraint, U, U)
+
+    forces = _forcesOnNodes(constraint, P, lambda node: True)
+    x = np.array([node.coordinates[0] for node in constraint.nodes])
+    pressed = (x <= 0.5) & (constraint.slave.areas > 0.0)
+    assert pressed.sum() >= 2
+    assert np.all(forces[pressed, 1] > 0.0) and np.all(forces[pressed, 0] < 0.0), "the pressed nodes are pushed back"
+    np.testing.assert_array_equal(forces[~pressed], 0.0)
+    if axisymmetric:
+        assert np.count_nonzero(constraint.slave.areas == 0.0) == 1, "the node on the axis stands for no area"
 
 
 def _isOfTheUpperBlock(node: Node) -> bool:
@@ -746,7 +901,7 @@ def test_marmot_follower_pressure_tangent_is_the_derivative_of_its_residual_cont
 
     corners = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]
     element.setNodes([Node(i, np.array(x, dtype=float)) for i, x in enumerate(corners)])
-    element.setMaterial("COMPRESSIBLENEOHOOKE", np.array([3500.0, 1500.0]))
+    element.setMaterial("COMPRESSIBLEHYPERELASTICITY", np.array([0, 6, 1500.0, 3500.0, 1, 3]))
     element.initializeElement()
     nDof = element.nDof
     U = 0.05 * np.random.default_rng(0).standard_normal(nDof)

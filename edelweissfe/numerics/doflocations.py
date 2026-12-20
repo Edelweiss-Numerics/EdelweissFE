@@ -35,7 +35,6 @@ local degrees of freedom. In the vocabulary of the textbooks, the LM array: the 
 
 import copy
 from collections import Counter
-from itertools import chain
 
 import numpy as np
 
@@ -46,6 +45,7 @@ from edelweissfe.nodecouplingentity.base.nodecouplingentity import (
 from edelweissfe.numerics.dofnumbering import DofNumbering
 from edelweissfe.numerics.dofvector import DofVector
 from edelweissfe.numerics.parallelizationutilities import mapChunksInParallel
+from edelweissfe.numerics.scatterdofvector import ScatterDofVectorTemplate
 
 
 class _FluxCount:
@@ -126,6 +126,26 @@ class DofLocations:
         self._fluxesOfFixedElements = _FluxCount()
         #: The accumulated nodal fluxes of all entities, computed at the first request.
         self._nAccumulatedNodalFluxesFieldwise = None
+        #: The layout of the scatter vectors of these locations, made at the first request (see :attr:`scatterTemplate`).
+        self._scatterTemplate = None
+
+    @property
+    def scatterTemplate(self) -> ScatterDofVectorTemplate:
+        """The layout of the scatter vectors of these locations
+        (:meth:`~edelweissfe.numerics.dofvector.DofVector.createScatterVector`): where each entity writes its local
+        vector, one after the other, and the global index of every entry, from which the scatter vector is assembled.
+        It follows from :attr:`ofEntity` alone, so it is made at the first request and kept: the locations are
+        immutable, and every vector of them shares it.
+
+        Returns
+        -------
+        ScatterDofVectorTemplate
+            The layout.
+        """
+
+        if self._scatterTemplate is None:
+            self._scatterTemplate = ScatterDofVectorTemplate(self.ofEntity, self.numbering.nDof)
+        return self._scatterTemplate
 
     @property
     def nAccumulatedNodalFluxesFieldwise(self) -> dict:
@@ -316,16 +336,19 @@ class DofLocations:
         relocated.ofEntity = ofEntity
 
         relocated._nAccumulatedNodalFluxesFieldwise = None
+        relocated._scatterTemplate = None
 
         return relocated
 
     def _accumulateNodalFluxesFieldwise(self, entities: list) -> dict:
-        """Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field.
+        """Count the nodal fluxes Σ_entities Σ_nodes ( nDof (field) ) for each field, of the fields each entity couples
+        at each of its nodes (``fields``), as it is located (:meth:`_locate`): a field the node carries but the entity
+        does not couple there is no flux of the entity, and a node an entity lists more than once, with another field
+        each time (a tie of the displacement and of a scalar field), counts each field once.
 
-        A node shared by many entities contributes the same count to each of them, so the nodes are
-        first counted, and each distinct node's fields are then looked up only once, weighted by
-        that count. The result is an integer sum and hence identical to visiting every node of every
-        entity.
+        A node shared by many entities contributes the same count to each of them, so the pairs of a node and a field
+        are first counted, and each distinct pair is then looked up only once, weighted by that count. The result is an
+        integer sum and hence identical to visiting every field of every node of every entity.
 
         Parameters
         ----------
@@ -341,14 +364,18 @@ class DofLocations:
 
         nAccumulatedFluxesFieldwise = dict.fromkeys(phenomena.keys(), 0)
 
-        nodeMultiplicity = Counter(chain.from_iterable(e.nodes for e in entities))
+        multiplicityOfNodeAndField = Counter(
+            (node, field)
+            for entity in entities
+            for node, fieldsAtTheNode in zip(entity.nodes, entity.fields)
+            for field in fieldsAtTheNode
+        )
 
         idcsOfFieldVariables = self.numbering.idcsOfFieldVariablesInDofVector
-        for node, multiplicity in nodeMultiplicity.items():
-            for field, fv in node.fields.items():
-                indices = idcsOfFieldVariables.get(fv)
-                if indices is not None:
-                    nAccumulatedFluxesFieldwise[field] += multiplicity * len(indices)
+        for (node, field), multiplicity in multiplicityOfNodeAndField.items():
+            indices = idcsOfFieldVariables.get(node.fields.get(field))
+            if indices is not None:
+                nAccumulatedFluxesFieldwise[field] += multiplicity * len(indices)
 
         return nAccumulatedFluxesFieldwise
 

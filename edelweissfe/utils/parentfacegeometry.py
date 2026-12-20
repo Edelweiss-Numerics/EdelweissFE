@@ -25,9 +25,6 @@
 #  The full text of the license can be found in the file LICENSE.md at
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
-
-import numpy as np
-
 """
 Parametric geometry of a *parent face*: the element face a contact facet was cut from, together
 with its own (possibly quadratic) shape functions and the quadrature rules needed to integrate
@@ -56,113 +53,46 @@ surface element generator's own face tables rather than transcribed again -- see
 :func:`~edelweissfe.generators.surfaceelementgenerator.canonicalParentFace`.
 """
 
+import numpy as np
+
+from edelweissfe.utils.isoparametricshapes import (
+    NODE_PARAMETRIC_COORDINATES,
+    shapeFunctions,
+)
+from edelweissfe.utils.trianglequadrature import TRIANGLE_RULES_BY_POINTS
+
+#: The shape (Ensight name, see :mod:`edelweissfe.utils.isoparametricshapes`) of each parent-face type: the shape
+#: functions of EdelweissFE live in one place, with the same node orderings.
+_SHAPE_OF_PARENT_FACE = {"quad8": "quad8", "quad4": "quad4", "line3": "bar3", "line2": "bar2"}
+
 #: Parametric coordinates of each canonical parent-face node ordering, shape ``(nNodes, nDim - 1)``.
 PARENT_FACE_PARAMETRIC_COORDS = {
-    "quad8": np.array(
-        [
-            [-1.0, -1.0],
-            [+1.0, -1.0],
-            [+1.0, +1.0],
-            [-1.0, +1.0],
-            [+0.0, -1.0],
-            [+1.0, +0.0],
-            [+0.0, +1.0],
-            [-1.0, +0.0],
-        ]
-    ),
-    "quad4": np.array([[-1.0, -1.0], [+1.0, -1.0], [+1.0, +1.0], [-1.0, +1.0]]),
-    "line3": np.array([[-1.0], [+1.0], [0.0]]),
-    "line2": np.array([[-1.0], [+1.0]]),
+    faceType: NODE_PARAMETRIC_COORDINATES[shape] for faceType, shape in _SHAPE_OF_PARENT_FACE.items()
 }
 
 
 def parentFaceShapeFunctions(faceType: str, parametricCoords: np.ndarray) -> np.ndarray:
-    """The parent face's shape functions at one parametric point.
+    """The parent face's shape functions at one parametric point, or at many at once.
 
     Parameters
     ----------
     faceType
         One of the keys of :data:`PARENT_FACE_PARAMETRIC_COORDS`.
     parametricCoords
-        The evaluation point, shape ``(1,)`` for a line face or ``(2,)`` for a quad face.
+        The evaluation point, shape ``(1,)`` for a line face or ``(2,)`` for a quad face; or many points, of shape
+        ``(..., 1)`` or ``(..., 2)``.
 
     Returns
     -------
     numpy.ndarray
-        The shape function values, ordered like the canonical node ordering and summing to one. For
-        ``quad8`` and ``line3`` these take *negative* values near the corners, which is the whole
-        point of this module.
+        The shape function values, ordered like the canonical node ordering and summing to one, of shape
+        ``(nNodes,)``, or ``(..., nNodes)`` for many points. For ``quad8`` and ``line3`` these take *negative* values
+        near the corners, which is the whole point of this module.
     """
+    if faceType not in _SHAPE_OF_PARENT_FACE:
+        raise ValueError(f"parentFaceShapeFunctions: unsupported parent face type '{faceType}'.")
+    return shapeFunctions(_SHAPE_OF_PARENT_FACE[faceType], parametricCoords)
 
-    nodes = PARENT_FACE_PARAMETRIC_COORDS[faceType]
-
-    if faceType == "quad8":
-        xi, eta = parametricCoords
-        N = np.empty(8)
-        for i in range(4):
-            a, b = nodes[i]
-            N[i] = 0.25 * (1.0 + xi * a) * (1.0 + eta * b) * (xi * a + eta * b - 1.0)
-        for i in range(4, 8):
-            a, b = nodes[i]
-            if a == 0.0:
-                N[i] = 0.5 * (1.0 - xi**2) * (1.0 + eta * b)
-            else:
-                N[i] = 0.5 * (1.0 + xi * a) * (1.0 - eta**2)
-        return N
-
-    if faceType == "quad4":
-        xi, eta = parametricCoords
-        return np.array([0.25 * (1.0 + xi * a) * (1.0 + eta * b) for a, b in nodes])
-
-    if faceType == "line3":
-        (xi,) = parametricCoords
-        return np.array([0.5 * xi * (xi - 1.0), 0.5 * xi * (xi + 1.0), 1.0 - xi**2])
-
-    if faceType == "line2":
-        (xi,) = parametricCoords
-        return np.array([0.5 * (1.0 - xi), 0.5 * (1.0 + xi)])
-
-    raise ValueError(f"parentFaceShapeFunctions: unsupported parent face type '{faceType}'.")
-
-
-#: Barycentric quadrature rules on a triangle, keyed by point count: (points, weights). The weights
-#: sum to one, so an integral is ``facetMeasure * sum(w_q * f(b_q))``. 1 point is exact to degree 1,
-#: 3 points to degree 2, 6 points to degree 4 (Dunavant).
-_TRIANGLE_RULES = {
-    1: (np.array([[1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0]]), np.array([1.0])),
-    3: (
-        np.array(
-            [
-                [2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0],
-                [1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0],
-                [1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0],
-            ]
-        ),
-        np.array([1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0]),
-    ),
-    6: (
-        np.array(
-            [
-                [0.816847572980459, 0.091576213509771, 0.091576213509771],
-                [0.091576213509771, 0.816847572980459, 0.091576213509771],
-                [0.091576213509771, 0.091576213509771, 0.816847572980459],
-                [0.108103018168070, 0.445948490915965, 0.445948490915965],
-                [0.445948490915965, 0.108103018168070, 0.445948490915965],
-                [0.445948490915965, 0.445948490915965, 0.108103018168070],
-            ]
-        ),
-        np.array(
-            [
-                0.109951743655322,
-                0.109951743655322,
-                0.109951743655322,
-                0.223381589678011,
-                0.223381589678011,
-                0.223381589678011,
-            ]
-        ),
-    ),
-}
 
 #: Gauss-Legendre rules on a Line2 facet, in the facet's own barycentric coordinates, keyed by point
 #: count. Weights sum to one, as for the triangle rules. Exact to degree 2n - 1.
@@ -192,10 +122,37 @@ def facetQuadratureRule(nFacetNodes: int, nPoints: int) -> tuple[np.ndarray, np.
         one -- so an integral over the facet is ``facetMeasure * sum(weights * f(points))``.
     """
 
-    rules = _TRIANGLE_RULES if nFacetNodes == 3 else _LINE_RULES
+    # the triangle rules (barycentric, weights summing to one) come from edelweissfe.utils.trianglequadrature
+    rules = TRIANGLE_RULES_BY_POINTS if nFacetNodes == 3 else _LINE_RULES
     if nPoints not in rules:
         raise ValueError(
             f"facetQuadratureRule: no {nPoints}-point rule for a {nFacetNodes}-node facet. "
             f"Available: {sorted(rules.keys())}."
         )
     return rules[nPoints]
+
+
+def sizesOfParentFaces(faceType: str, nodeCoordinates: np.ndarray) -> np.ndarray:
+    """The size :math:`h` of parent faces, from their corner nodes: the length of a line face, the square root of the
+    area of a quadrilateral face (half the cross product of its diagonals). A curved face is measured by its chords.
+
+    Parameters
+    ----------
+    faceType
+        One of the keys of :data:`PARENT_FACE_PARAMETRIC_COORDS`.
+    nodeCoordinates
+        The coordinates of the nodes of each face, in the canonical order (corners first), of shape
+        ``(nFaces, nNodes, nDim)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The sizes, of shape ``(nFaces,)``.
+    """
+
+    x = np.asarray(nodeCoordinates)
+    if faceType in ("line2", "line3"):
+        return np.linalg.norm(x[:, 1] - x[:, 0], axis=-1)
+    if faceType in ("quad4", "quad8"):
+        return np.sqrt(0.5 * np.linalg.norm(np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 1]), axis=-1))
+    raise ValueError(f"sizesOfParentFaces: unsupported parent face type '{faceType}'.")

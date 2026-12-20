@@ -4,9 +4,9 @@
 ** Units: N, mm, MPa (any consistent set). Supports (0, 0) and (20, 0), free horizontally; a quadratic truss (T2D3CR)
 ** ties them, so that the bars push against it instead of spreading the supports.
 ** tests/test_trusses.py checks the equilibrium of the apex, F = 2 N sin(theta), along this path.
-*material, name=compressibleneohooke, id=rubber, provider=marmot
-** K [MPa], G [MPa], density
-3000.0, 1000.0, 1e-9
+*material, name=compressiblehyperelasticity, id=rubber, provider=marmot
+** isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G [MPa], K [MPa], alpha, beta, density
+0, 6, 1000.0, 3000.0, 1, 3, 1e-9
 
 *node
 1, 0.0, 0.0

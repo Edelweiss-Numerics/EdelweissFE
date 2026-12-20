@@ -54,6 +54,7 @@ from edelweissfe.points.node import Node
 from edelweissfe.sections.plane import PlaneSectionSchema, Section
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.sets.nodeset import NodeSet
+from edelweissfe.variables.fieldvariable import FieldVariable
 from edelweissfe.variables.scalarvariable import ScalarVariable
 
 
@@ -98,8 +99,12 @@ class _MovingEntity(_FakeEntity):
     connectivityChangesWithMotion = True
 
 
-def _buildTwoElementModel():
+def _buildTwoElementModel(nodesWithANonlocalField=()):
+    """Two CPE4 elements on six nodes; the nodes of the indices ``nodesWithANonlocalField`` carry the field ``nonlocal
+    damage`` as well, as if a constraint coupled it there, which the elements do not couple."""
     n = [Node(i + 1, np.array(xy)) for i, xy in enumerate([(0, 0), (1, 0), (2, 0), (2, 1), (1, 1), (0, 1)])]
+    for i in nodesWithANonlocalField:
+        n[i].fields["nonlocal damage"] = FieldVariable(n[i], "nonlocal damage")
     ElementClass = getElementClass("CPE4", "edelweiss")
     e1 = ElementClass("CPE4", 1)
     e1.setNodes([n[0], n[1], n[4], n[5]])
@@ -279,6 +284,20 @@ def test_the_accumulated_flux_count_is_that_of_the_elements_with_kernels(monkeyp
         locations.nAccumulatedNodalFluxesFieldwise
         == DofLocations(_numbering(model), [e1]).nAccumulatedNodalFluxesFieldwise
     )
+
+
+def test_the_flux_count_takes_the_fields_each_entity_couples_at_each_of_its_nodes():
+    """An entity counts the fields it couples at a node (``fields``), not every field the node carries: an element does
+    not count the nonlocal field a tie adds to its nodes, and a tie that lists its nodes once per tied field, with that
+    field alone, counts each field once per node (one displacement flux of two components, one nonlocal flux)."""
+    model, n = _buildTwoElementModel(nodesWithANonlocalField=(0, 5))
+    tie = _FakeConstraint([n[0], n[5], n[0], n[5]], ["displacement"])
+    tie.fields = [["displacement"], ["displacement"], ["nonlocal damage"], ["nonlocal damage"]]
+    tie.nDof = 2 * 2 + 2 * 1
+
+    locations = _locations(model, [tie])
+
+    assert locations.nAccumulatedNodalFluxesFieldwise == {"displacement": 2 * 4 * 2 + 2 * 2, "nonlocal damage": 2}
 
 
 def test_the_flux_counts_of_the_elements_with_fixed_nodes_are_counted_once_for_a_numbering(monkeypatch):

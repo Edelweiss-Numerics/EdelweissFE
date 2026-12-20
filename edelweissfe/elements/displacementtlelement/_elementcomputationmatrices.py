@@ -231,7 +231,7 @@ def _B02D(F: np.ndarray, nablaN: np.ndarray, nInt: int, nNodes: int):
     Returns
     -------
     np.ndarray
-        The requested B operator for a nonlinear element.
+        The requested B operator for a nonlinear element, rows in the Voigt order ``(11, 22, 12)``.
     np.ndarray
         The deformation gradient."""
 
@@ -268,7 +268,7 @@ def _B03D(F: np.ndarray, nablaN: np.ndarray, nInt: int, nNodes: int):
     Returns
     -------
     np.ndarray
-        The requested B operator for a nonlinear element.
+        The requested B operator for a nonlinear element, rows in the Voigt order ``(11, 22, 33, 12, 13, 23)``.
     np.ndarray
         The deformation gradient."""
 
@@ -289,14 +289,14 @@ def _B03D(F: np.ndarray, nablaN: np.ndarray, nInt: int, nNodes: int):
                         dNdX * dxdX[2, 1] + dNdY * dxdX[2, 0],
                     ],
                     [
-                        dNdY * dxdX[0, 2] + dNdZ * dxdX[0, 1],
-                        dNdY * dxdX[1, 2] + dNdZ * dxdX[1, 1],
-                        dNdY * dxdX[2, 2] + dNdZ * dxdX[2, 1],
-                    ],
-                    [
                         dNdX * dxdX[0, 2] + dNdZ * dxdX[0, 0],
                         dNdX * dxdX[1, 2] + dNdZ * dxdX[1, 0],
                         dNdX * dxdX[2, 2] + dNdZ * dxdX[2, 0],
+                    ],
+                    [
+                        dNdY * dxdX[0, 2] + dNdZ * dxdX[0, 1],
+                        dNdY * dxdX[1, 2] + dNdZ * dxdX[1, 1],
+                        dNdY * dxdX[2, 2] + dNdZ * dxdX[2, 1],
                     ],
                 ]
             )

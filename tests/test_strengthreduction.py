@@ -348,7 +348,7 @@ def test_the_weight_of_the_load_parameter_enters_the_controllers_equation(cLambd
     dLambda = 0.7
     timeStep = TimeStep(1, 0.1, 0.4, 0.1, 0.4, 0.4)
 
-    ddLambda = controller.computeDDLambda(dU, ddU_0, ddU_f, timeStep, None, dLambda)
+    ddLambda = controller.computeDDLambda(dU, ddU_0, ddU_f, timeStep, SimpleNamespace(numbering=None), dLambda)
 
     idcs = controller.controlledDofIndices(None)
     controlled = controller.cVector.dot((dU + ddU_0 + ddLambda * ddU_f)[idcs]) + cLambda * (dLambda + ddLambda)
@@ -361,7 +361,9 @@ def test_the_weight_keeps_the_equation_regular_without_response_of_the_displacem
     controller.declareTarget(2.0)
     zero = np.zeros(4)
 
-    ddLambda = controller.computeDDLambda(zero, zero, zero, TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1), None, 0.0)
+    ddLambda = controller.computeDDLambda(
+        zero, zero, zero, TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1), SimpleNamespace(numbering=None), 0.0
+    )
 
     assert ddLambda == pytest.approx(0.1 * 2.0 / 0.5, rel=1e-14)
 

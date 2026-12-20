@@ -36,7 +36,8 @@ cimport libcpp.cast
 cimport numpy as np
 
 from edelweissfe.numerics.systemmatrixcontributor import denseBlockLocalEntries
-from edelweissfe.utils.exceptions import CutbackRequest
+from edelweissfe.utils.bufferlength cimport requireLength
+from edelweissfe.utils.exceptions import CutbackRequest, ModuleNotBuilt
 
 # Point Marmot's warning channel at stdout once, on import: MarmotJournal otherwise writes into a null
 # streambuf, discarding every warning.
@@ -48,14 +49,34 @@ cimport edelweissfe.elements.marmotelement.element
 mapLoadTypes={
         "pressure" : DistributedLoadTypes.Pressure,
         "surface torsion" : DistributedLoadTypes.SurfaceTorsion,
-        "surface traction" : DistributedLoadTypes.SurfaceTraction
+        "surface traction" : DistributedLoadTypes.SurfaceTraction,
+        "heat flux" : DistributedLoadTypes.HeatFlux,
+        "heat film" : DistributedLoadTypes.HeatFilm,
+        "heat radiation" : DistributedLoadTypes.HeatRadiation,
+     }
+
+# the number of load values of the transport loads: [q], [h, T_inf], [c, T_inf, T_0]
+requiredLoadSizes={
+        "heat flux" : 1,
+        "heat film" : 2,
+        "heat radiation" : 3,
      }
 
 mapStateTypes={
         "geostatic stress" : StateTypes.GeostaticStress,
-        "sdvini" : StateTypes.MarmotMaterialStateVars,
         "initialize material": StateTypes.MarmotMaterialInitialization
      }
+
+# the number of values Marmot reads for an initial condition: [sigmaY(y1), y1, sigmaY(y2), y2, kx, kz];
+# "initialize material" reads none
+requiredInitialConditionSizes={
+        "geostatic stress" : 6,
+     }
+
+
+#: Number of nodes of the Ensight shapes, see MarmotElementWrapper.visualizationNodes.
+_ENSIGHT_SHAPE_NODE_COUNTS = {"point": 1, "bar2": 2, "bar3": 3, "tria3": 3, "tria6": 6, "quad4": 4, "quad8": 8,
+                              "tetra4": 4, "tetra10": 10, "hexa8": 8, "hexa20": 20}
 
 
 @cython.final  # no subclassing -> cpdef with nogil possible
@@ -108,7 +129,10 @@ cdef class MarmotElementWrapper:
         try:
             self.marmotElement = MarmotElementFactory.createElement(elementType.upper().encode("utf-8"), elNumber)
         except ValueError:
-            raise NotImplementedError("Marmot element {:} not found in library.".format(elementType))
+            raise ModuleNotBuilt("Marmot element {:} is not built in this environment.".format(elementType))
+
+        # a real dynamic_cast: the capability is a further base class, at another address than the Element
+        self.energyGradientProvider = libcpp.cast.dynamic_cast[MarmotEnergyGradientProviderPtr](self.marmotElement)
 
     @property
     def elNumber(self):
@@ -161,7 +185,10 @@ cdef class MarmotElementWrapper:
 
     @property
     def visualizationNodes(self):
-        return self._nodes
+        # elements coupling several geometries (e.g., a bond element: the nodes of a bar, followed by the nodes of
+        # its host element) are visualized by the leading nodes of their Ensight shape only
+        nShapeNodes = _ENSIGHT_SHAPE_NODE_COUNTS.get(self._ensightType, self._nNodes)
+        return self._nodes[:nShapeNodes] if nShapeNodes < self._nNodes else self._nodes
 
     @property
     def hasMaterial(self):
@@ -170,8 +197,12 @@ cdef class MarmotElementWrapper:
     def setNodes (self, nodes):
         """Assign the nodes coordinates to the underyling MarmotElement"""
 
+        requireLength("setNodes", "nodes", len(nodes), self._nNodes)
         self._nodes = nodes
         self.nodeCoordinates = np.concatenate([node.coordinates for node in nodes])
+        requireLength(
+            "setNodes", "node coordinates", self.nodeCoordinates.shape[0], self._nNodes * self._nSpatialDimensions
+        )
         self.marmotElement.assignNodeCoordinates(&self.nodeCoordinates[0])
 
     def setProperties(self, elementProperties):
@@ -228,7 +259,7 @@ cdef class MarmotElementWrapper:
                             &self._materialProperties[0],
                             self._materialProperties.shape[0]))
         except ValueError:
-            raise NotImplementedError("Marmot material {:} not found in library.".format(self._materialName))
+            raise ModuleNotBuilt("Marmot material {:} is not built in this environment.".format(self._materialName))
 
         self.nStateVars = self.marmotElement.getNumberOfRequiredStateVars()
 
@@ -290,13 +321,31 @@ cdef class MarmotElementWrapper:
     def setInitialCondition(self,
                             stateType,
                             const double[::1] values):
-        """Assign initial conditions to the underlying Marmot element"""
+        """Assign initial conditions to the underlying Marmot element.
+
+        Parameters
+        ----------
+        stateType
+            The initial condition, one of ``mapStateTypes``.
+        values
+            Its values, as many as ``requiredInitialConditionSizes`` names; any for ``"initialize material"``,
+            which reads none.
+        """
 
         if not self._hasMaterial:
             raise Exception("Element {:} has no material assigned!".format(self._elNumber))
+        if stateType not in mapStateTypes:
+            raise ValueError(
+                "Element {:}: unknown initial condition '{:}'; valid ones are: {:}".format(
+                    self._elNumber, stateType, ", ".join(mapStateTypes)))
+        if stateType in requiredInitialConditionSizes:
+            requireLength("setInitialCondition", "values", values.shape[0], requiredInitialConditionSizes[stateType])
 
+        cdef const double* valuesPointer = NULL
+        if values.shape[0] > 0:
+            valuesPointer = &values[0]
         self._initializeStateVarsTemp()
-        self.marmotElement.setInitialConditions(mapStateTypes[stateType], &values[0])
+        self.marmotElement.setInitialConditions(mapStateTypes[stateType], valuesPointer)
         self.acceptLastState()
 
     cpdef void computeKernels(self,
@@ -306,10 +355,36 @@ cdef class MarmotElementWrapper:
                               const double[::1] dU,
                               double time,
                               double dTime) except *:
-        """Evaluate residual and stiffness for given time, field, and field increment."""
+        """Evaluate residual and stiffness for given time, field, and field increment.
+
+        Parameters
+        ----------
+        Ke
+            The stiffness, ``nDof * nDof`` entries, written.
+        Pe
+            The residual, ``nDof`` entries, written.
+        U
+            The current solution, ``nDof`` entries.
+        dU
+            The solution increment, ``nDof`` entries.
+        time
+            The total time at the end of the increment.
+        dTime
+            The time increment.
+
+        Raises
+        ------
+        ValueError
+            If a buffer does not have the required length.
+        """
 
         if not self._hasMaterial:
             raise Exception("Element {:} has no material assigned!".format(self._elNumber))
+
+        requireLength("computeKernels", "Ke", Ke.shape[0], self._nDof * self._nDof)
+        requireLength("computeKernels", "Pe", Pe.shape[0], self._nDof)
+        requireLength("computeKernels", "U", U.shape[0], self._nDof)
+        requireLength("computeKernels", "dU", dU.shape[0], self._nDof)
 
         try:
             with nogil:
@@ -330,10 +405,33 @@ cdef class MarmotElementWrapper:
                                       const double[::1] dU,
                                       double time,
                                       double dTime) except *:
-        """Evaluate residual and stiffness for given time, field, and field increment."""
+        """Evaluate the residual for given time, field, and field increment, without a stiffness.
+
+        Parameters
+        ----------
+        Pe
+            The residual, ``nDof`` entries, written.
+        U
+            The current solution, ``nDof`` entries.
+        dU
+            The solution increment, ``nDof`` entries.
+        time
+            The total time at the end of the increment.
+        dTime
+            The time increment.
+
+        Raises
+        ------
+        ValueError
+            If a buffer does not have the required length.
+        """
 
         if not self._hasMaterial:
             raise Exception("Element {:} has no material assigned!".format(self._elNumber))
+
+        requireLength("computeKernelsExplicit", "Pe", Pe.shape[0], self._nDof)
+        requireLength("computeKernelsExplicit", "U", U.shape[0], self._nDof)
+        requireLength("computeKernelsExplicit", "dU", dU.shape[0], self._nDof)
 
         try:
             with nogil:
@@ -359,9 +457,47 @@ cdef class MarmotElementWrapper:
         """Add the residual contribution of a surface load, the negative of the external load, and its tangent.
 
         Marmot adds the external load itself, so it integrates into a buffer of its own, which is then
-        subtracted: only this load's contribution changes sign, whatever ``P`` holds already."""
+        subtracted: only this load's contribution changes sign, whatever ``P`` holds already.
 
-        cdef double[::1] externalLoad = np.zeros(P.shape[0])
+        Parameters
+        ----------
+        loadType
+            The type of the load, a key of ``mapLoadTypes``.
+        P
+            The residual, ``nDof`` entries, augmented.
+        K
+            The stiffness, ``nDof * nDof`` entries, augmented.
+        faceID
+            The face of the element the load acts on.
+        load
+            The load: one entry for a pressure, ``nSpatialDimensions`` entries for a surface traction, and for the
+            transport loads one (``heat flux``), two (``heat film``) or three (``heat radiation``) entries.
+        U
+            The current solution, ``nDof`` entries.
+        time
+            The total time at the end of the increment.
+        dTime
+            The time increment.
+
+        Raises
+        ------
+        ValueError
+            If a buffer does not have the required length.
+        """
+
+        requireLength("computeDistributedLoad", "P", P.shape[0], self._nDof)
+        requireLength("computeDistributedLoad", "K", K.shape[0], self._nDof * self._nDof)
+        requireLength("computeDistributedLoad", "U", U.shape[0], self._nDof)
+        # A surface torsion is not checked: no Marmot element defines how many values it reads.
+        if loadType == "pressure":
+            requireLength("computeDistributedLoad", "load", load.shape[0], 1)
+        elif loadType == "surface traction":
+            requireLength("computeDistributedLoad", "load", load.shape[0], self._nSpatialDimensions)
+        elif loadType in requiredLoadSizes:
+            # Marmot reads a fixed number of values for the transport loads from an unchecked pointer
+            requireLength("computeDistributedLoad", "load", load.shape[0], requiredLoadSizes[loadType])
+
+        cdef double[::1] externalLoad = np.zeros(self._nDof)
         cdef Py_ssize_t i
 
         self.marmotElement.computeDistributedLoad(mapLoadTypes[loadType],
@@ -386,9 +522,41 @@ cdef class MarmotElementWrapper:
         """Add the residual contribution of a body force, the negative of the external load, and its tangent.
 
         Marmot adds the external load itself, so it integrates into a buffer of its own, which is then
-        subtracted: only this load's contribution changes sign, whatever ``P`` holds already."""
+        subtracted: only this load's contribution changes sign, whatever ``P`` holds already.
 
-        cdef double[::1] externalLoad = np.zeros(P.shape[0])
+        Parameters
+        ----------
+        P
+            The residual, ``nDof`` entries, augmented.
+        K
+            The stiffness, ``nDof * nDof`` entries, augmented.
+        load
+            The force per unit volume, ``nSpatialDimensions`` entries, or, for an element without displacements
+            (e.g., heat conduction), the volumetric source, one entry per field of a node.
+        U
+            The current solution, ``nDof`` entries.
+        time
+            The total time at the end of the increment.
+        dTime
+            The time increment.
+
+        Raises
+        ------
+        ValueError
+            If a buffer does not have the required length.
+        """
+
+        # Marmot reads a force (one value per spatial dimension) or, for elements without displacements, a volumetric
+        # source (one value per field of a node) from an unchecked pointer
+        cdef int requiredSize = (self._nSpatialDimensions if "displacement" in self._fields[0]
+                                 else len(self._fields[0]))
+
+        requireLength("computeBodyForce", "P", P.shape[0], self._nDof)
+        requireLength("computeBodyForce", "K", K.shape[0], self._nDof * self._nDof)
+        requireLength("computeBodyForce", "load", load.shape[0], requiredSize)
+        requireLength("computeBodyForce", "U", U.shape[0], self._nDof)
+
+        cdef double[::1] externalLoad = np.zeros(self._nDof)
         cdef Py_ssize_t i
 
         self.marmotElement.computeBodyForce(
@@ -403,13 +571,37 @@ cdef class MarmotElementWrapper:
             P[i] -= externalLoad[i]
 
     def computeLumpedInertia(self, double[::1] M):
-        """Compute the lumped mass matrix of the underlying MarmotElement"""
+        """Compute the lumped mass matrix of the underlying MarmotElement.
 
+        Parameters
+        ----------
+        M
+            The diagonal of the lumped mass matrix, ``nDof`` entries, written.
+
+        Raises
+        ------
+        ValueError
+            If ``M`` does not have the required length.
+        """
+
+        requireLength("computeLumpedInertia", "M", M.shape[0], self._nDof)
         self.marmotElement.computeLumpedInertia(&M[0])
 
     def computeLumpedDamping(self, double[::1] C):
-        """Compute the lumped damping of the underlying MarmotElement"""
+        """Compute the lumped damping of the underlying MarmotElement.
 
+        Parameters
+        ----------
+        C
+            The diagonal of the lumped damping matrix, ``nDof`` entries, written.
+
+        Raises
+        ------
+        ValueError
+            If ``C`` does not have the required length.
+        """
+
+        requireLength("computeLumpedDamping", "C", C.shape[0], self._nDof)
         self.marmotElement.computeLumpedDamping(&C[0])
 
     def computeConsistentInertia(self, double[::1] M):
@@ -417,12 +609,42 @@ cdef class MarmotElementWrapper:
 
         Written into ``M`` in the element's flat ``nDof * nDof`` layout -- the same layout
         ``computeKernels`` writes the stiffness into, so an entity slice of a VIJ system matrix can
-        be handed over directly and the assembled mass shares the stiffness' sparsity pattern."""
+        be handed over directly and the assembled mass shares the stiffness' sparsity pattern.
 
+        Parameters
+        ----------
+        M
+            The mass matrix, ``nDof * nDof`` entries, written.
+
+        Raises
+        ------
+        ValueError
+            If ``M`` does not have the required length.
+        """
+
+        requireLength("computeConsistentInertia", "M", M.shape[0], self._nDof * self._nDof)
         self.marmotElement.computeConsistentInertia(&M[0])
 
     def computeCriticalTimeStepForExplicitDynamics(self, double[::1] Q):
-        """Compute the critical time step for explicit dynamics of the underlying MarmotElement"""
+        """Compute the critical time step for explicit dynamics of the underlying MarmotElement.
+
+        Parameters
+        ----------
+        Q
+            The current solution, ``nDof`` entries.
+
+        Returns
+        -------
+        float
+            The critical time step.
+
+        Raises
+        ------
+        ValueError
+            If ``Q`` does not have the required length.
+        """
+
+        requireLength("computeCriticalTimeStepForExplicitDynamics", "Q", Q.shape[0], self._nDof)
         cdef double criticalTimeStep = 1e36
         self.marmotElement.computeCriticalTimeStepForExplicitDynamics(criticalTimeStep, &Q[0])
         return criticalTimeStep
@@ -432,6 +654,51 @@ cdef class MarmotElementWrapper:
         cdef double internalEnergy = 0.0
         self.marmotElement.computeInternalEnergy(internalEnergy)
         return internalEnergy
+
+    @property
+    def providesEnergyGradients(self):
+        """True if the underlying MarmotElement can write the gradients of its elastic energy and dissipation, see
+        :meth:`assignEnergyGradientOutput`."""
+
+        return self.energyGradientProvider != NULL
+
+    def assignEnergyGradientOutput(self, double[::1] dElasticEnergy_dQ, double[::1] dDissipation_dQ):
+        """Assign the arrays to which every computeKernels call writes the gradients of the element's elastic energy
+        and dissipation wrt its dofs (in the element's dof order), for the state of that call.
+
+        Parameters
+        ----------
+        dElasticEnergy_dQ
+            The gradient of the elastic energy, of size nDof; None, together with dDissipation_dQ, stops the output.
+        dDissipation_dQ
+            The gradient of the dissipation, of size nDof.
+
+        Raises
+        ------
+        NotImplementedError
+            If the element cannot provide the gradients (:attr:`providesEnergyGradients` is False).
+        ValueError
+            If its section or its material cannot provide them.
+        """
+
+        if self.energyGradientProvider == NULL:
+            raise NotImplementedError(
+                f"Marmot element {self._elType} ({self._elNumber}) provides no energy gradients"
+            )
+
+        if dElasticEnergy_dQ is None and dDissipation_dQ is None:
+            self.energyGradientProvider.assignEnergyGradientOutput(NULL, NULL)
+            self._energyGradientOutput = None
+            return
+
+        if dElasticEnergy_dQ is None or dDissipation_dQ is None:
+            raise ValueError("assign both energy gradient outputs, or none")
+        requireLength("assignEnergyGradientOutput", "dElasticEnergy_dQ", dElasticEnergy_dQ.shape[0], self._nDof)
+        requireLength("assignEnergyGradientOutput", "dDissipation_dQ", dDissipation_dQ.shape[0], self._nDof)
+
+        self.energyGradientProvider.assignEnergyGradientOutput(&dElasticEnergy_dQ[0], &dDissipation_dQ[0])
+        # the element writes to the arrays: keep them alive
+        self._energyGradientOutput = (dElasticEnergy_dQ, dDissipation_dQ)
 
     def acceptLastState(self, ):
         """Accept the computed state (in nonlinear iteration schemes)."""
@@ -448,10 +715,7 @@ cdef class MarmotElementWrapper:
         assigned pointer to the trial buffer stays valid). Used by adaptive refinement to transfer
         history to child elements."""
 
-        if values.shape[0] != self._stateVars.shape[0]:
-            raise ValueError(
-                "setStateVars: expected {:} state variables, got {:}".format(
-                    self._stateVars.shape[0], values.shape[0]))
+        requireLength("setStateVars", "values", values.shape[0], self._stateVars.shape[0])
         self._stateVars[:] = values
         self._stateVarsTemp[:] = values
 

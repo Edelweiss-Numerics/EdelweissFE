@@ -168,6 +168,7 @@ class NISTSchema:
         ),
         dtype=str,
         default="pardiso",
+        documentedDefault="pardiso if built, else superlu",
     )
     pruneCondensedMatrixZeros: bool | None = schemaField(
         description=(
@@ -334,7 +335,8 @@ class NISTSchema:
         description="abaqus criterion: I_p, the iteration from which on R_p is used.", dtype=int, default=9
     )
     abaqusZeroFluxThreshold: float | None = schemaField(
-        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.",
+        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, "
+        "and below which the residual of a field without flux is converged.",
         dtype=float,
         default=1e-5,
     )
@@ -956,23 +958,6 @@ class NIST(NonlinearSolverBase):
         """
 
         return self.systemMatrixAssemblyType()(self.system.locations, self.numberOfAssemblyWorkers(), patternFillIn)
-
-    def forEachChunk(self, entities: list, work: Callable[[list], None]):
-        """Call ``work(chunk)`` for chunks that together hold all ``entities``: the solver's loop over independent
-        entities, other than the elements, that the model's discrete system evaluates, e.g. the material points
-        of a meshfree model (see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.updateMaterialPoints`). Here, one chunk of
-        all entities, in the calling thread, as the elements are computed.
-
-        Parameters
-        ----------
-        entities
-            The entities, a list.
-        work
-            Called for each chunk; it must write only to what belongs to the entities of its chunk.
-        """
-
-        work(entities)
 
     def numberOfAssemblyWorkers(self) -> int:
         """How many threads write blocks of the system matrix at the same time: one, the elements are computed in the

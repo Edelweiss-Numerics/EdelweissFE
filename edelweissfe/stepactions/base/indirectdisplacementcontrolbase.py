@@ -32,6 +32,7 @@ from abc import abstractmethod
 
 import numpy as np
 
+from edelweissfe.models.discretesystem import DiscreteSystem
 from edelweissfe.numerics.dofnumbering import DofNumbering
 from edelweissfe.numerics.dofvector import DofVector
 from edelweissfe.stepactions.base.arclengthcontrollerbase import ArcLengthControllerBase
@@ -163,7 +164,7 @@ class IndirectDisplacementControlBase(ArcLengthControllerBase):
         ddU_0: DofVector,
         ddU_f: DofVector,
         timeStep: TimeStep,
-        numbering: DofNumbering,
+        system: DiscreteSystem,
         dLambda: float,
     ) -> float:
         """The correction of the load parameter that makes the corrected increment change the controlled quantity by the
@@ -180,8 +181,8 @@ class IndirectDisplacementControlBase(ArcLengthControllerBase):
             The correction of the solution caused by the reference load alone.
         timeStep
             The increment being solved, whose size :math:`\\Delta p` is ``timeStep.stepProgressIncrement``.
-        numbering
-            The numbering of the degrees of freedom of the current discrete system.
+        system
+            The current discrete system.
         dLambda
             The current increment of the load parameter, which enters with the weight ``cLambda``.
 
@@ -191,7 +192,7 @@ class IndirectDisplacementControlBase(ArcLengthControllerBase):
             The correction of the load parameter.
         """
 
-        idcs = self.controlledDofIndices(numbering)
+        idcs = self.controlledDofIndices(system.numbering)
 
         dL = timeStep.stepProgressIncrement * self.changeOverStep
 
