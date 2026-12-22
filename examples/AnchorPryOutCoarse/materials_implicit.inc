@@ -2,9 +2,10 @@
 ** MATERIALS -- implicit
 **=================================================================================================
 ** Concrete: Marmot's GCDP, a gradient-enhanced damaged-plasticity model. The gradient enhancement
-** is what makes the softening response mesh-objective; lDamage (idx 13) is its internal length.
+** is what makes the softening response mesh-objective; lDamage (idx 14) is its internal length.
 **
-** 20 properties: idx 18 is the Duvaut-Lions viscosity, idx 19 the density. An implicit static solve
+** 24 properties: idx 19 is the Duvaut-Lions viscosity, idx 20-22 the decreasing interactions (R = 1:
+** none) and the increase of the softening parameter, idx 23 the density. An implicit static solve
 ** builds no mass matrix, so the steel densities are omitted here and the explicit variant declares
 ** its own (see materials_explicit.inc).
 **
@@ -14,10 +15,10 @@
 ****1****,  ****2****,  ****3****,  ****4****,  ****5****,  ****6****,  ****7****,  ****8****,
 **E         nu          fcy         fcu         fbu         ftu         Df          Ah
 30000.0,    0.2,        9.3,        28,         33,         2.2,        0.85,       0.08,
-**Bh        Ch          Dh          As          epsF        lDamage     m           maxDmg
-0.003,      2.0,        0.000001,   1,          0.0130,     2,          1.00,       0.99,
-**drvdvMthd dTThrshHold viscosity   density
-0,          1e-12,      1e-6,       3e-9,
+**Bh    Ch    Dh         Hp    As  epsF     lDamage  m      maxDmg
+0.003,  2.0,  0.000001,  0.0,  1,  0.0130,  2,       1.00,  0.99,
+**drvdvMthd  dTThrshHold  viscosity  R     eta   a_f   density
+0,           1e-12,       1e-6,      1.0,  0.0,  0.0,  3e-9,
 
 ** STEEL: perfectly plastic von Mises, fy = 1080 MPa (high-strength anchor rod), as in the production
 ** pry-out, identical to materials_explicit.inc (there with a density). The GCDP nonlocal viscosity /
