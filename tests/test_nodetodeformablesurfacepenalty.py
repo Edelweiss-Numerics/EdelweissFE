@@ -26,7 +26,8 @@
 #  the top level directory of EdelweissFE.
 #  ---------------------------------------------------------------------
 """The node-to-surface contact (:mod:`edelweissfe.constraints.nodetodeformablesurfacepenalty`): the bound of its
-stiffness for ``NED``'s critical time step, from the springs of its force."""
+stiffness for ``NED``'s critical time step, from the springs of its force; and finite sliding across the seams of the
+master facets."""
 
 import numpy as np
 import pytest
@@ -40,9 +41,12 @@ from edelweissfe.constraints.nodetodeformablesurfacepenalty import (
 from edelweissfe.constraints.nodetodeformablesurfacepenalty import (
     NodeToDeformableSurfacePenaltySchema,
 )
+from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
 from edelweissfe.journal.journal import Journal
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.facetcontactgeometry import tria3Projection
+from edelweissfe.utils.inputfileparser import parseInputFile
 
 
 def _nodeToSurfaceContact(penetration=0.05, **options) -> NodeToSurfaceContact:
@@ -160,3 +164,113 @@ def test_over_the_next_increment_a_node_that_could_close_has_its_springs(mu):
     np.testing.assert_allclose(accelerating, atTheEnd, rtol=1e-12)
     assert not boundOver(NextIncrement(slaveMovedUpBy(0.02), zero, timeStep)).any()
     assert not boundOver(NextIncrement(slaveMovedUpBy(-0.1), zero, timeStep)).any()
+
+
+@pytest.mark.parametrize("motion", [[1e-3, 0.0, 0.0], [-1e-3, 0.0, 2e-3]], ids=["x", "xz"])
+def test_with_finite_sliding_a_node_off_its_facet_keeps_its_contact(motion):
+    """The slave nodes lie on the nodes of the master face, on the seams of its facets, 0.05 deep. Moved along the
+    face, some of them leave the facet they were assigned to; with finite sliding each keeps the gap to that facet's
+    plane, here exactly the penetration, and the force of its penalty spring."""
+
+    constraint = _nodeToSurfaceContact(contactType="linear", sliding="finite")
+    U = _slaveMovedBy(constraint, np.array(motion))
+    P = np.zeros(constraint.nDof)
+    constraint.computeKernels(U, U, P, None, None)
+
+    offTheirFacet = 0
+    for s, pIdcs, fIdcs in constraint._slavesWithAFacet():
+        facetCoords = constraint._referenceCoordsFacets[constraint._assignedFacetIdx[s]] + U[fIdcs].reshape((3, 3))
+        _, _, inside = tria3Projection(constraint._referenceCoordsSlaves[s] + U[pIdcs], *facetCoords)
+        offTheirFacet += not inside
+    assert offTheirFacet > 0, "no slave node left its facet; the test exercises nothing"
+
+    expected = constraint.penalty * constraint.tributaryAreas * -0.05
+    np.testing.assert_allclose(constraint._normalForceCurrent, expected, rtol=1e-12)
+
+
+_MATCHING_BLOCKS = {
+    2: """
+*job, name=seams, domain=2d
+*modelGenerator, generator=planeRectQuad, name=lower
+nX=4, nY=2, x0=0, y0=0, l=2, h=1, elType=CPE4, elProvider=edelweiss
+*modelGenerator, generator=planeRectQuad, name=upper
+nX=4, nY=2, x0=0, y0=1, l=2, h=1, elType=CPE4, elProvider=edelweiss
+*section, name=section1, thickness=1.0, material=linearelastic, type=plane
+lower_all
+upper_all
+""",
+    3: """
+*job, name=seams, domain=3d
+*modelGenerator, generator=boxGen, name=lower
+nX=2, nY=2, nZ=1, x0=0, y0=0, z0=0, lX=2, lY=2, lZ=1, elType=C3D8, elProvider=edelweiss
+*modelGenerator, generator=boxGen, name=upper
+nX=2, nY=2, nZ=1, x0=0, y0=0, z0=1, lX=2, lY=2, lZ=1, elType=C3D8, elProvider=edelweiss
+*section, name=section1, material=linearelastic, type=solid
+lower_all
+upper_all
+""",
+}
+
+#: Per spatial dimension: the faces in contact (slave, master), the fixed and the pressed node sets, the direction of
+#: the press.
+_MATCHING_FACES = {
+    2: ("upper_bottom", "lower_top", "lower_bottom", "upper_top", 2),
+    3: ("upper_back", "lower_front", "lower_back", "upper_front", 3),
+}
+
+
+def _pressedMatchingBlocks(tmp_path, domainSize: int, sliding: str):
+    """Two blocks of linear elastic quads (2D) or hexahedra (3D) on a matching interface -- every slave node on a master
+    node, on the seams of the master facets --, the upper one pressed onto the lower one by 0.01 in one increment."""
+
+    slaveFace, masterFace, fixed, pressed, direction = _MATCHING_FACES[domainSize]
+    fixAll = ", ".join(f"{i}=0.0" for i in range(1, domainSize + 1))
+    press = ", ".join(f"{i}={-0.01 if i == direction else 0.0}" for i in range(1, domainSize + 1))
+    deck = (
+        """
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.0e4, 0.3
+*solver, solver=NIST, name=theSolver
+"""
+        + _MATCHING_BLOCKS[domainSize]
+        + f"""
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface={slaveFace}, name=slaveSurf
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface={masterFace}, name=masterSurf
+*constraint, name=contact, type=nodeToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=1e6, type=linear, searchDistance=1.0,
+sliding={sliding}
+*step, solver=theSolver
+maxInc=1, minInc=1e-3, maxNumInc=10, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fix, nSet={fixed}, field=displacement, {fixAll}
+>>dirichlet, name=press, nSet={pressed}, field=displacement, {press}
+"""
+    )
+    path = tmp_path / f"seams{domainSize}d_{sliding}.inp"
+    path.write_text(deck)
+    model, _ = finiteElementSimulation(parseInputFile(str(path)), verbose=False, suppressPlots=True)
+    return model
+
+
+@pytest.mark.parametrize("domainSize", [2, 3])
+def test_with_finite_sliding_a_matching_press_carries_the_load_of_small_sliding(tmp_path, domainSize):
+    """On a matching interface, the press moves the slave nodes off the seams they lie on, by Poisson's expansion.
+    With finite sliding the press converges, every slave node carries a force, and the blocks carry the load they carry
+    with small sliding: the contact force and the reaction of the lower block are the same."""
+
+    results = {}
+    for sliding in ("finite", "small"):
+        model = _pressedMatchingBlocks(tmp_path, domainSize, sliding)
+        assert model.time == pytest.approx(1.0), f"the press did not converge with sliding={sliding}"
+        contact = model.constraints["contact"]
+        reaction = model.nodeFields["displacement"].subset(model.nodeSets[_MATCHING_FACES[domainSize][2]])["P"]
+        results[sliding] = contact, reaction.sum(axis=0)[domainSize - 1]
+
+    finite, finiteReaction = results["finite"]
+    small, smallReaction = results["small"]
+    assert np.all(finite._normalForceCurrent < 0.0), "a slave node carries no force"
+    np.testing.assert_allclose(finite.totalNormalForce, small.totalNormalForce, rtol=1e-6)
+    np.testing.assert_allclose(finiteReaction, smallReaction, rtol=1e-6)
+    np.testing.assert_allclose(finiteReaction, -finite.totalNormalForce, rtol=1e-6)

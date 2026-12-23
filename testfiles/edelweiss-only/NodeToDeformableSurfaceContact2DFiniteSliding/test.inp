@@ -2,8 +2,9 @@
 ** NodeToDeformableSurfaceContact2D, which covers small sliding with friction, but with the exact
 ** Line2 gap, gradient and Hessian re-evaluated every iteration (sliding=finite, the default). Only
 ** the press is modelled: the upper block is pushed onto the lower one, and the normal reaction
-** RFNormal carries the press. (Dragging the block across under finite sliding, as the small-sliding
-** sibling does, does not converge -- a separate issue, not covered here.)
+** RFNormal carries the press. The middle slave node lies on a seam of the master facets; it keeps its
+** contact (finite sliding across seams, the drag included, is covered by
+** NodeToDeformableSurfaceContactFiniteSlidingSeams).
 *material, name=LinearElastic, id=linearelastic, provider=edelweiss
 1.8e4, 0.3
 
