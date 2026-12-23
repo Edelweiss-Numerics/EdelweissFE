@@ -261,6 +261,30 @@ class TestContactFacetNodalWeights(unittest.TestCase):
             buildContactFacets(model, "theSurface", "pfx", "midside", "serendipityOptimal", self.journal)
         self.assertIn("not available for 2D higher-order element edges", str(ctx.exception))
 
+    def test_quadratic_edge_facets_carry_the_consistent_loads_of_the_edge(self):
+        """The two Line2 facets of a midside-split quad8 edge lump a uniform pressure as the
+        quadratic edge itself does. For a straight edge of length L with its midside node at a
+        distance m from the first end, x'(xi) = L/2 + (L - 2m) xi, and the consistent loads per unit
+        pressure, int N_a x'(xi) dxi, are L/6 - (L - 2m)/3, L/6 + (L - 2m)/3 and 2L/3: Simpson's
+        (L/6, L/6, 2L/3) for the centred node, not the equal facet split (L/4, L/4, L/2). They sum to
+        the edge length, and the off-centre cases hold as long as m stays in [L/4, 3L/4]."""
+
+        for m in (0.5 * _SIDE, 0.4 * _SIDE, 0.25 * _SIDE):
+            model = self._modelWithOneQuad8()
+            midside = model.nodes[5]
+            midside.coordinates = np.array([m, 0.0])
+            with model.topology.changes():
+                facetsSetName, _ = buildContactFacets(
+                    model, "theSurface", "pfx", "midside", "facetConsistent", self.journal
+                )
+            shares = self._sharesPerNode(model, facetsSetName)
+
+            expected = (_SIDE / 6.0 - (_SIDE - 2.0 * m) / 3.0, _SIDE / 6.0 + (_SIDE - 2.0 * m) / 3.0, 2.0 * _SIDE / 3.0)
+            np.testing.assert_allclose(
+                [shares[model.nodes[1]], shares[model.nodes[2]], shares[midside]], expected, rtol=1e-13, atol=1e-15
+            )
+            self.assertAlmostEqual(sum(shares.values()), _SIDE, places=13)
+
     def test_unknown_nodalWeights_is_rejected(self):
         model = self._modelWithOneHexa20()
         with self.assertRaises(ValueError) as ctx, model.topology.changes():

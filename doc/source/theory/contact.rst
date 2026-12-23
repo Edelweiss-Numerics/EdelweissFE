@@ -444,6 +444,19 @@ matching meshes:
   straight-edged hexa20 face the resulting shares are symmetric: :math:`A/24` per corner and
   :math:`5A/24` per midside node.
 
+* For a **quadratic 2D edge** (8-node quadrilaterals) under the midside triangulation, the two
+  ``Line2`` facets carry the consistent nodal loads of the quadratic parent edge itself,
+  :math:`\int N_a \, \mathrm{d}s`, which for a straight edge with its midside node in the middle
+  are Simpson's :math:`(L/6,\; 2L/3,\; L/6)`. Each corner node takes its whole integral from the
+  one facet it lies on, and the midside node's integral is split between the two facets by the part
+  over each facet's parametric half. The equal per-facet split would give
+  :math:`(L/4,\; L/2,\; L/4)` instead. The integrals are taken with the 2-point Gauss rule per half,
+  which is exact on a straight edge only while the signed length element :math:`\mathrm{d}s` keeps
+  its sign along the edge (its isoparametric map does not fold over), i.e. while the midside node
+  lies in the middle half of the edge; on a curved edge it is an approximation. So ``facetConsistent`` means the facet tiling's consistent loads in 3D but the
+  parent edge's consistent loads in 2D: unlike a quadratic face, a quadratic edge has no negative
+  consistent load, so a per-node weighting can reproduce it exactly.
+
 * For **serendipity (quad8/hexa20) faces, exact pointwise pressure consistency is fundamentally
   unattainable regardless of the weights**: the consistent nodal forces of a uniform pressure on
   a quad8 face are *negative* at the corners (:math:`-p\,A/12`, with :math:`+p\,A/3` at the
@@ -572,8 +585,9 @@ construction:
   The redistribution is defined on the four corner *triangles* of a midside-triangulated quadratic
   face; a quadratic edge tiles into two ``Line2`` facets and never reaches it. This is not merely
   an unimplemented case -- a quadratic edge's consistent weights are Simpson's
-  :math:`(L/6,\; 2L/3,\; L/6)`, all non-negative, so in 2D there is no tensile corner load to work
-  around and a corner-share reassignment is the wrong instrument.
+  :math:`(L/6,\; 2L/3,\; L/6)`, all non-negative, and the default ``facetConsistent`` weighting
+  already assigns them, so in 2D there is no tensile corner load to work around and a corner-share
+  reassignment is the wrong instrument.
 
 .. _serendipity-liftoff:
 
