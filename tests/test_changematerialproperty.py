@@ -40,10 +40,13 @@ tests drive a plastic material while mildly hardening it, for each element famil
 * that :meth:`updateMaterialProperty` keeps the state arrays themselves, not only their values.
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
+from edelweissfe.elements.base.baseelement import BaseElement
 from edelweissfe.utils.inputfileparser import parseInputFile
 
 CHANGE = ">>changeMaterialProperty, name=chProp, material=myMaterial, index={index}, f(t)='{value}'"
@@ -248,7 +251,18 @@ def test_update_material_property_keeps_the_state_arrays(tmp_path, family):
         kappa = np.copy(persistentKappa)
 
         el.updateMaterialProperty(FAMILIES[family]["index"], 2 * FAMILIES[family]["value"])
+        assert el.materialProperty(FAMILIES[family]["index"]) == 2 * FAMILIES[family]["value"]
 
         np.testing.assert_array_equal(el.getStateVars(), stateVars)
         assert np.shares_memory(persistentKappa, el.getResultArray("kappa", 0, getPersistentView=True))
         np.testing.assert_array_equal(persistentKappa, kappa)
+
+
+@pytest.mark.parametrize(
+    "access",
+    [lambda el: BaseElement.materialProperty(el, 0), lambda el: BaseElement.updateMaterialProperty(el, 0, 1.0)],
+    ids=["materialProperty", "updateMaterialProperty"],
+)
+def test_elements_without_a_material_refuse_its_properties(access):
+    with pytest.raises(NotImplementedError, match="SimpleNamespace"):
+        access(SimpleNamespace())

@@ -564,7 +564,7 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
 
         return timeStep.stepProgressIncrement * self.loadParameter - self.dLambda
 
-    def computeDDLambda(self, dU, ddU_0, ddU_f, timeStep: TimeStep, system: DiscreteSystem) -> float:
+    def computeDDLambda(self, dU, ddU_0, ddU_f, timeStep: TimeStep, system: DiscreteSystem, dLambda: float) -> float:
         """Compute the correction of the load parameter for the current iteration.
 
         Parameters
@@ -579,6 +579,9 @@ class StepAction(ArcLengthControllerBase, MeshDependent):
             The current time step.
         system
             The current discrete system.
+        dLambda
+            The current increment of the load parameter, the one :meth:`setSystemState` received with the state of the
+            iterate.
 
         Returns
         -------

@@ -427,6 +427,22 @@ class DisplacementElementBase(BaseElement):
         else:
             self._isHyperelastic = False
 
+    def materialProperty(self, index: int) -> float:
+        """The current value of one entry of the property vector of the assigned material instance.
+
+        Parameters
+        ----------
+        index
+            The index of the property in the material's property vector.
+
+        Returns
+        -------
+        float
+            The value of the property.
+        """
+
+        return float(self.material.materialProperties[index])
+
     def updateMaterialProperty(self, index: int, value: float):
         """Change one entry of the property vector of the assigned material, keeping the state.
 

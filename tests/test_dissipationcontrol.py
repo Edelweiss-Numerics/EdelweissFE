@@ -404,7 +404,7 @@ def test_an_elastic_iterate_without_a_secant_follows_the_load_parameter():
 
     # elastic: no dissipation gradient
     controller._linearization = (1.0, np.zeros(2))
-    ddLambda = controller.computeDDLambda(np.zeros(2), np.zeros(2), np.ones(2), _timeStep(0.1), _System())
+    ddLambda = controller.computeDDLambda(np.zeros(2), np.zeros(2), np.ones(2), _timeStep(0.1), _System(), 0.0)
 
     assert ddLambda == pytest.approx(0.1 * 2.0)
 
