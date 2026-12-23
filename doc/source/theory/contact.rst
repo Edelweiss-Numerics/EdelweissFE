@@ -444,6 +444,12 @@ matching meshes:
   straight-edged hexa20 face the resulting shares are symmetric: :math:`A/24` per corner and
   :math:`5A/24` per midside node.
 
+* For a **straight edge of an axisymmetric section**, the consistent nodal forces of a uniform pressure on the ring
+  it sweeps are :math:`2 \pi L (2 r_a + r_b) / 6 \, p` at the node :math:`a` -- not the circumference at the node
+  times half the length -- and a node on the axis carries :math:`\pi L r_b / 3 \, p`. The node takes its share of the
+  length times the circumference averaged over that share with its shape function, which is this share
+  (:ref:`contact-axisymmetric`).
+
 * For **serendipity (quad8/hexa20) faces, exact pointwise pressure consistency is fundamentally
   unattainable regardless of the weights**: the consistent nodal forces of a uniform pressure on
   a quad8 face are *negative* at the corners (:math:`-p\,A/12`, with :math:`+p\,A/3` at the
@@ -963,8 +969,11 @@ node -- times :math:`b` at the point:
 The rule is one function, :func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`, with the factor
 :math:`b` the elements use; its axisymmetric part, :func:`~edelweissfe.constraints.base.contactpoints.circumferenceAt`
 on the radii and the sizes of the bodies the points lie on, is also the one a kind of point of another library
-calls. A node sums it over its faces, :math:`A_s = \sum_f b_f(\boldsymbol{X}_s) \, s_{s,f}` with
-its shares :math:`s_{s,f}` of the lengths of the faces. The pressure and the traction of a point are its force per
+calls. A node sums it over its faces, :math:`A_s = \sum_f \bar{b}_{s,f} \, s_{s,f}` with its shares
+:math:`s_{s,f}` of the lengths of the faces (``nodalWeights``) and :math:`b` averaged over each share with the node's
+shape function on the face, :math:`\bar{b}_{s,f} = \int_f N_s b \, \mathrm{d}L / \int_f N_s \, \mathrm{d}L`
+(:func:`~edelweissfe.constraints.base.contactpointsatslavenodes.tributaryAreasOfSlaveNodes`); where :math:`b` is
+constant on a face, in 3D and in a plane model, :math:`\bar{b}_{s,f} = b`. The pressure and the traction of a point are its force per
 :math:`A_p`, the area in the reference configuration: the nominal pressure, not per radian, not per unit thickness.
 
 .. _contact-plane:
@@ -1014,20 +1023,32 @@ revolution):
 .. math::
     A_p = 2 \pi r_p \, L_p .
 
-For a quadrature point, :math:`L_p = w_q J_q` and :math:`r_p` is the radius of its origin; for a node, :math:`L_p` is
-its tributary length and :math:`r_p` its radius. On a straight facet the radius is linear along the facet, and the
-quadrature rules -- the rule of the nodes, the trapezoidal rule, as well -- integrate a linear function exactly, so the
-areas of the points of a facet add up to the area of the facet's ring, :math:`2 \pi \bar{r} L` with its mid radius
-:math:`\bar{r}`.
+For a quadrature point, :math:`L_p = w_q J_q` and :math:`r_p` is the radius of its origin. On a straight facet the
+radius is linear along the facet, and the quadrature rules integrate a linear function exactly, so the areas of the
+points of a facet add up to the area of the facet's ring, :math:`2 \pi \bar{r} L` with its mid radius
+:math:`\bar{r}`. A node stands for its consistent share of the rings of its facets, the integral of its shape
+function times the circumference over them (:ref:`contact-out-of-plane`),
 
-**The axis.** The axis is a line, not a surface of the body: a point on it stands for a ring of radius 0, no area,
-and carries no force; its pressure and traction are zero. A node within the round-off of the axis, :math:`-\epsilon h
+.. math::
+    A_s = \sum_f \int_f N_s \, 2 \pi r \, \mathrm{d}L ,
+
+:math:`2 \pi L (2 r_a + r_b) / 6` at the node :math:`a` of a facet of length :math:`L` from :math:`r_a` to
+:math:`r_b`: the share with which the axisymmetric elements carry a uniform pressure on the ring. The two shares of a
+facet add up to its ring, :math:`\pi L (r_a + r_b)`, as well. Its circumference times its share of the length,
+:math:`2 \pi r_a L / 2`, the trapezoidal rule, would add up to the ring too, but would load the nodes otherwise than
+the elements, by :math:`\pi L (r_b - r_a) / 3`, and leave a node on the axis without area. ``nodalWeights`` chooses
+the shares of the lengths the integral starts from; on the Line2 facets of a 2D model they are the facet's own, as
+``serendipityOptimal`` acts on the faces of 3D elements only (:ref:`tributary-areas`).
+
+**The axis.** The axis is a line, not a surface of the body: a quadrature point on it would stand for a ring of
+radius 0, no area; the quadrature points lie inside their facets, never on it. A node on the axis stands for its
+consistent share of the rings of its facets, :math:`\pi L r_b / 3`, which is not zero, and carries the pressure like
+every other node. A node within the round-off of the axis, :math:`-\epsilon h
 \le r < 0` with :math:`\epsilon = 10^{-12}` and the size :math:`h` of its element, is on the axis, as Marmot's
 axisymmetric elements accept it (:data:`~edelweissfe.constraints.base.contactpoints.axisTolerance`); a point further
 below is refused. On the end face of a solid cylinder the points sum to the disk, :math:`\pi R^2`. The quadrature points
 (``contactPoints=quadraturePoints``, the default) give the consistent load of a ring, with :math:`r` integrated by the
-shape functions; the nodes lump it by the trapezoid in :math:`r`, so the node on the axis gets nothing where the
-consistent load is not zero. Both sum to the same force; near the axis, prefer the quadrature points.
+shape functions; the nodes take the same consistent shares, lumped at the nodes. Both sum to the same force.
 
 **Why full rings.** The axisymmetric elements integrate their internal forces and their masses over the full ring,
 with :math:`\mathrm{d}V = 2 \pi r \, \mathrm{d}A`, not per radian: their nodal forces and masses are those of
@@ -1056,8 +1077,8 @@ a model of another kind. In a plane model, whether such bodies are slices of the
 meet is not checked.
 
 Axisymmetric models are served by ``surfaceToDeformableSurfacePenalty``, for contact and for the tie, with either kind
-of contact point. The node-based ``nodeToDeformableSurfacePenalty`` refuses them (it is not verified on rings: use
-``surfaceToDeformableSurfacePenalty`` with ``contactPoints=nodes``),
+of contact point, and by the node-based ``nodeToDeformableSurfacePenalty``, whose slave nodes stand for the same
+consistent shares of the rings as the nodes of ``contactPoints=nodes``;
 ``surfaceToDiscreteRigidBodyPenalty`` is for 3D models only, and the tie by elimination (``type=tie``) has no areas and
 is the same as in a plane model.
 

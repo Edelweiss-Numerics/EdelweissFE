@@ -29,10 +29,11 @@
 
 The first tests need no element formulation: two rings of quadratic elements overlap across an annulus or a cylinder,
 and the areas of the contact points and the forces of their springs are checked against the areas of the rings and the
-force of a uniform pressure on them; on the axis, where a point stands for no area, the end faces of two solid
-cylinders. The tests with Marmot's axisymmetric elements (CX8RUL, CAX8R) solve: tied rings transmit a homogeneous state
-as the merged mesh does, a contact patch transmits a pressure whose force the reactions of the elements balance, also
-on a disk reaching the axis, the critical time step of an explicit analysis with a tie is estimated below the exact
+force of a uniform pressure on them; on the axis, where a node stands for its consistent share of the rings of its
+facets, the end faces of two solid cylinders; the node-to-surface contact on the same rings. The tests with Marmot's
+axisymmetric elements (CX8RUL, CAX8R, CAX4) solve: tied rings transmit a homogeneous state as the merged mesh does, a
+contact patch transmits a pressure whose force the reactions of the elements balance, also on a disk reaching the
+axis, where node-based contact on linear elements transmits a homogeneous pressure, the critical time step of an explicit analysis with a tie is estimated below the exact
 one, and a resumed explicit contact is bitwise the uninterrupted one.
 """
 
@@ -327,13 +328,31 @@ def test_a_tie_holds_the_ring_with_the_force_of_a_uniform_traction_on_it(interfa
     assertTheBoundIsTheOneOfTheTangent(constraint, U)
 
 
+#: The length of a slave facet on the disk of :func:`_twoRings` with ``innerRadius=0``: two quad8 elements over
+#: 0 <= r <= RO, whose corner chords are the facets.
+_FACET_ON_THE_DISK = RO / 2
+
+
+def _ringSharesOfTheNodes(radii: np.ndarray, length: float) -> np.ndarray:
+    """The consistent shares :math:`\\int_f N_a\\, 2 \\pi r \\, \\mathrm{d}L` of the rings of a row of equal facets of
+    the given length, at the nodes of the given ascending radii: :math:`2 \\pi L (2 r_a + r_b) / 6` of each facet."""
+
+    shares = np.zeros(len(radii))
+    for a in range(len(radii) - 1):
+        ra, rb = radii[a], radii[a + 1]
+        shares[a] += 2 * np.pi * length * (2 * ra + rb) / 6
+        shares[a + 1] += 2 * np.pi * length * (ra + 2 * rb) / 6
+    return shares
+
+
 @pytest.mark.parametrize("contactPoints", _CONTACT_POINTS, ids=_CONTACT_POINTS_IDS)
-def test_a_point_on_the_axis_stands_for_no_area_and_reports_no_traction(contactPoints):
+def test_on_the_disk_every_point_carries_the_pressure_and_a_node_on_the_axis_its_share_of_the_rings(contactPoints):
     """The end faces of two solid cylinders, 0 <= r <= RO, overlap by :math:`\\delta`. The axis is a line, not a
-    surface of the body: a point on it stands for a ring of radius 0, no area, and carries no force. The areas still add
-    up to the disk, :math:`\\pi R^2`, the force across it is the pressure :math:`k \\delta` on the disk, and the
-    pressures and tractions are finite everywhere: :math:`k \\delta` off the axis, zero on it, without a division by
-    zero. The quadrature points lie inside their facets, never on the axis; the node at r = 0 lies on it."""
+    surface of the body: a quadrature point there would stand for no area, but the quadrature points lie inside their
+    facets, never on it. A node stands for its consistent share of the rings of its facets, :math:`2 \\pi L (2 r_a +
+    r_b) / 6` of each, so the node at r = 0 stands for :math:`\\pi L r_b / 3`. The areas add up to the disk,
+    :math:`\\pi R^2`, every point reports the pressure :math:`k \\delta`, and the force across the disk is that pressure
+    on the disk."""
 
     model, slaveSetName, masterSetName, diskArea = _twoRings("annulus", innerRadius=0.0)
     constraint = _constraint(model, slaveSetName, masterSetName, **contactPoints)
@@ -343,19 +362,23 @@ def test_a_point_on_the_axis_stands_for_no_area_and_reports_no_traction(contactP
     assert diskArea == np.pi * RO**2
     assert constraint.slave.areas.sum() == pytest.approx(diskArea, rel=1e-14)
     assert constraint.numberOfPointsWithASpring == constraint.nPoints
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        pressures, tractions = constraint.getNormalPressures(), constraint.getTractions()
 
-    onTheAxis = constraint.slave.referenceCoordinates()[:, 0] == 0.0
-    assert onTheAxis.sum() == (1 if contactPoints["contactPoints"] == "nodes" else 0)
-    assert np.all(constraint.slave.areas[onTheAxis] == 0.0)
-    assert np.all(constraint._normalForcesOfPoints()[onTheAxis] == 0.0)
-    assert np.all(pressures[onTheAxis] == 0.0) and np.all(tractions[onTheAxis] == 0.0)
-    np.testing.assert_allclose(pressures[~onTheAxis], PENALTY * DELTA, rtol=1e-10)
+    radii = constraint.slave.referenceCoordinates()[:, 0]
+    if contactPoints["contactPoints"] == "nodes":
+        order = np.argsort(radii)
+        np.testing.assert_allclose(
+            constraint.slave.areas[order], _ringSharesOfTheNodes(radii[order], _FACET_ON_THE_DISK), rtol=1e-14
+        )
+        onTheAxis = radii == 0.0
+        assert onTheAxis.sum() == 1
+        assert constraint.slave.areas[onTheAxis] == pytest.approx(np.pi * _FACET_ON_THE_DISK * radii[order][1] / 3)
+    else:
+        assert np.all(radii > 0.0)
+
+    np.testing.assert_allclose(constraint.getNormalPressures(), PENALTY * DELTA, rtol=1e-10)
     np.testing.assert_allclose(
-        tractions[~onTheAxis],
-        np.tile([0.0, -PENALTY * DELTA], ((~onTheAxis).sum(), 1)),
+        constraint.getTractions(),
+        np.tile([0.0, -PENALTY * DELTA], (constraint.nPoints, 1)),
         rtol=1e-10,
         atol=1e-12 * PENALTY * DELTA,
     )
@@ -365,8 +388,8 @@ def test_a_point_on_the_axis_stands_for_no_area_and_reports_no_traction(contactP
 
 
 def test_a_node_within_the_round_off_of_the_axis_is_on_it():
-    """A node a mesher put at r = -1e-17 is on the axis, as the axisymmetric elements accept it: its area is 0. A node
-    at r = -1e-3 is a mesh drawn across the axis, and refused."""
+    """A node a mesher put at r = -1e-17 is on the axis, as the axisymmetric elements accept it: it stands for the share
+    of the node at r = 0, :math:`\\pi L r_b / 3`. A node at r = -1e-3 is a mesh drawn across the axis, and refused."""
 
     for radius, accepted in ((-1e-17, True), (-1e-3, False)):
         model, slaveSetName, masterSetName, _ = _twoRings("annulus", innerRadius=0.0)
@@ -376,7 +399,8 @@ def test_a_node_within_the_round_off_of_the_axis_is_on_it():
         if accepted:
             constraint = _constraint(model, slaveSetName, masterSetName, contactPoints="nodes")
             onTheAxis = constraint.slave.referenceCoordinates()[:, 0] < 0.0
-            assert onTheAxis.sum() == 1 and constraint.slave.areas[onTheAxis] == 0.0
+            assert onTheAxis.sum() == 1
+            assert constraint.slave.areas[onTheAxis] == pytest.approx(np.pi * _FACET_ON_THE_DISK**2 / 3, rel=1e-14)
         else:
             with pytest.raises(ValueError, match="r >= 0"):
                 _constraint(model, slaveSetName, masterSetName, contactPoints="nodes")
@@ -427,20 +451,41 @@ def test_a_tied_nonlocal_field_crosses_the_ring_as_a_linear_field_and_a_uniform_
     assertTheBoundIsTheOneOfTheTangent(constraint, U)
 
 
-def test_the_node_based_contact_refuses_an_axisymmetric_model():
-    model, slaveSetName, masterSetName, _ = _twoRings("annulus")
+@pytest.mark.parametrize("innerRadius", [RI, 0.0], ids=["annulus", "disk"])
+def test_the_node_based_contact_transmits_the_force_of_a_uniform_pressure_on_the_ring(innerRadius):
+    """``nodeToDeformableSurfacePenalty`` in an axisymmetric model: its slave nodes stand for the same consistent shares
+    of the rings as the nodes of ``contactPoints=nodes``, also the node on the axis of a disk. Overlapping by
+    :math:`\\delta` everywhere, every node reports the pressure :math:`k \\delta`, and the force across the interface is
+    that pressure on the ring, :math:`\\pi (r_o^2 - r_i^2) k \\delta`, carried by the nodes of either side."""
 
-    with pytest.raises(NotImplementedError, match="surfaceToDeformableSurfacePenalty"):
-        NodeToDeformableSurfacePenalty(
-            "theContact",
-            model,
-            model.elementSets[slaveSetName],
-            model.elementSets[masterSetName],
-            Journal(verbose=False),
-            configuration=NodeToDeformableSurfacePenaltySchema(
-                slaveSurface=slaveSetName, masterSurface=masterSetName, penalty=PENALTY
-            ),
-        )
+    model, slaveSetName, masterSetName, ringArea = _twoRings("annulus", innerRadius=innerRadius)
+    constraint = NodeToDeformableSurfacePenalty(
+        "theContact",
+        model,
+        model.elementSets[slaveSetName],
+        model.elementSets[masterSetName],
+        Journal(verbose=False),
+        configuration=NodeToDeformableSurfacePenaltySchema(
+            slaveSurface=slaveSetName, masterSurface=masterSetName, penalty=PENALTY, searchDistance=0.5
+        ),
+    )
+    constraint.updateConnectivity(model)
+    U = np.zeros(constraint.nDof)
+    P = np.zeros(constraint.nDof)
+    constraint.computeKernels(U, np.zeros_like(U), P, None, None)
+
+    sameAreasAsTheNodesOfTheSurfaceContact = _constraint(model, slaveSetName, masterSetName, contactPoints="nodes")
+    np.testing.assert_array_equal(constraint.tributaryAreas, sameAreasAsTheNodesOfTheSurfaceContact.slave.areas)
+    assert constraint.tributaryAreas.sum() == pytest.approx(ringArea, rel=1e-14)
+    assert np.all(constraint.tributaryAreas > 0.0)
+    assert (np.array([node.coordinates[0] for node in constraint.slaveNodes]) == 0.0).sum() == (innerRadius == 0.0)
+
+    np.testing.assert_allclose(constraint.getNormalPressures(), PENALTY * DELTA, rtol=1e-10)
+    assert constraint.totalNormalForce == pytest.approx(-PENALTY * DELTA * ringArea, rel=1e-10)
+    forcesOnTheNodes = -P.reshape((-1, 2))
+    onTheSlave = np.array([node in constraint.slaveNodes for node in constraint.nodes])
+    np.testing.assert_allclose(forcesOnTheNodes[onTheSlave].sum(axis=0), [0.0, -PENALTY * DELTA * ringArea], atol=1e-10)
+    np.testing.assert_allclose(forcesOnTheNodes[~onTheSlave].sum(axis=0), [0.0, PENALTY * DELTA * ringArea], atol=1e-10)
 
 
 def test_an_axisymmetric_model_is_two_dimensional():
@@ -681,7 +726,8 @@ def test_a_contact_patch_reaching_the_axis_transmits_the_pressure_of_the_disk(
     contact points. The reactions of the elements balance the force across the disk for either kind of point, and no
     pressure is undefined. The quadrature points give the consistent load of the rings, so the state is homogeneous, at
     the pressure :math:`\\sigma = (\\delta - g_0) / (2 h / E + 1 / k)` (linear elastic, small strain, :math:`\\nu = 0`)
-    on the disk, :math:`\\pi 2^2 \\sigma`. The node on the axis stands for no area and reports zero."""
+    on the disk, :math:`\\pi 2^2 \\sigma`. The node on the axis stands for its share of the rings and is pressed as
+    well."""
 
     deck = f"""
 {_MATERIAL["CAX8R"]}
@@ -711,7 +757,6 @@ maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
         pressures, tractions = contact.getNormalPressures(), contact.getTractions()
     assert np.isfinite(pressures).all() and np.isfinite(tractions).all()
     onTheAxis = contact.slave.referenceCoordinates()[:, 0] == 0.0
-    assert np.all(pressures[onTheAxis] == 0.0)
 
     forceAcrossTheInterface = contact.contactForceOnSlave[1]
     displacement = model.nodeFields["displacement"]
@@ -723,7 +768,81 @@ maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
         np.testing.assert_allclose(pressures, sigma, rtol=1e-10)
         assert forceAcrossTheInterface == pytest.approx(np.pi * 2.0**2 * sigma, rel=1e-10)
     else:
-        assert onTheAxis.sum() == 1
+        assert onTheAxis.sum() == 1 and pressures[onTheAxis] > 0.0
+
+
+@pytest.fixture(scope="module")
+def marmotCAX4():
+    """Skip unless Marmot provides the linear axisymmetric element CAX4."""
+
+    elementModule = pytest.importorskip("edelweissfe.elements.marmotelement.element")
+    try:
+        elementModule.MarmotElementWrapper("CAX4", 1)
+    except Exception:
+        pytest.skip("Marmot has no CAX4 element")
+
+
+@pytest.mark.parametrize(
+    "contact, options",
+    [
+        ("surfaceToDeformableSurfacePenalty", "contactPoints=nodes"),
+        ("nodeToDeformableSurfacePenalty", "sliding=small"),
+        ("nodeToDeformableSurfacePenalty", "sliding=finite"),
+    ],
+    ids=["surface contact at the nodes", "node-to-surface, small sliding", "node-to-surface, finite sliding"],
+)
+def test_node_based_contact_on_a_disk_reaching_the_axis_transmits_a_homogeneous_pressure(
+    marmotCAX4, tmp_path, monkeypatch, contact, options
+):
+    """Two solid cylinders of linear CAX4 elements, 0 <= r <= 2, with matching meshes, a gap :math:`g_0 = 10^{-3}`
+    apart, pressed together by :math:`\\delta = 3 \\cdot 10^{-3}`, in node-based contact. The slave nodes stand for
+    their consistent shares of the rings, :math:`2 \\pi L (2 r_a + r_b) / 6` of each facet, the share with which the
+    elements carry a uniform pressure on them; so the state is homogeneous, linear elastic at :math:`\\nu = 0`: every
+    node reports the pressure :math:`\\sigma = (\\delta - g_0) / (2 h / E + 1 / k)`, the node on the axis as well, whose
+    share is :math:`\\pi L r_b / 3`, and the force across the disk, :math:`\\pi 2^2 \\sigma`, is what the reactions of
+    the elements at the bottom carry. With the circumference at the node times half the length, the node on the axis
+    would stand for no area, and the pressures would not be uniform."""
+
+    deck = f"""
+{_MATERIAL["CAX8R"]}
+*job, name=nodeBasedContactOnTheAxis, domain=axisymmetric
+*solver, solver=NIST, name=theSolver
+{_ring("lower", (0, 0), (2, 1), (4, 2), "CAX4")}
+{_ring("upper", (0, 1.001), (2, 1), (4, 2), "CAX4")}
+{_facets("upper_bottom", "slaveSurf")}
+{_facets("lower_top", "masterSurf")}
+{_section("lower_all", "upper_all")}
+*constraint, name=contact, type={contact}
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=1e5, type=linear, searchDistance=0.5, {options}
+*step, solver=theSolver
+maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixBottom, nSet=lower_bottom, field=displacement, 2=0.0
+>>dirichlet, name=pushTop, nSet=upper_top, field=displacement, 2=-3e-3
+"""
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "nodes.inp"
+    path.write_text(deck)
+    model, _ = finiteElementSimulation(parseInputFile(str(path)), verbose=False, suppressPlots=True)
+    constraint = model.constraints["contact"]
+
+    pressures = constraint.getNormalPressures()
+    slaveNodes = model.nodeSets["slaveSurf_nodes"]
+    radii = np.array([node.coordinates[0] for node in slaveNodes])
+    onTheAxis = radii == 0.0
+    assert len(pressures) == len(slaveNodes) == 5 and onTheAxis.sum() == 1
+
+    sigma = (3e-3 - 1e-3) / (2 * 1.0 / E + 1 / 1e5)
+    np.testing.assert_allclose(pressures, sigma, rtol=1e-8)
+
+    lengthOfAFacet = 0.5
+    areas = constraint.slave.areas if contact.startswith("surface") else constraint.tributaryAreas
+    assert areas[onTheAxis] == pytest.approx(np.pi * lengthOfAFacet * lengthOfAFacet / 3, rel=1e-14)
+    forceAcrossTheDisk = pressures @ areas
+    assert forceAcrossTheDisk == pytest.approx(np.pi * 2.0**2 * sigma, rel=1e-8)
+    displacement = model.nodeFields["displacement"]
+    reaction = sum(displacement["P"][displacement.indexOfNode(node), 1] for node in model.nodeSets["lower_bottom"])
+    assert reaction == pytest.approx(forceAcrossTheDisk, rel=1e-8)
 
 
 def _tiedRingsForTheExplicitSolver(directory: Path, penalty: float) -> FEModel:
