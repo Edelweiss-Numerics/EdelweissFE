@@ -56,7 +56,7 @@ from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
     ForcesOnlyExplicitEvaluation,
 )
 from edelweissfe.constraints.base.frozencontactsearch import FrozenContactSearch
-from edelweissfe.constraints.base.penaltylaw import penaltyLaw
+from edelweissfe.constraints.base.penaltylaw import penaltyLawsOfTheIntegratedContacts
 from edelweissfe.constraints.base.penaltysprings import (
     PenaltySprings,
     SpringGradientOnOwnNodes,
@@ -71,6 +71,7 @@ from edelweissfe.constraints.base.rigidbodycontactstiffness import (
 from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
     SurfaceContactPenaltySchema,
     contactPointsOfTheSlaveSurface,
+    penaltyLawOfTheOptions,
 )
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
@@ -252,10 +253,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.nDim = 3
         self.rpDofCount = 6
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
-            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-        self.law = penaltyLaw(configuration.contactType)
+        self.law, self.penalty = penaltyLawOfTheOptions(configuration, penaltyLawsOfTheIntegratedContacts, name)
         if configuration.sliding.lower() != "small":
             raise ValueError(
                 f"Constraint sliding '{configuration.sliding}' is not supported by "

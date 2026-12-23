@@ -32,6 +32,8 @@ regression tests: the hexa20 contact patch test is very nearly a linear problem,
 two iterations even with a wrong tangent and would not expose one.
 """
 
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -526,6 +528,76 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             self._constraint(model, slaveSurface, masterSurface, contactType="cubic")
         self.assertIn("is not supported", str(ctx.exception))
+
+    def test_a_clearance_presses_surfaces_apart_before_they_touch(self):
+        """With Abaqus' clearance :math:`c_0`, the faces separated by a gap of 0.01 below it are pressed apart by the
+        penalty times the area times :math:`c_0 - 0.01`; with a clearance below the gap they carry no force. The
+        tangent stays the derivative of the residual contribution."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=-0.01)
+        constraint = self._constraint(model, slaveSurface, masterSurface, clearance=0.03)
+        rng = np.random.default_rng(0)
+        U = 1e-4 * rng.standard_normal(constraint.nDof)
+        np.testing.assert_allclose(
+            self._assembledTangent(constraint, U),
+            finiteDifferenceTangent(constraint, U, np.zeros_like(U), h=1e-8),
+            atol=1e-5 * 1.0e4,
+        )
+        self._forces(constraint, np.zeros(constraint.nDof))
+        self.assertAlmostEqual(constraint.totalNormalForce, -1.0e4 * _SIDE**2 * 0.02, delta=1e-8)
+
+        constraint = self._constraint(model, slaveSurface, masterSurface, clearance=0.005)
+        np.testing.assert_array_equal(self._forces(constraint, np.zeros(constraint.nDof)), 0.0)
+
+    def test_a_table_of_pressures_presses_with_the_pressure_of_the_overlap(self):
+        """``type=tabular``: the faces overlapping by 0.05 are pressed apart by the pressure of the table at the
+        overclosure 0.05 times the area, without a penalty; the tangent is the derivative of the residual
+        contribution."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            table = os.path.join(directory, "table.txt")
+            with open(table, "w") as f:
+                f.write("0.0, 0.0\n100.0, 0.04\n500.0, 0.06\n")
+            model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.05)
+            constraint = self._constraint(
+                model, slaveSurface, masterSurface, penalty=None, contactType="tabular", pressureOverclosureTable=table
+            )
+        rng = np.random.default_rng(0)
+        U = 1e-4 * rng.standard_normal(constraint.nDof)
+        np.testing.assert_allclose(
+            self._assembledTangent(constraint, U),
+            finiteDifferenceTangent(constraint, U, np.zeros_like(U), h=1e-8),
+            atol=1e-5 * 2.0e4,
+        )
+        self._forces(constraint, np.zeros(constraint.nDof))
+        self.assertAlmostEqual(constraint.totalNormalForce, -300.0 * _SIDE**2, delta=1e-8)
+
+    def test_the_options_of_the_law_are_checked_against_each_other(self):
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.05)
+        with tempfile.TemporaryDirectory() as directory:
+            table = os.path.join(directory, "table.txt")
+            with open(table, "w") as f:
+                f.write("0.0, -0.01\n100.0, 0.04\n")
+            for options, message in (
+                ({"penalty": None}, "requires a penalty"),
+                ({"contactType": "tabular", "pressureOverclosureTable": table}, "do not give a penalty"),
+                ({"penalty": None, "contactType": "tabular"}, "requires a pressureOverclosureTable"),
+                ({"pressureOverclosureTable": table}, "is for type=tabular"),
+                ({"contactType": "tied", "clearance": 0.01}, "takes neither a clearance"),
+                ({"clearance": 0.01, "searchDistance": 0.005}, "smaller than the clearance"),
+                (
+                    {
+                        "penalty": None,
+                        "contactType": "tabular",
+                        "pressureOverclosureTable": table,
+                        "searchDistance": 0.005,
+                    },
+                    "smaller than the clearance",
+                ),
+            ):
+                with self.assertRaises(ValueError, msg=str(options)) as ctx:
+                    self._constraint(model, slaveSurface, masterSurface, **options)
+                self.assertIn(message, str(ctx.exception))
 
     def test_nodes_and_quadrature_points_transmit_the_same_resultant(self):
         """A uniform overlap of two flat faces: the slave nodes, each standing for its tributary area, and the
@@ -1836,3 +1908,29 @@ class TestALawDefinedOutsideTheLibrary(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_clearance_and_a_table_from_an_input_deck(tmp_path, monkeypatch):
+    """The deck ``SurfaceToDeformableSurfaceContactPatch`` (two blocks of E = 1.8e4, nu = 0, unit area, 1 long, apart by
+    0.02, pushed together by 0.06), with the clearance :math:`c_0 = 0.01` given as an option, and with a table of
+    pressures that is the same law (the penalty k = 3e7 from the overclosure -0.01): the faces close 0.01 earlier,
+    so the pressure is :math:`\\sigma = (0.06 - 0.02 + c_0) / (2/E + 1/k)` in both."""
+
+    from pathlib import Path
+
+    from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
+    from edelweissfe.utils.inputfileparser import parseInputFile
+
+    deck = Path(__file__).parents[1] / "testfiles" / "edelweiss-only" / "SurfaceToDeformableSurfaceContactPatch"
+    patch = (deck / "test.inp").read_text()
+    law = "penalty=3e7, type=linear,"
+    assert patch.count(law) == 1
+    (tmp_path / "table.txt").write_text("** pressure, overclosure\n0.0, -0.01\n3e5, 0.0\n")
+    monkeypatch.chdir(tmp_path)
+
+    youngsModulus, penalty, clearance = 1.8e4, 3e7, 0.01
+    pressure = (0.06 - 0.02 + clearance) / (2.0 / youngsModulus + 1.0 / penalty)
+    for options in ("penalty=3e7, type=linear, clearance=0.01,", "type=tabular, pressureOverclosureTable=table.txt,"):
+        (tmp_path / "test.inp").write_text(patch.replace(law, options))
+        model, _ = finiteElementSimulation(parseInputFile("test.inp"), verbose=False, suppressPlots=True)
+        np.testing.assert_allclose(model.constraints["contact"].totalNormalForce, -pressure, rtol=1e-9, err_msg=options)

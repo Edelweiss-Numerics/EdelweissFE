@@ -276,7 +276,8 @@ over ``initialOverlapRampTime`` (``initialOverlap=pushApart``, the default), or 
 faces in a curved hole, kept as the stress-free state (``initialOverlap=adjust``; :ref:`contact-initial-overlap`).
 
 With ``type=tied`` the constraint ties its points to the master surface instead (:ref:`contact-tie`). Mind the two
-``type=``: here it is the law of ``surfaceToDeformableSurfacePenalty`` (``linear``, ``quadratic`` or ``tied``), while
+``type=``: here it is the law of ``surfaceToDeformableSurfacePenalty`` (``linear``, ``quadratic``, ``tabular`` or
+``tied``), while
 ``*constraint, type=tie`` is a different constraint, the tie by elimination below. With ``type=tied``, each point within
 ``searchDistance`` at the first update is paired once, with the closest point of its closest facet, mapped onto the
 facet's parent face, and held there in every direction, in tension and compression, by penalty springs; a gap or an
@@ -357,6 +358,18 @@ approach.
 
 Scope: frictionless normal penalty contact under ``sliding=small``, 3D, implicit and explicit solver paths, live
 AMR of the slave side. The slave surface must consist of a single element type.
+
+Both integrated contacts take Abaqus' pressure-overclosure relationships besides the laws ``linear`` and
+``quadratic`` (:ref:`contact-pressure-overclosure`): a ``clearance`` :math:`c_0` at which the contact pressure is zero,
+so that a point closes while its gap is below :math:`c_0`, and ``type=tabular``, the pressure over the overclosure
+from the file ``pressureOverclosureTable`` (one ``pressure, overclosure`` pair per line, as Abaqus' data lines), with
+no ``penalty``:
+
+.. code-block:: edelweiss
+
+    *constraint, name=contact, type=surfaceToDeformableSurfacePenalty
+    slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, type=tabular, pressureOverclosureTable=table.txt,
+    searchDistance=1.0
 
 **Moving from** ``nodeToDiscreteRigidBodyPenalty``. That node-based constraint is removed; this one with
 ``contactPoints=nodes`` takes the same nodes as contact points. An input moves in four steps:
