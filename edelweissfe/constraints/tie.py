@@ -34,6 +34,7 @@ from scipy.spatial import cKDTree
 from edelweissfe.constraints.base.multipointconstraintbase import (
     MultiPointConstraintBase,
 )
+from edelweissfe.elements.contactsurfaceelement import checkFacetsOnly
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
@@ -218,6 +219,8 @@ class Constraint(MultiPointConstraintBase, MeshDependent):
 
         slaveFacetElements = list(slaveSurface)
         masterFacetElements = list(masterSurface)
+        checkFacetsOnly(slaveFacetElements, self._slaveSurfaceSetName, name)
+        checkFacetsOnly(masterFacetElements, self._masterSurfaceSetName, name)
 
         if not masterFacetElements:
             raise ValueError(

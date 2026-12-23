@@ -106,6 +106,7 @@ from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
     SurfaceContactPenaltySchema,
     contactPointsOfTheSlaveSurface,
 )
+from edelweissfe.elements.contactsurfaceelement import checkFacetsOnly
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
@@ -602,6 +603,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self.facetElements = list(masterSurface)
 
+        checkFacetsOnly(self.facetElements, self._masterSurfaceSetName, self.name)
         checkFacetsCarryParentFaces(self.facetElements, "master", self._masterSurfaceSetName, self.name)
 
         parentFaceTypes = {facet.parentFaceType for facet in self.facetElements}

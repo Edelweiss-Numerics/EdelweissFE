@@ -70,6 +70,7 @@ from edelweissfe.constraints.base.penaltysprings import (
     addBoundOfAbsoluteStiffnessOfSprings,
     smallestGapsWithin,
 )
+from edelweissfe.elements.contactsurfaceelement import checkFacetsOnly
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.models.meshdependent import MeshDependent
@@ -382,6 +383,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._masterSurfaceSetName = masterSurface.name
         self.slaveFacetElements = list(slaveSurface)
         self.facetElements = list(masterSurface)
+        checkFacetsOnly(self.slaveFacetElements, self._slaveSurfaceSetName, name)
+        checkFacetsOnly(self.facetElements, self._masterSurfaceSetName, name)
 
         # The contact points are the unique slave surface nodes, each weighted by its tributary area, times the
         # thickness of the sections in a plane model.
