@@ -49,7 +49,9 @@ Two kinds of law exist:
 
 - :class:`ContactPenaltyLaw`: *contact*, a unilateral normal spring at every point whose gap is closed. Its normal
   force follows from the gap alone (:meth:`ContactPenaltyLaw.normalForce`), which is also what the node-based contacts
-  (one gap per slave node) ask of it. :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.
+  (one gap per slave node) ask of it, and so does the augmented Lagrange of the node-to-surface contact
+  (:meth:`ContactPenaltyLaw.augmentedNormalForce`, :meth:`ContactPenaltyLaw.updatedMultiplier`).
+  :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.
 - :class:`TiedPenaltyLaw`: a *tie*, paired once and held in every direction by a linear spring along every axis.
 
 A friction law (not implemented) would be a :class:`PenaltyLaw` that pairs anew and adds tangential springs whose
@@ -172,6 +174,78 @@ class ContactPenaltyLaw(PenaltyLaw):
         float or numpy.ndarray
             The stored energy, non-negative.
         """
+
+    def augmentedNormalForce(
+        self,
+        penaltyTimesArea: float | np.ndarray,
+        gap: float | np.ndarray,
+        multiplier: float | np.ndarray,
+    ) -> tuple[float | np.ndarray, float | np.ndarray]:
+        """The normal force of an augmented Lagrange with the multiplier :math:`\\lambda \\le 0`, for a gap of either
+        sign, and its derivative with respect to the gap: the Macaulay bracket of the augmented trial force,
+
+        .. math::
+
+            f_n = \\min\\big(0,\\; \\lambda + \\hat f(g)\\big),
+
+        where :math:`\\hat f` is :meth:`normalForce` continued to open gaps as an odd function,
+        :math:`\\hat f(g) = -f(-g)` for :math:`g \\ge 0`, so that the force and its stiffness are continuous at
+        :math:`g = 0`. For the linear law, :math:`\\hat f(g) = k A\\, g`, this is the augmented Lagrange of Simo and
+        Laursen (1992); for the quadratic law, :math:`\\hat f(g) = -\\tfrac{1}{2} k A\\, g |g|`. A point presses while
+        the trial force is compressive, at an open gap as long as its multiplier is not used up; without a multiplier
+        this is :meth:`normalForce` at a closed gap and no force at an open one. See the theory,
+        :ref:`augmented-lagrange`.
+
+        Parameters
+        ----------
+        penaltyTimesArea
+            The penalty modulus times the area of the contact point(s).
+        gap
+            The gap(s), negative in contact.
+        multiplier
+            The multiplier(s) :math:`\\lambda`, a force, non-positive.
+
+        Returns
+        -------
+        tuple
+            The normal force(s) :math:`f_n`, zero where the point does not press, and the stiffness
+            :math:`\\mathrm{d}f_n/\\mathrm{d}g`, zero there as well.
+        """
+
+        closed = gap < 0.0
+        force, stiffness = self.normalForce(penaltyTimesArea, np.where(closed, gap, -gap))
+        trialForce = multiplier + np.where(closed, force, -force)
+        presses = trialForce < 0.0
+        # [()] makes a scalar of the 0-d result for a single point, and leaves an array of points as it is
+        return np.where(presses, trialForce, 0.0)[()], np.where(presses, stiffness, 0.0)[()]
+
+    def updatedMultiplier(
+        self,
+        penaltyTimesArea: float | np.ndarray,
+        gap: float | np.ndarray,
+        multiplier: float | np.ndarray,
+    ) -> float | np.ndarray:
+        """The Uzawa update of the multiplier of an augmented Lagrange at an accepted state: the augmented normal
+        force there, :math:`\\lambda \\leftarrow \\min(0, \\lambda + \\hat f(g))` (:meth:`augmentedNormalForce`). It
+        transfers the force of the penalty spring to the multiplier, and releases a multiplier at an open gap by
+        the same continued law, in the unit of a force for every law.
+
+        Parameters
+        ----------
+        penaltyTimesArea
+            The penalty modulus times the area of the contact point(s).
+        gap
+            The converged gap(s), negative in contact.
+        multiplier
+            The multiplier(s) of the increment, a force, non-positive.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            The multiplier(s) of the next increment, non-positive.
+        """
+
+        return self.augmentedNormalForce(penaltyTimesArea, gap, multiplier)[0]
 
     def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest=None):
         """One spring along the normal at every closed point, its force and stiffness :meth:`normalForce`, its

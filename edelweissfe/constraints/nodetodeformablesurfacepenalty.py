@@ -190,11 +190,12 @@ class NodeToDeformableSurfacePenaltySchema:
         default=None,
     )
     augmentedLagrange: bool = schemaField(
-        description="Augment the penalty force with a per-slave normal traction multiplier, "
-        "updated once per increment on acceptance (incremental Uzawa: lambda <- min(0, lambda + "
-        "penalty * A * g)). The multiplier is constant within an increment (zero tangent "
-        "contribution), drives the penetration toward zero over the increments at a fixed "
-        "penalty, and sharpens the friction cone mu * N. Requires sliding=small.",
+        description="Augment the penalty force with a per-slave normal traction multiplier: the normal "
+        "force is the Macaulay bracket min(0, lambda + f(g)) of the multiplier plus the penalty law f "
+        "continued to open gaps, and the multiplier is updated to it once per increment on acceptance "
+        "(incremental Uzawa; for type=linear the augmented Lagrange of Simo and Laursen 1992). The "
+        "multiplier is constant within an increment, drives the penetration toward zero over the "
+        "increments at a fixed penalty, and sharpens the friction cone mu * N. Requires sliding=small.",
         dtype=bool,
         default=False,
     )
@@ -326,13 +327,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     frictional history instead, keeping its normal traction multiplier.
 
     With ``augmentedLagrange=True`` (requires ``sliding=small``), a per-slave normal traction
-    multiplier augments the penalty force. It is constant within an increment (zero tangent
-    contribution -- it cannot destabilize Newton) and is updated on increment acceptance by the
-    converged *penalty force part* (incremental Uzawa; note that the textbook ``penalty * A * g``
-    update is correct for the linear law only and overshoots grossly for the quadratic one),
-    clamped at zero from above, released at open gaps. Penetration is driven toward zero over
-    the increments at a fixed -- hence freely reducible -- penalty, and the friction cone
-    ``mu * N`` uses the sharper multiplier-augmented normal force.
+    multiplier :math:`\\lambda \\le 0` augments the penalty force. The normal force is the Macaulay
+    bracket of the augmented trial force, :math:`f_n = \\min(0, \\lambda + \\hat f(g))`, with the
+    penalty law :math:`\\hat f` continued to open gaps as an odd function, at a gap of either sign; on
+    increment acceptance the multiplier is updated to this force (incremental Uzawa), see
+    :meth:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.augmentedNormalForce`. For the
+    linear law this is the augmented Lagrange of Simo and Laursen (1992). The multiplier is constant
+    within an increment; a multiplier not yet released presses across an open gap only as long as the
+    trial force is compressive, and so does the friction cone ``mu * N``, which uses the sharper
+    multiplier-augmented normal force. Penetration is driven toward zero over the increments at a
+    fixed -- hence freely reducible -- penalty.
 
     Per-slave results (normal pressure, tangential traction, gap) are exposed via
     :meth:`getNormalPressures`/:meth:`getTangentialTractions`/:meth:`getGaps`, ordered like the
@@ -804,6 +808,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     def _normalForceOfSlave(self, s: int, g: float) -> tuple[float | None, float]:
         """The normal force and its stiffness the law and the augmented-Lagrange multiplier give a slave node at a gap.
 
+        Without augmented Lagrange, a closed node takes the force of the law. With it, the node takes the Macaulay
+        bracket of the augmented trial force, :math:`f_n = \\min(0, \\lambda + \\hat f(g))`, at a gap of either
+        sign (:meth:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.augmentedNormalForce`): a multiplier
+        not yet released presses at an open gap only as long as the trial force is compressive, and so does the
+        friction cone.
+
         Parameters
         ----------
         s
@@ -814,23 +824,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Returns
         -------
         tuple[float | None, float]
-            The normal force, negative in contact, None for an open gap without a multiplier; and its stiffness
+            The normal force, negative in contact, None where the node does not press; and its stiffness
             :math:`\\mathrm{d}f/\\mathrm{d}g`.
         """
 
-        lambdaForce = self._lambdaN[s] if self.augmentedLagrange else 0.0
+        penaltyTimesArea = self.penalty * self.tributaryAreas[s]
 
-        if g >= 0.0 and lambdaForce == 0.0:
-            return None, 0.0
+        if self.augmentedLagrange:
+            normalForce, stiffness = self.law.augmentedNormalForce(penaltyTimesArea, g, self._lambdaN[s])
+            if normalForce == 0.0:
+                return None, 0.0
+            return normalForce, stiffness
 
         if g >= 0.0:
-            # Open gap, but a not-yet-released multiplier: apply its constant force only.
-            return lambdaForce, 0.0
+            return None, 0.0
 
         # f_n carries the sign of g (negative in contact), so that the contact force on the nodes,
         # -f_n * w, pushes the slave outward; see edelweissfe.constraints.base.penaltylaw.
-        penaltyForce, stiffness = self.law.normalForce(self.penalty * self.tributaryAreas[s], g)
-        return lambdaForce + penaltyForce, stiffness
+        return self.law.normalForce(penaltyTimesArea, g)
 
     def computeKernels(
         self,
@@ -1186,18 +1197,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 if self._assignedFacetIdx[s] is None:
                     continue
 
-                g = self._gapCurrent[s]
-                penaltyTimesArea = self.penalty * self.tributaryAreas[s]
-
-                # Augment by the converged penalty force (law-dependent); the textbook penalty*A*g holds
-                # for the linear law only and overshoots grossly for the quadratic one. At an open gap,
-                # release toward zero with the linear measure.
-                if g >= 0.0:
-                    penaltyForcePart = penaltyTimesArea * g
-                else:
-                    penaltyForcePart, _ = self.law.normalForce(penaltyTimesArea, g)
-
-                self._lambdaN[s] = min(0.0, self._lambdaN[s] + penaltyForcePart)
+                self._lambdaN[s] = self.law.updatedMultiplier(
+                    self.penalty * self.tributaryAreas[s], self._gapCurrent[s], self._lambdaN[s]
+                )
 
     def _searchLayout(self) -> dict[str, np.ndarray]:
         return {
