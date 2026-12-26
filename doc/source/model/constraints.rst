@@ -677,9 +677,9 @@ slave surface and the quadrature points of its faces. A new kind of contact poin
 .. automodule:: edelweissfe.constraints.base.contactpointsonslavesurface
     :members:
 
-A new law derives from :class:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw` (its springs, and whether it
-pairs once), a new normal contact law from :class:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw` (its
-normal force and energy):
+A new law derives from :class:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw` (its moduli, its springs, and
+whether it pairs once), a new normal contact law from
+:class:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw` (its normal force and energy):
 
 .. automodule:: edelweissfe.constraints.base.penaltylaw
     :members:

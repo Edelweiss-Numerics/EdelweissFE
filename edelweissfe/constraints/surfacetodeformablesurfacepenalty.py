@@ -485,11 +485,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._masterSurfaceSetName = masterSurface.name
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
+        if configuration.penalty <= 0.0:
             raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
 
-        self.law = penaltyLaw(configuration.contactType, penaltyLawsAndTheTie)
+        self.law = penaltyLaw(configuration.contactType, configuration.penalty, penaltyLawsAndTheTie)
         if configuration.mu < 0.0:
             raise ValueError(f"Constraint '{name}': the friction coefficient mu must not be negative.")
         if configuration.tangentPenalty is not None and not configuration.mu > 0.0:
@@ -500,9 +499,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     f"Constraint '{name}': a law that pairs once (type={self.law.name}) never slides; mu is for "
                     "contact."
                 )
-            tangentPenalty = self.penalty if configuration.tangentPenalty is None else configuration.tangentPenalty
+            tangentPenalty = configuration.tangentPenalty
+            if tangentPenalty is None:
+                tangentPenalty = configuration.penalty
             try:
-                self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty / self.penalty)
+                self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty)
             except ValueError as error:
                 raise ValueError(f"Constraint '{name}': {error}") from error
 
@@ -1025,7 +1026,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         return changesOfPoints - valuesOfMasterPoints
 
     def _springsOfATiedScalarField(self, index: int, U_np: np.ndarray, dU: np.ndarray) -> list[PenaltySprings]:
-        """The springs of the law that hold a tied scalar field across the tie: one at every located point, along the
+        """The springs that hold a tied scalar field across the tie: one at every located point, along the
         one component of the field, stretched by the jump of the field, :math:`[\\bar{N}] = \\bar{N}^0_p + c \\cdot
         \\bar{\\boldsymbol{n}} - N^m \\cdot \\bar{\\boldsymbol{n}}^m` -- its value at the origin of the point plus
         its change relative to the master point (:meth:`_changesRelativeToTheMasterPointsOfLocatedPoints`) --, of the
@@ -1050,7 +1051,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         field = self._fieldsInTheBlock[1 + index]
         changes = self._changesRelativeToTheMasterPointsOfLocatedPoints(field, U_np, dU)
         jumps = self._valuesAtTheOriginsOfLocated[index][:, None] + changes
-        return self.law.springs(self._scalarPenaltyTimesAreaOfLocated[index], None, None, jumps)
+        alongTheField = np.ones_like(jumps)
+        return [
+            PenaltySprings.linear(
+                np.arange(len(jumps)), alongTheField, self._scalarPenaltyTimesAreaOfLocated[index], jumps[:, 0]
+            )
+        ]
 
     def _springsOfLocatedPoints(
         self, displacementsFromRest: np.ndarray, timeStep: TimeStep | None, smallestGaps: np.ndarray | None = None
@@ -1058,8 +1064,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """The penalty springs the law puts at the located points, from their displacements from rest, and the slips
         of their stick points (zero but for a law that keeps stick points).
 
-        What the constraint gives the law is the same for every law (:ref:`contact-law`): the penalty times the area of
-        each point, its frozen normal :math:`\\bar{n}`, its displacement from rest :math:`\\boldsymbol{d}`, and its gap
+        What the constraint gives the law is the same for every law (:ref:`contact-law`): the area of each point,
+        its frozen normal :math:`\\bar{n}`, its displacement from rest :math:`\\boldsymbol{d}`, and its gap
         :math:`g = \\bar{n} \\cdot \\boldsymbol{d}`, less the part of the initial overlap it does not count
         (:meth:`_gapsOfLocatedPoints`). Every one of them is affine in the displacements with a constant gradient, so
         the tangent is that of the springs alone.
@@ -1088,7 +1094,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         gaps = self._gapsOfLocatedPoints(displacementsFromRest, timeStep) if smallestGaps is None else smallestGaps
         springs, slips = self.law.springsAndSlips(
-            self.penalty * self._areasOfLocated, gaps, self._normalsOfLocated, displacementsFromRest
+            self._areasOfLocated, gaps, self._normalsOfLocated, displacementsFromRest
         )
         return gaps, springs, slips
 

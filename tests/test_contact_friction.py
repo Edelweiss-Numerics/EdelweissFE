@@ -443,11 +443,11 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
     """The law alone, on single points: the elastic predictor within the cone, the force on the cone beyond it, the slip
     that puts the stick point there, and in 3D the transverse spring of the slip tangent, :math:`\\mu |f_n| / d`."""
 
-    law = CoulombFrictionPenaltyLaw(LinearPenaltyLaw(), 0.5, tangentialPenaltyFactor=2.0)
+    law = CoulombFrictionPenaltyLaw(LinearPenaltyLaw(10.0), 0.5, tangentPenalty=20.0)
     for normal, stretch in (([0.0, 1.0], [0.3, -0.1]), ([0.0, 0.0, 1.0], [0.3, 0.4, -0.1])):
         normal, stretch = np.array([normal]), np.array([stretch])
         gap = stretch @ normal[0]
-        springs = law.springs(np.array([10.0]), gap, normal, stretch)
+        springs = law.springs(np.array([1.0]), gap, normal, stretch)
         normalForce = 10.0 * gap[0]
         tangential = stretch[0] - gap[0] * normal[0]
         length = np.linalg.norm(tangential)
@@ -458,7 +458,7 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
         np.testing.assert_allclose(along.couplingStiffness[0], -0.5 * 10.0)
         np.testing.assert_allclose(along.stiffnessOfTheBound[0], 20.0)
         np.testing.assert_allclose(along.couplingStiffnessOfTheBound[0], -0.5 * 10.0)
-        springsWithTheSlips, slips = law.springsAndSlips(np.array([10.0]), gap, normal, stretch)
+        springsWithTheSlips, slips = law.springsAndSlips(np.array([1.0]), gap, normal, stretch)
         np.testing.assert_array_equal(springsWithTheSlips[1].forces, along.forces)
         np.testing.assert_allclose(slips[0], (length - 0.5 * -normalForce / 20.0) * tangential / length)
         assert len(springs) == len(normal[0])
@@ -466,18 +466,16 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
             np.testing.assert_allclose(springs[2].stiffness[0], 0.5 * -normalForce / length)
 
         withinTheCone = 0.01 * tangential + gap[0] * normal[0]
-        _, along, *_ = law.springs(np.array([10.0]), gap, normal, withinTheCone[None, :])
+        _, along, *_ = law.springs(np.array([1.0]), gap, normal, withinTheCone[None, :])
         np.testing.assert_allclose(along.forces[0], 20.0 * 0.01 * length)
         np.testing.assert_allclose(along.stiffness[0], 20.0)
         assert along.couplingStiffness is None
         # it may slip within the next increment: the bound takes the coupling of slipping
         np.testing.assert_allclose(along.couplingStiffnessOfTheBound[0], -0.5 * 10.0)
-        np.testing.assert_array_equal(
-            law.springsAndSlips(np.array([10.0]), gap, normal, withinTheCone[None, :])[1], 0.0
-        )
+        np.testing.assert_array_equal(law.springsAndSlips(np.array([1.0]), gap, normal, withinTheCone[None, :])[1], 0.0)
 
     with pytest.raises(TypeError, match="displacementsFromRest"):
-        law.springs(np.array([10.0]), np.array([-0.1]), np.array([[0.0, 1.0]]))
+        law.springs(np.array([1.0]), np.array([-0.1]), np.array([[0.0, 1.0]]))
 
 
 # --- A block on a plane: the implicit and the explicit solver ----------------------------------------------------

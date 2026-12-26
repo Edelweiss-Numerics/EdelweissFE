@@ -401,10 +401,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "supported."
             )
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
+        if configuration.penalty <= 0.0:
             raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-        self.law = penaltyLaw(configuration.contactType)
+        self.law = penaltyLaw(configuration.contactType, configuration.penalty)
         self.searchDistance = configuration.searchDistance
 
         self.sliding = configuration.sliding.lower()
@@ -420,16 +419,16 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "Coulomb friction (mu > 0) requires sliding=small: the frictional predictor/"
                 "corrector operates in the frozen tangent frame of the small-sliding formulation."
             )
-        self.tangentPenalty = configuration.tangentPenalty if configuration.tangentPenalty is not None else self.penalty
-        if self.mu > 0.0 and self.tangentPenalty <= 0.0:
+        tangentPenalty = (
+            configuration.tangentPenalty if configuration.tangentPenalty is not None else configuration.penalty
+        )
+        if self.mu > 0.0 and tangentPenalty <= 0.0:
             raise ValueError(
                 "The tangential penalty must be positive when mu > 0: a non-positive tangentPenalty "
                 "silently disables the frictional stick response."
             )
         #: The friction law, for its tangential springs; None without friction.
-        self.friction = (
-            CoulombFrictionPenaltyLaw(self.law, self.mu, self.tangentPenalty / self.penalty) if self.mu > 0.0 else None
-        )
+        self.friction = CoulombFrictionPenaltyLaw(self.law, self.mu, tangentPenalty) if self.mu > 0.0 else None
 
         self.augmentedLagrange = configuration.augmentedLagrange
         if self.augmentedLagrange and self.sliding != "small":
@@ -843,7 +842,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         # f_n carries the sign of g (negative in contact), so that the contact force on the nodes,
         # -f_n * w, pushes the slave outward; see edelweissfe.constraints.base.penaltylaw.
-        penaltyForce, stiffness = self.law.normalForce(self.penalty * self.tributaryAreas[s], g)
+        penaltyForce, stiffness = self.law.normalForce(self.tributaryAreas[s], g)
         return lambdaForce + penaltyForce, stiffness
 
     def computeKernels(
@@ -1119,13 +1118,13 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The springs, each set with one spring, at the point 0; and the slip of the node in the increment, (nDim).
         """
 
-        kTangent = self.tangentPenalty * self.tributaryAreas[s]
+        kTangent = self.friction.tangentPenalty * self.tributaryAreas[s]
         weights = self._frozenWeights[s]
         dURelative = dU[pIdcs] - weights @ dU[fIdcs].reshape((len(weights), self.nDim))
         elasticStretch = -self._tangentialForceConverged[s] / kTangent if kTangent > 0.0 else 0.0
         springs, slips = self.friction.tangentialSprings(
             np.zeros(1, dtype=np.intp),
-            np.array([kTangent]),
+            np.array([self.tributaryAreas[s]]),
             np.array([contact.normalForce]),
             np.array([contact.stiffness]),
             contact.normal[None, :],
@@ -1199,15 +1198,14 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     continue
 
                 g = self._gapCurrent[s]
-                penaltyTimesArea = self.penalty * self.tributaryAreas[s]
 
                 # Augment by the converged penalty force (law-dependent); the textbook penalty*A*g holds
                 # for the linear law only and overshoots grossly for the quadratic one. At an open gap,
                 # release toward zero with the linear measure.
                 if g >= 0.0:
-                    penaltyForcePart = penaltyTimesArea * g
+                    penaltyForcePart = self.law.penalty * self.tributaryAreas[s] * g
                 else:
-                    penaltyForcePart, _ = self.law.normalForce(penaltyTimesArea, g)
+                    penaltyForcePart, _ = self.law.normalForce(self.tributaryAreas[s], g)
 
                 self._lambdaN[s] = min(0.0, self._lambdaN[s] + penaltyForcePart)
 

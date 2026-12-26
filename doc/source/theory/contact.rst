@@ -1434,8 +1434,7 @@ The law: what differs
 Contact, the tie and friction are one constraint with three laws. What the constraint does is the same for
 all of them: it pairs each contact point with a point :math:`\boldsymbol{x}^m` of the master's
 parent face and freezes the normal :math:`\bar{\boldsymbol{n}}` there; at every evaluation it gives the
-law, for every paired point, the penalty times its area :math:`k A_p`, the normal, the displacement of the point from
-where it rests,
+law, for every paired point, its area :math:`A_p`, the normal, the displacement of the point from where it rests,
 
 .. math::
     \boldsymbol{d} = \boldsymbol{x}_p - \boldsymbol{x}^m - \boldsymbol{r}_0 ,
@@ -1443,8 +1442,8 @@ where it rests,
 and the gap :math:`g = \bar{\boldsymbol{n}} \cdot \boldsymbol{d}`, less an initial overlap it does not
 count (:ref:`contact-initial-overlap`). The resting offset :math:`\boldsymbol{r}_0` is a state of the point:
 zero for a point that rests on its master point, the vector at the pairing for a tie, the one to the stick point for
-friction. The law answers with
-its **springs** (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`,
+friction. The law, which is made with its moduli (``penalty``, and ``tangentPenalty`` for friction), answers with its
+**springs** (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`,
 :class:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings`): for every spring its point, its unit
 direction :math:`\boldsymbol{n}_s`, its force :math:`f_s`, its stiffness :math:`\mathrm{d}f_s/\mathrm{d}g_s`
 and its stored energy. Each stretch is affine in the displacements with the gradient
