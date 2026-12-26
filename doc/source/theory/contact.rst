@@ -308,7 +308,9 @@ the tangential force of the converged iterate is promoted to the history:
 The return is written once, for this contact and for the friction of the surface contact (:ref:`contact-friction`), in
 :meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`: the node-based contact
 gives it the displacement of the node from where it sticks, its elastic stretch :math:`-\boldsymbol{t}_T^{(n)} / k_T`
-plus :math:`\Delta \boldsymbol{u}_{rel}`, and assembles the springs it returns.
+plus :math:`\Delta \boldsymbol{u}_{rel}`, and assembles the springs it returns. The work of the tangential force on the
+slips is dissipated
+(:attr:`~edelweissfe.constraints.nodetodeformablesurfacepenalty.Constraint.dissipatedEnergy`).
 
 .. _friction-tangent:
 

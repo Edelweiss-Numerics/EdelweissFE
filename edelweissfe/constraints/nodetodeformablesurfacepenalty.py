@@ -458,6 +458,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._tangentialForceConverged = np.zeros((self.nSlaves, self.nDim))
         self._tangentialForceCurrent = np.zeros((self.nSlaves, self.nDim))
 
+        # The energy friction has dissipated up to the last accepted state, and what the increment adds to it at the
+        # current Newton iterate (scratch, promoted by acceptLastState()).
+        self._dissipatedEnergy = 0.0
+        self._dissipatedInTheIncrement = 0.0
+
         # Augmented-Lagrange state: per-slave normal traction multiplier (a force, <= 0 in contact), and
         # the gap of the current Newton iterate for the Uzawa update on increment acceptance.
         self._lambdaN = np.zeros(self.nSlaves)
@@ -856,6 +861,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self.totalNormalForce = 0.0
         self._tangentialForceCurrent[:] = 0.0
+        self._dissipatedInTheIncrement = 0.0
         self._normalForceCurrent[:] = 0.0
 
         for activeIdx, (s, pIdcs, fIdcs) in enumerate(self._slavesWithAFacet()):
@@ -1020,7 +1026,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             dofsOfTheNodes = np.reshape(rows, (-1, self.nDim))
             springs.append((contact.nodeCoefficients, contact.normal, contact.stiffness, dofsOfTheNodes))
             if self.friction is not None:
-                for tangential in self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs):
+                for tangential in self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs)[0]:
                     direction = tangential.directions[0]
                     springs.append(
                         (contact.nodeCoefficients, direction, tangential.stiffnessOfTheBound[0], dofsOfTheNodes)
@@ -1086,10 +1092,23 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         return self._gapCurrent.copy()
 
+    @property
+    def dissipatedEnergy(self) -> float:
+        """The energy friction has dissipated up to the last accepted state, :math:`\\sum \\mu |f_n|\\, \\Delta s` over
+        the accepted increments (:ref:`contact-friction`); zero without friction.
+
+        Returns
+        -------
+        float
+            The energy.
+        """
+
+        return self._dissipatedEnergy
+
     def _tangentialSpringsOfSlave(
         self, s: int, contact: "_ContactOfSlave", dU: np.ndarray, pIdcs: list, fIdcs: list
-    ) -> list[PenaltySprings]:
-        """The tangential springs of a slave node in contact: Coulomb's rule of the friction law
+    ) -> tuple[list[PenaltySprings], np.ndarray]:
+        """The tangential springs and the slip of a slave node in contact: Coulomb's rule of the friction law
         (:meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`), in the frozen
         small-sliding frame. The history here is the converged tangential force :math:`\\boldsymbol{t}_T`; the
         displacement of the node from its stick point is its elastic stretch, :math:`-\\boldsymbol{t}_T / (k_t A)`,
@@ -1113,15 +1132,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         Returns
         -------
-        list[PenaltySprings]
-            The springs, each set with one spring, at the point 0.
+        tuple[list[PenaltySprings], numpy.ndarray]
+            The springs, each set with one spring, at the point 0; and the slip of the node in the increment, (nDim).
         """
 
         kTangent = self.tangentPenalty * self.tributaryAreas[s]
         weights = self._frozenWeights[s]
         dURelative = dU[pIdcs] - weights @ dU[fIdcs].reshape((len(weights), self.nDim))
         elasticStretch = -self._tangentialForceConverged[s] / kTangent if kTangent > 0.0 else 0.0
-        springs, _ = self.friction.tangentialSprings(
+        springs, slips = self.friction.tangentialSprings(
             np.zeros(1, dtype=np.intp),
             np.array([kTangent]),
             np.array([contact.normalForce]),
@@ -1129,7 +1148,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             contact.normal[None, :],
             (elasticStretch + dURelative)[None, :],
         )
-        return springs
+        return springs, slips[0]
 
     def _addFriction(
         self,
@@ -1148,7 +1167,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         tangent :math:`k\\, \\boldsymbol{w} \\otimes \\boldsymbol{w}`, and, while the node slips, the coupling to the
         normal force :math:`k^c\\, \\boldsymbol{w} \\otimes (\\bar{c} \\otimes \\bar{\\boldsymbol{n}})`, which is
         not symmetric (see the theory, :ref:`friction-tangent`). The tangential force on the slave node,
-        :math:`-\\sum f \\boldsymbol{e}`, is kept for the history.
+        :math:`-\\sum f \\boldsymbol{e}`, is kept for the history, and its work on the slip is dissipated.
 
         Parameters
         ----------
@@ -1170,7 +1189,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         c = contact.nodeCoefficients
         tangentialForce = np.zeros(self.nDim)
-        for springs in self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs):
+        tangentialSprings, slip = self._tangentialSpringsOfSlave(s, contact, dU, pIdcs, fIdcs)
+        for springs in tangentialSprings:
             direction, force = springs.directions[0], springs.forces[0]
             w = np.kron(c, direction)
             PLocal += force * w
@@ -1180,14 +1200,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 if springs.couplingStiffness is not None:
                     KLocal += springs.couplingStiffness[0] * np.outer(w, np.kron(c, springs.coupledDirections[0]))
         self._tangentialForceCurrent[s] = tangentialForce
+        self._dissipatedInTheIncrement -= tangentialForce.dot(slip)
 
     def acceptLastState(self):
         """Promote the tangential forces of the last (converged) Newton iterate to the frictional
-        history, and perform the incremental Uzawa update of the normal traction multipliers.
+        history, add what it dissipated to :attr:`dissipatedEnergy`, and perform the incremental Uzawa update of the normal traction multipliers.
         Called by :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints` upon increment
         acceptance."""
 
         self._tangentialForceConverged[:] = self._tangentialForceCurrent
+        self._dissipatedEnergy += self._dissipatedInTheIncrement
+        self._dissipatedInTheIncrement = 0.0
 
         if self.augmentedLagrange:
             for s in range(self.nSlaves):
@@ -1236,6 +1259,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         return super().getRestartData() | {
             "tangentialForceConverged": self._tangentialForceConverged,
+            "dissipatedEnergy": np.array([self._dissipatedEnergy]),
             "lambdaN": self._lambdaN,
         }
 
@@ -1244,4 +1268,5 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         super().setRestartData(data)
         self._tangentialForceConverged[:] = data["tangentialForceConverged"]
+        self._dissipatedEnergy = float(data["dissipatedEnergy"][0])
         self._lambdaN[:] = data["lambdaN"]

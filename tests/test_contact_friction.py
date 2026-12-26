@@ -626,14 +626,15 @@ maxInc=1, minInc=1e-12, maxNumInc=100000, maxIter=25, stepLength={duration}
     assert contact.dissipatedEnergy < 1e-9 * MU * N
 
 
-def test_an_explicit_run_with_friction_resumed_from_a_checkpoint_is_the_uninterrupted_one(tmp_path):
+@pytest.mark.parametrize("constraintType", ["surfaceToDeformableSurfacePenalty", "nodeToDeformableSurfacePenalty"])
+def test_an_explicit_run_with_friction_resumed_from_a_checkpoint_is_the_uninterrupted_one(constraintType, tmp_path):
     """The explicit contact of the restart tests of the contact (two blocks pressed together, the search every 7
     increments, checkpoints every increment), with friction: resumed at increment 250 of 300, it ends bitwise where the
-    uninterrupted run ends; the stick points and the dissipated energy are in the checkpoint."""
+    uninterrupted run ends; the history of the friction and the dissipated energy are in the checkpoint."""
 
     friction = "mu=0.3, tangentPenalty=5e4\n"
-    reference = _runTheRestartDeck(tmp_path, "full", "surfaceToDeformableSurfacePenalty", 300, friction)
-    resumed, _ = _truncateAndResume(tmp_path, "surfaceToDeformableSurfacePenalty", 300, 250, friction)
+    reference = _runTheRestartDeck(tmp_path, "full", constraintType, 300, friction)
+    resumed, _ = _truncateAndResume(tmp_path, constraintType, 300, 250, friction)
     assert reference.constraints["contact"].dissipatedEnergy > 0.0
     assert resumed.constraints["contact"].dissipatedEnergy == reference.constraints["contact"].dissipatedEnergy
     resumedFields = _fields(resumed)

@@ -177,3 +177,24 @@ def test_over_the_next_increment_a_node_that_could_close_has_its_springs(mu):
     np.testing.assert_allclose(accelerating, atTheEnd, rtol=1e-12)
     assert not boundOver(NextIncrement(slaveMovedUpBy(0.02), zero, timeStep)).any()
     assert not boundOver(NextIncrement(slaveMovedUpBy(-0.1), zero, timeStep)).any()
+
+
+def test_slip_dissipates_mu_N_times_the_slip():
+    """Slid by ``D`` in ten increments, every node slips by :math:`D - \\mu p / k_T`: the friction dissipates
+    :math:`\\mu N` times that. An iterate that is not accepted, and an increment that is accepted twice, add nothing."""
+
+    mu, tangentPenalty, D = 0.3, 2.0e4, 0.1
+    constraint = _nodeToSurfaceContact(sliding="small", mu=mu, tangentPenalty=tangentPenalty)
+    dU = _slaveMovedBy(constraint, np.array([0.1 * D, 0.0, 0.0]))
+    for increment in range(1, 11):
+        for iterate in (7.0 * dU, dU):
+            constraint.computeKernels(
+                (increment - 1) * dU + iterate, iterate, np.zeros(constraint.nDof), None, TimeStep(1, 0, 0, 0, 0, 0)
+            )
+        constraint.acceptLastState()
+        constraint.acceptLastState()
+    normalForce = -constraint.totalNormalForce
+    pressure = normalForce / constraint.tributaryAreas.sum()
+    np.testing.assert_allclose(
+        constraint.dissipatedEnergy, mu * normalForce * (D - mu * pressure / tangentPenalty), rtol=1e-12
+    )
