@@ -321,11 +321,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     radial-return corrector in the frozen tangent frame: the tangential force history (promoted
     on increment acceptance via :meth:`acceptLastState`, rotated into the new tangent plane on
     reassignment) plus the tangential penalty stiffness times the incremental relative slip forms
-    the stick predictor, capped at ``mu * N`` on the friction cone. Coulomb's rule is the one of the friction law of
-    the surface contacts, whose tangential springs it takes
+    the stick predictor, capped at ``mu * N`` on the friction cone, by the rule the surface contact uses as well
     (:meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`). The consistent
-    tangent is
-    symmetric in stick and nonsymmetric on slip (normal-tangential coupling). Combine with
+    tangent is symmetric in stick and nonsymmetric on slip (normal-tangential coupling). Combine with
     ``type=quadratic`` (see the ``mu`` option documentation). Rotating the history is only
     admissible as long as the frozen tangent plane changes continuously between the increments;
     a slave sliding over a genuine crease of the master surface (normal change beyond
@@ -428,8 +426,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 "The tangential penalty must be positive when mu > 0: a non-positive tangentPenalty "
                 "silently disables the frictional stick response."
             )
-        #: Coulomb's rule, the one of the friction law of the surface contacts (its tangential springs); None without
-        #: friction.
+        #: The friction law, for its tangential springs; None without friction.
         self.friction = (
             CoulombFrictionPenaltyLaw(self.law, self.mu, self.tangentPenalty / self.penalty) if self.mu > 0.0 else None
         )
@@ -972,35 +969,23 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Every slave node in contact (:meth:`_contactOfSlave`, as for the force) has a spring along the normal: it acts
         with the vector :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes \\bar{n}`, the gradient of its gap over the slave
         node and the nodes of its facet, with the stiffness :math:`k_p = \\mathrm{d}f/\\mathrm{d}g` the law gives it.
-        With friction, it has the tangential springs of Coulomb's rule (:meth:`_tangentialSpringsOfSlave`), along the
-        direction :math:`\\boldsymbol{s}` of its tangential stretch and, in 3D, the direction :math:`\\boldsymbol{q}`
-        of the tangent plane normal to it, :math:`\\boldsymbol{a}_p = \\bar{c} \\otimes \\boldsymbol{s}`, each with the
-        stiffness of sticking, :math:`k_T`, which a slipping node can reach again within the increment
-        (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound`): it bounds the slip
-        tangent's own springs, zero along :math:`\\boldsymbol{s}` and :math:`\\mu |f_n| / |\\boldsymbol{d}_t| \\le k_T`
-        along :math:`\\boldsymbol{q}`. The bound of the springs is the one of every penalty spring
+        With friction, it has the tangential springs of Coulomb's rule (:meth:`_tangentialSpringsOfSlave`), with the
+        stiffness of sticking, since a slipping node may stick within the next increment. The bound of the springs is
+        the one of every penalty spring
         (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings`). Two parts of the
         tangent are not springs of their own stretch:
 
         * the geometric stiffness of finite sliding, :math:`f_n \\boldsymbol{H}`, the normal force times the second
           derivative of the gap (against the spring, of the order of the penetration over the size of a facet), added
           by its absolute row sums;
-        * the coupling of the tangential to the normal force of slipping,
-          :math:`-\\mu k_p\\, (\\bar{c} \\otimes \\boldsymbol{s}) \\otimes \\boldsymbol{a}_p`, also while the
-          node sticks, since it may slip within the increment
-          (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound`), which is
-          not symmetric: in every row the larger of its absolute row sums and of their mean with its absolute column
-          sums, as the default bound of a tangent (the elements' argument needs the symmetric part;
-          :func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
+        * the coupling of the friction of a slipping node to its gap, also while the node sticks, since it may slip
+          within the next increment
+          (:func:`~edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings`).
 
-        At the state, the bound holds what the default bound of the tangent gives, since the absolute value of a sum is
-        at most the sum of the absolute values: it is at least that, and above it where
-        :math:`k_p \\boldsymbol{a}_p \\otimes \\boldsymbol{a}_p`, :math:`f_n \\boldsymbol{H}` and the coupling cancel in
-        part, and by the stick stiffness of a slipping node and the coupling of slipping of a sticking one, which its
-        tangent does not have; without friction and with small sliding, it is them. Over the next increment, every slave
-        node in contact within it enters as it is where its gap is the smallest
-        (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient and the Hessian of now, and the
-        springs the law gives it there (a node open now enters sticking).
+        The bound is at least the default bound of the tangent, since the absolute value of a sum is at most the sum of
+        the absolute values; without friction and with small sliding, it is the same. Over the next increment, every
+        slave node in contact within it enters as it is where its gap is the smallest
+        (:meth:`_contactAtTheSmallestGapWithinTheNextIncrement`), with the gradient and the Hessian of now.
 
         Each slave node acts on its own copy of the nodes of its facet in the block (:meth:`localEntriesOfBlock`), and
         ``NED`` adds the copies after the bound, so the tangent, too, would bound it over the next increment. The bound
@@ -1110,12 +1095,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     ) -> tuple[list[PenaltySprings], np.ndarray]:
         """The tangential springs and the slip of a slave node in contact: Coulomb's rule of the friction law
         (:meth:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings`), in the frozen
-        small-sliding frame. The history here is the converged tangential force :math:`\\boldsymbol{t}_T`; the
-        displacement of the node from its stick point is its elastic stretch, :math:`-\\boldsymbol{t}_T / (k_t A)`,
-        plus the relative displacement of the increment, :math:`\\Delta \\boldsymbol{u}_{rel} = \\Delta
-        \\boldsymbol{u}_s - \\sum_a \\bar{N}_a \\Delta \\boldsymbol{u}_a`: the springs give the elastic predictor
-        :math:`\\boldsymbol{t}_T - k_t A\\, \\bar{\\boldsymbol{P}} \\Delta \\boldsymbol{u}_{rel}` and its return to
-        the cone :math:`\\mu N`, with the normal force of the contact (the law's and the multiplier's).
+        small-sliding frame. The history here is the converged tangential force :math:`\\boldsymbol{t}_T`: the
+        displacement of the node from its stick point is the elastic stretch :math:`-\\boldsymbol{t}_T / (k_t A)` plus
+        the relative displacement of the increment, :math:`\\Delta \\boldsymbol{u}_s - \\sum_a \\bar{N}_a \\Delta
+        \\boldsymbol{u}_a`. The normal force is the one of the contact, the law's and the multiplier's.
 
         Parameters
         ----------
@@ -1161,13 +1144,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         KLocal: np.ndarray | None,
     ):
         """Add the residual contribution of the friction of a slave node in contact, and its tangent unless ``KLocal``
-        is None, in the ``[slave, facet nodes]`` layout of the normal contact: each tangential spring
-        (:meth:`_tangentialSpringsOfSlave`) acts along its direction :math:`\\boldsymbol{e}` with
-        :math:`\\boldsymbol{w} = \\bar{c} \\otimes \\boldsymbol{e}`, the residual :math:`f \\boldsymbol{w}`, the
-        tangent :math:`k\\, \\boldsymbol{w} \\otimes \\boldsymbol{w}`, and, while the node slips, the coupling to the
-        normal force :math:`k^c\\, \\boldsymbol{w} \\otimes (\\bar{c} \\otimes \\bar{\\boldsymbol{n}})`, which is
-        not symmetric (see the theory, :ref:`friction-tangent`). The tangential force on the slave node,
-        :math:`-\\sum f \\boldsymbol{e}`, is kept for the history, and its work on the slip is dissipated.
+        is None, in the ``[slave, facet nodes]`` layout of the normal contact. A tangential spring
+        (:meth:`_tangentialSpringsOfSlave`) along :math:`\\boldsymbol{e}` acts with :math:`\\boldsymbol{w} = \\bar{c}
+        \\otimes \\boldsymbol{e}`: the residual :math:`f \\boldsymbol{w}`, the tangent :math:`k\\, \\boldsymbol{w}
+        \\otimes \\boldsymbol{w}`, and, while the node slips, the coupling to the gap (:ref:`friction-tangent`). The
+        tangential force on the slave node is kept for the history, and its work on the slip is dissipated.
 
         Parameters
         ----------
@@ -1204,9 +1185,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     def acceptLastState(self):
         """Promote the tangential forces of the last (converged) Newton iterate to the frictional
-        history, add what it dissipated to :attr:`dissipatedEnergy`, and perform the incremental Uzawa update of the normal traction multipliers.
-        Called by :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints` upon increment
-        acceptance."""
+        history and add the energy they dissipated to :attr:`dissipatedEnergy`, and perform the incremental Uzawa
+        update of the normal traction multipliers. Called by
+        :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints` upon increment acceptance."""
 
         self._tangentialForceConverged[:] = self._tangentialForceCurrent
         self._dissipatedEnergy += self._dissipatedInTheIncrement

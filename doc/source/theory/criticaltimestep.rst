@@ -110,8 +110,8 @@ degrees of freedom is the gradient of the stretch, :math:`\boldsymbol{a}_p = \pa
 and a spring of stiffness :math:`k_p` adds :math:`k_p\,\boldsymbol{a}_p\boldsymbol{a}_p^T` to the stiffness of the
 nodes it couples. For a contact point, :math:`k_p` is what the contact law gives the point at its gap: the penalty
 times the area :math:`A_p` of the point for the linear law, zero while the gap is open. With Coulomb friction
-(:ref:`contact-friction`) a closed point has tangential springs too, taken with the stiffness of sticking also while it
-slips, since it may stick again within the next increment.
+(:ref:`contact-friction`) a closed point has tangential springs too, taken with the stiffness of sticking and the
+coupling of slipping, since it may switch between the two within the next increment.
 
 Such a constraint owns no degrees of freedom: it couples those of the parts, and has no critical time step of its own
 to take the minimum with -- the spring *adds* to the frequencies of the nodes it couples. A mass :math:`m` on a spring
@@ -239,9 +239,8 @@ one formula for every such constraint, and the constraint takes the springs for 
 them for its force, so that a change of the force cannot leave the bound behind. What of its tangent is not a spring, it
 adds by the absolute row sums of what its force computes: ``nodeToDeformableSurfacePenalty`` the geometric stiffness of
 finite sliding, the normal force times the second derivative of the gap, and the coupling of the tangential to the
-normal force of slipping (also while a node sticks, since it may slip within the next increment), each by its own
-absolute value (the unsymmetric coupling, as the default does, with the
-mean of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
+normal force of slipping, each by its own absolute value (the unsymmetric coupling, as the default does, with the mean
+of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
 cancel.
 Where springs share a degree of freedom, the bound of the springs is at least the row sums of the springs' tangent,
 and above them where the springs cancel in the tangent: at the reference point of a rigid body every spring adds its

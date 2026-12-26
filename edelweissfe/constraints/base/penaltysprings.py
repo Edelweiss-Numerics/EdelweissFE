@@ -63,13 +63,11 @@ functions of a master face) times the component :math:`j` of its direction. It c
 * :class:`SpringGradientOnOwnNodes`: every spring has nodes of its own in the block -- the parent face nodes of the
   master facet of a contact point, a slave node and its facet, the reference point of a rigid body.
 
-**Friction.** Two things of a friction spring
-(:class:`~edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw`) are more than a spring of its own
-stretch. Its force on the cone depends on the gap of its point, a coupling :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes
-\\boldsymbol{a}^c_p` that is not symmetric: it is bounded as the default bound of a tangent bounds one
-(:func:`addBoundOfAbsoluteCouplingOfSprings`). And a point may switch between stick and slip within the next
-increment: the bound takes the stiffness of sticking also while it slips (:attr:`PenaltySprings.largestStiffness`), and
-the coupling of slipping also while it sticks (:attr:`PenaltySprings.largestCouplingStiffness`).
+**Friction.** The force of a friction spring that slips depends on the gap of its point, a coupling :math:`k^c_p\\,
+\\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p` that is not symmetric (:func:`addBoundOfAbsoluteCouplingOfSprings`). And
+a point may switch between stick and slip within the next increment: the bound takes the stiffness of sticking and the
+coupling of slipping, whatever the point does now (:attr:`PenaltySprings.largestStiffness`,
+:attr:`PenaltySprings.largestCouplingStiffness`).
 
 **Over the next increment.** With ``follow-critical-time-step``, ``NED`` asks for the bound over the states the next
 increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`). A spring that switches on
@@ -110,48 +108,41 @@ class PenaltySprings:
     stiffness: np.ndarray
     #: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.
     energies: np.ndarray
-    #: The direction of another stretch of the point on which the force of each spring depends as well, (len(points),
-    #: nDim), and the stiffness :math:`k^c = \partial f/\partial g^c` with respect to it: the force :math:`\mu |f_n|`
-    #: of a friction spring that slips depends on the gap. The tangent of the spring is then
-    #: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not
-    #: symmetric. None for a spring whose force depends on its own stretch alone.
+    #: The unit direction of a second stretch :math:`g^c` of the point on which the force of each spring depends,
+    #: (len(points), nDim): the normal for a friction spring, whose force :math:`\mu |f_n|` depends on the gap. None if
+    #: the force depends on the own stretch alone.
     coupledDirections: np.ndarray | None = None
-    #: :math:`k^c` of each spring, see :attr:`coupledDirections`. None if no spring is coupled now, also where
-    #: :attr:`coupledDirections` are given for the bound (:attr:`largestCouplingStiffness`).
+    #: The coupling stiffness :math:`k^c = \partial f/\partial g^c` of each spring. The tangent is then
+    #: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not symmetric.
+    #: None if no spring is coupled now.
     couplingStiffness: np.ndarray | None = None
-    #: The largest stiffness each spring can have within an increment without a change of its stretch, at least
-    #: :math:`|k|`: the stick stiffness of a friction spring that slips now, and may stick within the next increment.
-    #: The bound of the critical time step takes it (:attr:`stiffnessOfTheBound`). None: :math:`|k|`.
+    #: The largest stiffness each spring can switch to within an increment, for the bound of the critical time step:
+    #: that of sticking for a friction spring. None: :attr:`stiffness`.
     largestStiffness: np.ndarray | None = None
-    #: The largest coupling stiffness each spring can have within an increment, along :attr:`coupledDirections`: the
-    #: coupling :math:`-\mu\, \mathrm{d}f_n/\mathrm{d}g` of slipping of a friction spring that sticks now, and may
-    #: slip within the next increment. The bound of the critical time step takes it
-    #: (:attr:`couplingStiffnessOfTheBound`). None: :attr:`couplingStiffness`.
+    #: The largest coupling stiffness, likewise: that of slipping for a friction spring. None:
+    #: :attr:`couplingStiffness`.
     largestCouplingStiffness: np.ndarray | None = None
 
     @property
     def stiffnessOfTheBound(self) -> np.ndarray:
-        """The stiffness the bound of the critical time step takes for each spring: :attr:`largestStiffness` if the
-        law gives one, otherwise the stiffness of the tangent.
+        """The stiffness of each spring in the bound of the critical time step, see :attr:`largestStiffness`.
 
         Returns
         -------
         numpy.ndarray
-            The stiffness, one per spring.
+            The stiffness.
         """
 
         return self.stiffness if self.largestStiffness is None else self.largestStiffness
 
     @property
     def couplingStiffnessOfTheBound(self) -> np.ndarray | None:
-        """The coupling stiffness the bound of the critical time step takes for each spring, along
-        :attr:`coupledDirections`: :attr:`largestCouplingStiffness` if the law gives one, otherwise the coupling
-        stiffness of the tangent.
+        """The coupling stiffness of each spring in that bound, see :attr:`largestCouplingStiffness`.
 
         Returns
         -------
         numpy.ndarray or None
-            The coupling stiffness, one per spring; None for springs without a coupling.
+            The coupling stiffness; None for springs without a coupling.
         """
 
         return self.couplingStiffness if self.largestCouplingStiffness is None else self.largestCouplingStiffness

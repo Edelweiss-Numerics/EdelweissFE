@@ -52,12 +52,8 @@ Three kinds of law exist:
   (one gap per slave node) ask of it. :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.
 - :class:`TiedPenaltyLaw`: a *tie*, paired once and held in every direction by a linear spring along every axis.
 - :class:`CoulombFrictionPenaltyLaw`: contact with *Coulomb friction*, the normal spring of a contact law and, at the
-  closed points, tangential springs that stick up to the friction cone and slip on it. It pairs anew and keeps a
-  *stick point* for every point (:attr:`PenaltyLaw.keepsStickPoints`): where the point rests, its history, which it
-  moves where the point slips (:meth:`PenaltyLaw.springsAndSlips`). The constraint keeps the stick points: it moves them
-  by the slips when an increment is accepted, and carries them to the new master points when it pairs the points anew
-  (:ref:`contact-friction`). The node-based contact takes its tangential springs too
-  (:meth:`CoulombFrictionPenaltyLaw.tangentialSprings`), so Coulomb's rule is written once.
+  closed points, tangential springs that stick up to the friction cone and slip on it. It has a history, the *stick
+  point* of every point, which the constraint keeps for it (:attr:`PenaltyLaw.keepsStickPoints`).
 
 Sign convention: the gap :math:`g` is negative when the surfaces penetrate, and the force :math:`f` of a spring
 carries the sign of its stretch, i.e. :math:`f_n \\le 0` in contact. The stiffness :math:`\\mathrm{d}f/\\mathrm{d}g` is
@@ -89,12 +85,10 @@ class PenaltyLaw(ABC):
     #: *material* point of the master, for good, and the gap or overlap it has then is where it rests (a tie).
     pairsOnce: bool = False
 
-    #: Whether the law keeps a *stick point* for every contact point, its history: the resting offset
-    #: :math:`\boldsymbol{r}_0` of a point paired anew is then where the point sticks, and moves where it slips
-    #: (friction). The constraint moves the stick points by the slips of the law (:meth:`springsAndSlips`) at the
-    #: evaluation of an accepted increment, and carries a stick point to the new master point of a point it pairs anew,
-    #: so that it stays where it is (:ref:`contact-friction`). False: a point rests on its master point (contact), or
-    #: where it was paired, for good (the tie).
+    #: Whether every contact point has a *stick point*, a history (friction, :ref:`contact-friction`): the resting
+    #: offset :math:`\boldsymbol{r}_0` of a point then leads to where it sticks. The constraint moves the stick point by
+    #: the slip of the law (:meth:`springsAndSlips`) when an increment is accepted, and keeps it when it pairs the point
+    #: anew.
     keepsStickPoints: bool = False
 
     @abstractmethod
@@ -130,9 +124,8 @@ class PenaltyLaw(ABC):
     def springsAndSlips(
         self, penaltyTimesArea: np.ndarray, gaps: np.ndarray, normals: np.ndarray, displacementsFromRest: np.ndarray
     ) -> tuple[list[PenaltySprings], np.ndarray]:
-        """The springs (:meth:`springs`), and how far the stick point of each paired point moves at this state, from
-        one evaluation of the law: for a law that keeps stick points (:attr:`keepsStickPoints`), whose rule gives both
-        at once. The arguments are those of :meth:`springs`.
+        """The springs (:meth:`springs`) and the slips, how far the stick point of each point moves at this state: one
+        rule gives both for a law that keeps stick points. Without stick points, the slips are zero.
 
         Parameters
         ----------
@@ -143,18 +136,16 @@ class PenaltyLaw(ABC):
         normals
             The unit normal of the master at each point, (nPoints, nDim).
         displacementsFromRest
-            The vector from where each point rests, its stick point, to where it is, (nPoints, nDim).
+            The vector from where each point rests to where it is, (nPoints, nDim).
 
         Returns
         -------
         tuple[list[PenaltySprings], numpy.ndarray]
-            The springs, and the move of each stick point, (nPoints, nDim): zero here, a law without stick points moves
-            none.
+            The springs, and the slip of each point, (nPoints, nDim).
         """
 
-        return self.springs(penaltyTimesArea, gaps, normals, displacementsFromRest), np.zeros_like(
-            displacementsFromRest
-        )
+        springs = self.springs(penaltyTimesArea, gaps, normals, displacementsFromRest)
+        return springs, np.zeros_like(displacementsFromRest)
 
 
 class ContactPenaltyLaw(PenaltyLaw):
@@ -299,18 +290,10 @@ class TiedPenaltyLaw(PenaltyLaw):
 
 
 class CoulombFrictionPenaltyLaw(PenaltyLaw):
-    """Contact with Coulomb friction: at every closed point the normal spring of a contact law, and tangential springs
-    that hold the point at its stick point up to the friction cone :math:`\\mu |f_n|` and slip on it (the theory:
-    :ref:`contact-friction`).
-
-    Every point rests at its stick point, the resting offset :math:`\\boldsymbol{r}_0`, which the constraint keeps
-    (:attr:`~PenaltyLaw.keepsStickPoints`). The tangential part of its displacement from rest,
-    :math:`\\boldsymbol{d}_t = (\\boldsymbol{I} - \\bar{\\boldsymbol{n}} \\otimes \\bar{\\boldsymbol{n}})\\,
-    \\boldsymbol{d}`, stretches a spring of the tangential penalty :math:`k_t A` along its direction
-    :math:`\\boldsymbol{s}`: the elastic predictor of its force is :math:`k_t A |\\boldsymbol{d}_t|`. Within the cone,
-    the point sticks; beyond it, it slips, its force returns to the cone, :math:`\\mu |f_n|`, and its stick point moves
-    after it by the slip (:meth:`slips`), so that the force at the moved stick point is on the cone (the radial return).
-    It pairs anew in every search, as the point slides along the master.
+    """Contact with Coulomb friction (:ref:`contact-friction`): at every closed point the normal spring of a contact
+    law, and tangential springs of the penalty :math:`k_t` per unit area that hold the point at its stick point. The
+    point sticks while their force is within the friction cone :math:`\\mu |f_n|`. Beyond it, the point slips: the force
+    returns to the cone, and the stick point follows the point by the slip (the radial return).
 
     Parameters
     ----------
@@ -336,14 +319,13 @@ class CoulombFrictionPenaltyLaw(PenaltyLaw):
 
     def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest):
         """The springs of :meth:`springsAndSlips`; see :meth:`PenaltyLaw.springs`. The displacements from rest are
-        needed: the tangential springs hold a point at its stick point."""
+        needed here."""
 
         return self.springsAndSlips(penaltyTimesArea, gaps, normals, displacementsFromRest)[0]
 
     def springsAndSlips(self, penaltyTimesArea, gaps, normals, displacementsFromRest):
-        """The normal spring of the contact law at every closed point, and there the tangential springs and the slips
-        of Coulomb's rule (:meth:`tangentialSprings`): a closed point that slips moves its stick point, one that
-        sticks does not. An open point carries no force, and its stick point follows it: it slips by the whole
+        """The normal spring of the contact law at every closed point, with the tangential springs and the slip of
+        Coulomb's rule (:meth:`tangentialSprings`). The stick point of an open point follows it: its slip is the whole
         tangential part of its displacement from rest. See :meth:`PenaltyLaw.springsAndSlips`."""
 
         slips = displacementsFromRest - rowDot(normals, displacementsFromRest)[:, None] * normals
@@ -370,28 +352,19 @@ class CoulombFrictionPenaltyLaw(PenaltyLaw):
         normals: np.ndarray,
         displacementsFromRest: np.ndarray,
     ) -> tuple[list[PenaltySprings], np.ndarray]:
-        """Coulomb's rule at closed points: their tangential springs, and their slips.
+        """Coulomb's rule at closed points: their tangential springs, and their slips (:ref:`contact-friction`).
 
-        The tangential stretch :math:`\\boldsymbol{d}_t` (the part of the displacement from rest normal to
-        :math:`\\bar{\\boldsymbol{n}}`) of length :math:`d` and direction :math:`\\boldsymbol{s}` (any direction of the
-        tangent plane where it is zero) gives the elastic predictor :math:`k_t A\\, d`. Each point gets
+        With the length :math:`d` and the direction :math:`\\boldsymbol{s}` of the tangential part of the displacement
+        from rest, each point gets
 
-        - a spring along :math:`\\boldsymbol{s}`, of the stretch :math:`d`: sticking, the force :math:`k_t A\\, d` and
-          the stiffness :math:`k_t A`; slipping (:math:`k_t A\\, d > \\mu |f_n|`), the force on the cone,
-          :math:`\\mu |f_n|`, the stiffness zero, and the coupling :math:`-\\mu\\, \\mathrm{d}f_n/\\mathrm{d}g` to the
-          gap (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness`); its energy is
-          that of the force at the stick point, :math:`f^2 / (2 k_t A)`;
-        - in 3D, a spring along :math:`\\boldsymbol{q} = \\bar{\\boldsymbol{n}} \\times \\boldsymbol{s}`, of the
-          stretch zero, without force: the stiffness :math:`k_t A` sticking, :math:`\\mu |f_n| / d` slipping, as the
-          direction of the force turns with the stretch.
+        - a spring along :math:`\\boldsymbol{s}`: sticking, of the force :math:`k_t A\\, d` and the stiffness
+          :math:`k_t A`; slipping, of the force :math:`\\mu |f_n|`, no stiffness, and the coupling :math:`-\\mu\\,
+          \\mathrm{d}f_n/\\mathrm{d}g` to the gap;
+        - in 3D, a spring along :math:`\\bar{\\boldsymbol{n}} \\times \\boldsymbol{s}` without force: of the stiffness
+          :math:`k_t A` sticking, :math:`\\mu |f_n| / d` slipping, as the direction of the force turns with the stretch.
 
-        Together they are the consistent tangent of the radial return. A point may switch between stick and slip
-        within the next increment: the critical time step takes the stiffness of sticking, :math:`k_t A`, along both
-        also while it slips (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness`), and
-        the coupling of slipping also while it sticks
-        (:attr:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness`). The slip of a
-        point that slips is :math:`(d - \\mu |f_n| / (k_t A))\\, \\boldsymbol{s}`: the move of its stick point that
-        puts it on the cone.
+        Together they are the consistent tangent of the radial return. The slip is :math:`(d - \\mu |f_n| / (k_t A))\\,
+        \\boldsymbol{s}`.
 
         Parameters
         ----------

@@ -304,14 +304,12 @@ ending at it (:ref:`a nonlocal field across the tie <contact-tie-fields>`):
 The displacement is always tied, so the nodes of both sides must carry it: the temperature of heat-transfer elements,
 whose nodes carry no displacement, cannot be tied.
 
-With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a point in contact sticks where it is,
-held by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given; positive, and only with
-``mu > 0``), until their force reaches
-``mu`` times its normal force, and slips on that cone. Where it sticks is its history: it moves only when an increment
-is accepted, it stays the same point of the master as the point is paired anew with other master points while it slides
-over the master, it is in the checkpoint, and a new mesh of either side does not hand it on. The tangential springs and their
-stiffness of sticking, and the coupling of slipping to the gap, enter the critical time step of ``NED``; the friction
-dissipates ``dissipatedEnergy``.
+With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a point in contact sticks where it is, held
+by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given), until their force reaches ``mu``
+times its normal force, and slips on that cone. Where it sticks is its history: a point of the master, which moves with
+it, also while the contact point is paired anew with other master points. It is in the checkpoint; a new mesh of either
+side does not hand it on. The tangential springs enter the critical time step of ``NED``, and the work of friction is
+``dissipatedEnergy``.
 
 Scope: normal penalty contact, frictionless or with Coulomb friction, or a tie, under ``sliding=small``, on both the
 implicit and the explicit solver path, in 3D, plane and axisymmetric models. Augmented Lagrange is **not** implemented
