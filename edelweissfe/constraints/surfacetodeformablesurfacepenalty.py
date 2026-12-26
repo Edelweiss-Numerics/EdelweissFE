@@ -380,7 +380,8 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
     )
     tangentPenalty: float | None = schemaField(
         description="With mu > 0: the penalty stiffness per unit area of the tangential springs, positive. Defaults to "
-        "the normal penalty. Refused without mu > 0.",
+        "the normal penalty, which has the unit of a tangential one with type=linear only: give it with type=quadratic. "
+        "Refused without mu > 0.",
         dtype=float,
         default=None,
     )

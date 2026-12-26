@@ -189,7 +189,8 @@ class NodeToDeformableSurfacePenaltySchema:
     )
     tangentPenalty: float | None = schemaField(
         description="The tangential penalty stiffness per unit slave surface area for frictional "
-        "stick. Defaults to the normal penalty.",
+        "stick. Defaults to the normal penalty, which has the unit of a tangential one with type=linear only: give it "
+        "with type=quadratic.",
         dtype=float,
         default=None,
     )
@@ -411,10 +412,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             raise ValueError(f"Constraint sliding '{self.sliding}' is not supported. Use 'finite' or 'small'.")
         self._validateMasterWeightTransforms()
 
-        self.mu = configuration.mu
-        if self.mu < 0.0:
+        if configuration.mu < 0.0:
             raise ValueError("The friction coefficient mu must be non-negative.")
-        if self.mu > 0.0 and self.sliding != "small":
+        if configuration.mu > 0.0 and self.sliding != "small":
             raise ValueError(
                 "Coulomb friction (mu > 0) requires sliding=small: the frictional predictor/"
                 "corrector operates in the frozen tangent frame of the small-sliding formulation."
@@ -422,13 +422,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         tangentPenalty = (
             configuration.tangentPenalty if configuration.tangentPenalty is not None else configuration.penalty
         )
-        if self.mu > 0.0 and tangentPenalty <= 0.0:
+        if configuration.mu > 0.0 and tangentPenalty <= 0.0:
             raise ValueError(
                 "The tangential penalty must be positive when mu > 0: a non-positive tangentPenalty "
                 "silently disables the frictional stick response."
             )
         #: The friction law, for its tangential springs; None without friction.
-        self.friction = CoulombFrictionPenaltyLaw(self.law, self.mu, tangentPenalty) if self.mu > 0.0 else None
+        self.friction = (
+            CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty) if configuration.mu > 0.0 else None
+        )
 
         self.augmentedLagrange = configuration.augmentedLagrange
         if self.augmentedLagrange and self.sliding != "small":
@@ -475,7 +477,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self.journal.message(
             f"{self.nSlaves} slave nodes, {len(self.facetElements)} master facets, "
-            f"sliding={self.sliding}, type={self.law.name}, friction={'on' if self.mu > 0.0 else 'off'}, "
+            f"sliding={self.sliding}, type={self.law.name}, friction={'on' if self.friction is not None else 'off'}, "
             f"augmentedLagrange={self.augmentedLagrange}",
             name,
         )
@@ -567,7 +569,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     self._tangentialForceConverged[s] = 0.0
                     self._lambdaN[s] = 0.0
 
-            if self.mu > 0.0 and nSlavesWithDiscardedHistory > 0:
+            if self.friction is not None and nSlavesWithDiscardedHistory > 0:
                 self.journal.message(
                     f"{nSlavesWithDiscardedHistory} slave nodes crossed a crease of the master "
                     "surface; their frictional history was discarded",

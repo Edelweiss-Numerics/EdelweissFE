@@ -383,6 +383,36 @@ def test_a_point_that_opens_forgets_its_stick_point():
     np.testing.assert_allclose(friction.contact.getNormalPressures(), friction.normalPressure)
 
 
+def test_after_a_new_mesh_of_the_master_a_point_sticks_where_it_is():
+    """A new mesh of the master does not hand the stick points on: at the next update, every point sticks where it is,
+    without a tangential traction. Its pressure and the energy dissipated so far stay, and a further slide loads the
+    tangential springs from there."""
+
+    class NewMeshOfTheMaster:
+        def touchesSurface(self, surfaceName: str) -> bool:
+            return surfaceName == "masterFace"
+
+    friction = _Friction()
+    contact = friction.contact
+    friction.increment([3.0 * STRETCH_ON_THE_CONE, 0.0, 0.0])
+    dissipated = contact.dissipatedEnergy
+    assert dissipated > 0.0 and np.abs(friction.tangentialTractions()).max() > 0.9 * MU * friction.normalPressure
+
+    contact.refresh(friction.model, NewMeshOfTheMaster())
+    friction.increment([3.0 * STRETCH_ON_THE_CONE, 0.0, 0.0])
+    np.testing.assert_allclose(friction.tangentialTractions(), 0.0, atol=1e3 * ATOL)
+    np.testing.assert_allclose(contact.getNormalPressures(), friction.normalPressure)
+    assert contact.dissipatedEnergy == dissipated
+
+    friction.increment([3.5 * STRETCH_ON_THE_CONE, 0.0, 0.0])
+    np.testing.assert_allclose(
+        friction.tangentialTractions(),
+        [[-PENALTY * 0.5 * STRETCH_ON_THE_CONE, 0.0]] * contact.nPoints,
+        rtol=1e-9,
+        atol=1e3 * ATOL,
+    )
+
+
 def test_an_iterate_that_is_not_accepted_moves_no_stick_point():
     """Only the evaluation of an accepted increment moves the stick points: an iterate, or an increment cut back,
     leaves them where they were."""

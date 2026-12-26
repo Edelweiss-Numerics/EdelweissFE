@@ -309,7 +309,8 @@ by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not gi
 times its normal force, and slips on that cone. Where it sticks is its history: a point of the master, which moves with
 it, also while the contact point is paired anew with other master points. It is in the checkpoint; a new mesh of either
 side does not hand it on. The tangential springs enter the critical time step of ``NED``, and the work of friction is
-``dissipatedEnergy``.
+``dissipatedEnergy``. Give ``tangentPenalty`` with ``type=quadratic``: the ``penalty`` of that law is a traction per
+penetration squared, not a stiffness per unit area.
 
 Scope: normal penalty contact, frictionless or with Coulomb friction, or a tie, under ``sliding=small``, on both the
 implicit and the explicit solver path, in 3D, plane and axisymmetric models. Augmented Lagrange is **not** implemented

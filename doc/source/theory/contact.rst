@@ -1475,7 +1475,8 @@ it reaches :math:`\mu |f_n|`, and slips on that cone. The node-based contact has
 (:ref:`Coulomb friction <friction-tangent>` above), in the frozen frame of small sliding: its history is the tangential
 force of a slave node, which it projects onto the new tangent plane when it pairs the node anew. Here the points slide
 far over the master, from facet to facet and from one parent face to the next, and the history is where the point
-sticks. Coulomb's rule is written once, in the law, for both.
+sticks. (The option stays ``sliding=small``: the geometry is frozen within an increment. The slide becomes large over
+the increments, as every one of them pairs the points anew.) Coulomb's rule is written once, in the law, for both.
 
 **The stick point.** Every point rests at its stick point: its displacement from rest is
 
