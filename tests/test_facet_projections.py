@@ -30,8 +30,10 @@
 import unittest
 
 import numpy as np
+import pytest
 
 from edelweissfe.utils.facetcontactgeometry import (
+    carriedWithTheFacets,
     facetNormalAndMeasure,
     line2ClosestPoint,
     line2Projection,
@@ -93,6 +95,21 @@ class TestFacetProjections(unittest.TestCase):
     def test_unsupported_facet_shape_is_rejected(self):
         with self.assertRaises(ValueError):
             facetNormalAndMeasure(np.zeros((4, 3)))
+
+
+@pytest.mark.parametrize("nDim", [2, 3])
+def test_a_vector_on_a_facet_moves_with_its_material(nDim):
+    """The way between two points of a facet, told by their shape functions, is carried to the way between them on the
+    moved facet, whatever the motion of its nodes; the unit normal is carried to the unit normal."""
+
+    rng = np.random.default_rng(5)
+    before, now = np.eye(nDim) + 0.2 * rng.standard_normal((2, 4, nDim, nDim))
+    between = rng.dirichlet(np.ones(nDim), 4) - rng.dirichlet(np.ones(nDim), 4)
+    ways = [np.einsum("fa,faj->fj", between, facets) for facets in (before, now)]
+    normals = [facetNormalAndMeasure(facets)[0] for facets in (before, now)]
+    np.testing.assert_allclose(carriedWithTheFacets(ways[0], before, now), ways[1], atol=1e-12)
+    np.testing.assert_allclose(carriedWithTheFacets(normals[0], before, now), normals[1], atol=1e-12)
+    np.testing.assert_array_equal(carriedWithTheFacets(ways[0], before, before), ways[0])
 
 
 if __name__ == "__main__":

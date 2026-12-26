@@ -121,6 +121,7 @@ from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.facetcontactgeometry import (
     FacetedSurface,
+    carriedWithTheFacets,
     closestFacetCandidates,
     closestFacets,
     facetNormalAndMeasure,
@@ -720,8 +721,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # every search (the point rests on its master point), the vector from its master point to it at the pairing
         # for a law that pairs once, its stick point for a law that keeps one (friction).
         self._restingOffset = np.zeros((nPoints, self.nDim))
+        # For a law that keeps stick points: the coordinates of the facet of each point when it was paired, from which
+        # the next update tells how its stick point has moved with the master.
+        self._facetsAtThePairing = np.zeros((nPoints, self.nDim, self.nDim))
         # Whether the frozen projections are on the master as it is: not after a new mesh, until the next update pairs
-        # the points; until then, no stick point is carried to a new master point (see _carryTheStickPoints).
+        # the points.
         self._projectionsOnTheMaster = False
 
         # The gap of every point at the last evaluation, as the law sees it, for output.
@@ -1442,13 +1446,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             # nodes change as it moves.
             return self._assignMasterFacets(self._assignedFacetIdx)
 
-        # For a law that keeps stick points: where the master points of the points paired so far are now, from which
-        # their stick points are carried to the master points they are paired with anew.
-        masterPointsBefore = self._masterPointsInTheConfigurationOf(model) if self.law.keepsStickPoints else None
-
         coordinatesOfPoint = self.slave.currentPointCoordinates(model)
         coordinatesOfFacet, normalOfFacet, features = self._masterFacetsInTheConfigurationOf(model)
         facetCoords = list(coordinatesOfFacet)
+
+        if self.law.keepsStickPoints:
+            stickPoints = self._stickPointsInTheConfigurationOf(model, coordinatesOfPoint, coordinatesOfFacet)
 
         previousState = self._stateOfPoint
         firstSearch = not self._searchedBefore
@@ -1536,8 +1539,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         pairedFacet = newAssignment[paired]
         self._freezeProjections(paired, pairedFacet, weights[paired], dGap_dPoint[paired])
         hasChanged = self._assignMasterFacets(newAssignment)
-        if masterPointsBefore is not None:
-            self._carryTheStickPoints(*masterPointsBefore, model)
+        if self.law.keepsStickPoints:
+            self._restAtTheStickPoints(stickPoints, coordinatesOfFacet, model)
 
         offsetsTheInitialOverlap = self.adjustsTheInitialOverlap or self.initialOverlapRampTime > 0.0
         if firstSearch and self._initialOverlapTime is None and offsetsTheInitialOverlap:
@@ -1694,39 +1697,60 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         masterPoints[points] = np.einsum("ai,aij->aj", self._frozenMasterShapeFunctions[points], coordinates)
         return paired, masterPoints
 
-    def _carryTheStickPoints(self, pairedBefore: np.ndarray, masterPointsBefore: np.ndarray, model: FEModel):
-        """Carry the stick points of a law that keeps them to the master points the points are paired with now (see
-        :ref:`contact-friction`): a point paired before and now keeps its stick point where it is, so its resting
-        offset is shifted by the move of its master point, :math:`\\boldsymbol{r}_0 \\leftarrow \\boldsymbol{r}_0 +
-        \\boldsymbol{x}^m_\\mathrm{before} - \\boldsymbol{x}^m`, both in the configuration of the model, and laid into
-        the tangent plane of its new normal :math:`\\bar{\\boldsymbol{n}}`. Its gap is the one of the new pairing, and
-        its tangential stretch is the one from the stick point measured in the new tangent plane: the projection of its
-        whole displacement from rest of the old pairing, :math:`(\\boldsymbol{I} - \\bar{\\boldsymbol{n}} \\otimes
-        \\bar{\\boldsymbol{n}})\\, \\boldsymbol{d}_\\mathrm{before}`. A point paired anew rests on its master point.
-
-        Where the normal turns by :math:`\\theta`, that stretch differs from the old one by the order of :math:`|g|
-        \\theta` with the penetration :math:`g`, the order of the error of the normal frozen within an increment, which
-        vanishes with the penetration. Turning the old stretch instead would keep its length, but move the stick point:
-        then a re-pairing at an unchanged configuration would change the force of a sticking point, and the result would
-        depend on how often the connectivity is updated.
+    def _stickPointsInTheConfigurationOf(
+        self, model: FEModel, coordinatesOfPoint: np.ndarray, coordinatesOfFacet: np.ndarray
+    ) -> np.ndarray:
+        """Where every point sticks in the configuration of the model, before it is paired anew. The stick point of a
+        paired point is a point of the master, beside its master point by the resting offset, and moves with its facet
+        (:func:`~edelweissfe.utils.facetcontactgeometry.carriedWithTheFacets`). A point that is not paired yet has not
+        slid: it sticks where it is.
 
         Parameters
         ----------
-        pairedBefore
-            Which points were paired before, a mask over all points (:meth:`_masterPointsInTheConfigurationOf`).
-        masterPointsBefore
-            Their master points before, in the configuration of the model, (nPoints, nDim).
+        model
+            The model, whose node field ``displacement`` places the master surface.
+        coordinatesOfPoint
+            The current coordinates of all points.
+        coordinatesOfFacet
+            The current coordinates of all master facets.
+
+        Returns
+        -------
+        numpy.ndarray
+            The stick points, (nPoints, nDim).
+        """
+
+        paired, masterPoints = self._masterPointsInTheConfigurationOf(model)
+        stickPoints = coordinatesOfPoint.copy()
+        stickPoints[paired] = masterPoints[paired] + carriedWithTheFacets(
+            self._restingOffset[paired],
+            self._facetsAtThePairing[paired],
+            coordinatesOfFacet[self._assignedFacetIdx[paired]],
+        )
+        return stickPoints
+
+    def _restAtTheStickPoints(self, stickPoints: np.ndarray, coordinatesOfFacet: np.ndarray, model: FEModel):
+        """Rest every paired point at its stick point, seen from the master point it is paired with now: its resting
+        offset is the tangential part of the way from there to the stick point, :math:`\\boldsymbol{r}_0 =
+        (\\boldsymbol{I} - \\bar{\\boldsymbol{n}} \\otimes \\bar{\\boldsymbol{n}})\\, (\\boldsymbol{x}_s -
+        \\boldsymbol{x}^m)`, so that its gap is the one of the new pairing (see :ref:`contact-friction`).
+
+        Parameters
+        ----------
+        stickPoints
+            Where the points stick (:meth:`_stickPointsInTheConfigurationOf`).
+        coordinatesOfFacet
+            The current coordinates of all master facets.
         model
             The model, whose node field ``displacement`` places the master surface.
         """
 
         paired, masterPoints = self._masterPointsInTheConfigurationOf(model)
-        carried = paired & pairedBefore
-        moved = self._restingOffset[carried] + masterPointsBefore[carried] - masterPoints[carried]
-        normals = self._frozenNormals[carried]
+        offsets, normals = stickPoints[paired] - masterPoints[paired], self._frozenNormals[paired]
         self._restingOffset[:] = 0.0
-        self._restingOffset[carried] = moved - rowDot(normals, moved)[:, None] * normals
+        self._restingOffset[paired] = offsets - rowDot(normals, offsets)[:, None] * normals
         self._restingOffsetOfLocated = self._restingOffset[self._locatedPoints]
+        self._facetsAtThePairing[paired] = coordinatesOfFacet[self._assignedFacetIdx[paired]]
 
     def _tieAtTheFirstUpdate(self, model: FEModel) -> bool:
         """The first pairing of a law that pairs once (see :ref:`contact-tie`): every contact point
@@ -2030,6 +2054,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             "normals": self._frozenNormals,
             "initialOverlap": self._initialOverlap,
             "restingOffset": self._restingOffset,
+            "facetsAtThePairing": self._facetsAtThePairing,
             "displacementsFromRestAtTheLastAcceptedState": self._displacementsFromRestAtTheLastAcceptedState,
             "dissipatedEnergy": np.array([self._dissipatedEnergy]),
             # Empty before the first search.
@@ -2046,6 +2071,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._projectionsOnTheMaster = True
         self._initialOverlap = np.array(projection["initialOverlap"]).reshape(self._initialOverlap.shape)
         self._restingOffset = np.array(projection["restingOffset"]).reshape(self._restingOffset.shape)
+        self._facetsAtThePairing = np.array(projection["facetsAtThePairing"]).reshape(self._facetsAtThePairing.shape)
         # The state of the points the run goes on from: a new mesh hands it on, not what was evaluated since (a
         # fall-back), nor a tie handed on before (a resume, whose replay of the topology rebuilt the points).
         self._displacementsFromRestAtTheLastAcceptedState = np.array(
@@ -2138,7 +2164,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         if self.law.keepsStickPoints and self._restingOffset.any():
             self.journal.message(
                 f"contact '{self.name}': the stick points of the friction law are not handed on to a new mesh; the "
-                "points rest on their master points of the next update.",
+                "points stick where they are at the next update.",
                 self.identification,
                 level=1,
             )

@@ -1462,7 +1462,7 @@ constraint.
 history, the stick point of every point, :math:`\boldsymbol{r}_0`. That history needs two more things of the
 constraint, both the same for every law with one, and nothing else: the moves of the stick points the law returns for
 the last evaluation are kept only when the increment is accepted; and a point paired anew with another master point
-keeps its stick point where it is in space. The next section is about both.
+keeps its stick point, which moves with the master alone. The next section is about both.
 
 .. _contact-friction:
 
@@ -1509,31 +1509,37 @@ the last evaluation and adds them to the stick points in ``acceptLastState``, af
 configuration -- in ``NED`` the evaluation at the end of the increment, in an analysis with particles the one on the
 new connectivity (:mod:`~edelweissfe.solvers.nonlinearexplicitdynamic`, *Entities that carry their own inertia*).
 
-**Paired anew: the stick point stays where it is.** In every update of the connectivity a point is paired with the
-closest point of the master, which is another master point than before as soon as it has slid, or as soon as it is
-held off its stick point by the tangential spring. Its stick point must not move with that. So its resting offset is
-shifted by the move of its master point, both taken in the configuration of the model at the update, and laid into the
-tangent plane of the new normal:
+**Paired anew: the stick point is a point of the master.** In every update of the connectivity a point is paired with
+the closest point of the master, which is another master point than before as soon as the point has slid, or is held
+beside its stick point by the tangential spring. The stick point must not move with that: it is a point of the master
+surface, and only the motion of the master moves it. So the update first places the stick point, from the old pairing,
+in the configuration of the model,
 
 .. math::
-    \boldsymbol{r}_0 \leftarrow (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})
-    \big(\boldsymbol{r}_0 + \boldsymbol{x}^m_\mathrm{before} - \boldsymbol{x}^m\big) .
+    \boldsymbol{x}_s = \boldsymbol{x}^m_\mathrm{before} + \boldsymbol{F} \boldsymbol{r}_0 ,
 
-Then the gap is the one of the new pairing, and :math:`\boldsymbol{d}_t` is measured from the stick point in the new
-tangent plane: the projection of the whole displacement from rest of the old pairing onto it, :math:`(\boldsymbol{I} -
-\bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\, \boldsymbol{d}_\mathrm{before}`. Where the normal turns by
-:math:`\theta`, from facet to facet of a curved master, it differs from the old tangential stretch by the order of
-:math:`|g|\, \theta`, with the penetration :math:`g`: the order of the error of the normal frozen within an increment,
-which vanishes with the penetration. Turning the old tangential stretch into the new plane instead would keep its
-length, but move the stick point; a re-pairing at an unchanged configuration would then change the force of a sticking
-point, and the result would depend on how often the connectivity is updated. Kept in place, with :math:`k_t = k` the
-normal and the tangential springs of a sticking point pull it to the stick point as one spring, whose force a re-pairing
-does not change. The update measures both master points from the nodes of the master (their shape functions on the
-parent faces, frozen at the two pairings), not from the point: so it holds for every kind of contact point, also for
-points that carry the increment since the last update, whose displacement is gone by then (the faces of particles). A
-point paired for the first time, or after it was free, rests on its master point. Without the carry, the stick point
-would be reset in every update, and a point held by a constant tangential load would creep by its elastic stretch in
-every increment.
+where :math:`\boldsymbol{F}` takes the edges and the normal of the master facet at the last update to those of now
+(:func:`~edelweissfe.utils.facetcontactgeometry.carriedWithTheFacets`), and then rests the point there, seen from its
+new master point and in the tangent plane of its new normal:
+
+.. math::
+    \boldsymbol{r}_0 \leftarrow (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\,
+    (\boldsymbol{x}_s - \boldsymbol{x}^m) .
+
+Two consequences:
+
+- *Both bodies turn together:* the resting offset turns with the facet, and so does the friction traction. With the
+  offset kept as it is in space, the traction would keep its old direction, however far the bodies turn. Within an
+  increment, the offset is frozen, as the normal is.
+- *Nothing moves:* :math:`\boldsymbol{F} = \boldsymbol{I}`, and the stick point stays where it is, so that a point held
+  by a constant tangential load does not creep, however often it is paired anew. Where the new normal is turned by
+  :math:`\theta` against the old one, from facet to facet of a curved master, the tangential stretch changes by the
+  order of :math:`|g|\, \theta`, with the penetration :math:`g`: the order of the error of the frozen normal.
+
+A point that is paired for the first time, or after it was free, or after a new mesh, has not slid yet: it sticks where
+it is, :math:`\boldsymbol{x}_s = \boldsymbol{x}_p`. Its master point may lie beside it, not only below it: on a curved
+parent face, where it is the closest point of the flat facet mapped onto the face, and at the edge of the master, where
+it is a point of the edge. That offset is not a slide, and must not load the tangential springs.
 
 **Springs.** The law gives every closed point the normal spring of its contact law (``type``) and, in the tangent
 plane, a spring along :math:`\boldsymbol{s}` (any tangent direction where :math:`d = 0`) and, in 3D, one along
@@ -1586,8 +1592,8 @@ over the points and the accepted increments,
 that the work of the contact forces is the stored energy plus the dissipated one.
 
 **State.** The stick points and the dissipated energy are in the checkpoint; a resumed run continues bitwise. A new
-mesh of either side does not hand the stick points on (it is reported): the points rest on their master points of the
-next update, and stick from there. A law that pairs once (the tie) never slides, and refuses ``mu``.
+mesh of either side does not hand the stick points on (it is reported): at the next update, every point sticks where it
+is, without a tangential force. A law that pairs once (the tie) never slides, and refuses ``mu``.
 
 **Verified** (``tests/test_contact_friction.py``): the stick and the slip of the return and the force on the cone; the
 tangent against finite differences, sticking and slipping, and its unsymmetric coupling; the bound above the default

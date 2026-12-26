@@ -308,8 +308,8 @@ With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a po
 held by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given; positive, and only with
 ``mu > 0``), until their force reaches
 ``mu`` times its normal force, and slips on that cone. Where it sticks is its history: it moves only when an increment
-is accepted, it stays where it is in space as the point is paired anew with other master points while it slides over
-the master, it is in the checkpoint, and a new mesh of either side does not hand it on. The tangential springs and their
+is accepted, it stays the same point of the master as the point is paired anew with other master points while it slides
+over the master, it is in the checkpoint, and a new mesh of either side does not hand it on. The tangential springs and their
 stiffness of sticking, and the coupling of slipping to the gap, enter the critical time step of ``NED``; the friction
 dissipates ``dissipatedEnergy``.
 

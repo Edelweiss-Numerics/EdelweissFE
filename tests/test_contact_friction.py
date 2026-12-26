@@ -55,11 +55,13 @@ from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulatio
 from edelweissfe.journal.journal import Journal
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.facetcontactgeometry import rowDot
 from edelweissfe.utils.inputfileparser import parseInputFile
 from edelweissfe.utils.residualtangentcheck import (
     finiteDifferenceTangent,
     residualContributionAndTangent,
 )
+from edelweissfe.utils.rotations import rotationMatrixFromPseudoVector
 
 #: The penalty per unit area, normal and tangential.
 PENALTY = 1.0e4
@@ -79,9 +81,12 @@ class _Friction:
     _constraint = surfaceContactTests.TestIntegratedSurfaceContact._constraint
     _addDisplacementField = surfaceContactTests.TestIntegratedSurfaceContact._addDisplacementField
 
-    def __init__(self, contactPoints: str = "quadraturePoints", **options):
+    def __init__(self, contactPoints: str = "quadraturePoints", curvature: float = 0.0, **options):
         self.journal = Journal()
         self.model, slaveSurface, masterSurface = twoBlockModel(self.journal, OVERLAP)
+        # both blocks bent alike along x, so that their faces match
+        for node in self.model.nodes.values():
+            node.coordinates[1] += curvature * (node.coordinates[0] - 0.5 * _SIDE) ** 2
         options = {"penalty": PENALTY, "mu": MU, "contactPoints": contactPoints} | options
         self.contact = self._constraint(self.model, slaveSurface, masterSurface, **options)
         self.field = self._addDisplacementField(self.model)
@@ -110,6 +115,13 @@ class _Friction:
         self.evaluate()
         if accept:
             self.contact.acceptLastState()
+
+    def rotateBothBlocks(self, rotation: np.ndarray):
+        """Turn both blocks, as they are now, about the origin."""
+
+        for node in self.model.nodes.values():
+            index = self.field.indexOfNode(node)
+            self.field["U"][index] = rotation @ (node.coordinates + self.field["U"][index]) - node.coordinates
 
     @property
     def normalPressure(self) -> float:
@@ -290,6 +302,74 @@ def test_the_stick_point_is_carried_over_the_facets_of_the_master():
         np.testing.assert_allclose(friction.tangentialTractions(), tractions, rtol=1e-9, atol=1e-9 * PENALTY)
 
 
+@pytest.mark.parametrize("contactPoints", ["quadraturePoints", "nodes"])
+@pytest.mark.parametrize("slide", [0.6, 3.0], ids=["stick", "slip"])
+@pytest.mark.parametrize("axis", [[0.0, 1.0, 0.0], [1.0, 2.0, -1.0]], ids=["aboutTheNormal", "aboutATiltedAxis"])
+def test_the_friction_rotates_with_the_bodies(axis, slide, contactPoints):
+    """Loaded in friction and paired anew, both bodies turn together by a large angle, without any relative motion.
+    Paired anew in the turned configuration, every point carries its old traction, turned with the bodies: its stick
+    point is a point of the master and moves with it."""
+
+    friction = _Friction(contactPoints)
+    held = [slide * STRETCH_ON_THE_CONE, 0.0, -0.5 * slide * STRETCH_ON_THE_CONE]
+    friction.increment(held)
+    friction.increment(held)
+    tractions, dissipated = friction.contact.getTractions(), friction.contact.dissipatedEnergy
+    assert np.linalg.norm(friction.tangentialTractions(), axis=1).min() > 0.5 * MU * friction.normalPressure
+
+    rotation = rotationMatrixFromPseudoVector(np.deg2rad(40.0) * np.array(axis) / np.linalg.norm(axis))
+    friction.rotateBothBlocks(rotation)
+    friction.contact.updateConnectivity(friction.model)
+    friction.evaluate()
+    friction.contact.acceptLastState()
+    np.testing.assert_allclose(friction.contact.getTractions(), tractions @ rotation.T, atol=1e3 * ATOL)
+    np.testing.assert_allclose(friction.contact.dissipatedEnergy, dissipated, atol=1e-12)
+
+
+def test_the_friction_rotates_with_the_bodies_without_a_new_pairing():
+    """As above, about the normal and evaluated with the pairing of the start, where every point rests on its master
+    point."""
+
+    friction = _Friction()
+    friction.increment([0.6 * STRETCH_ON_THE_CONE, 0.0, -0.3 * STRETCH_ON_THE_CONE])
+    tractions = friction.contact.getTractions()
+    rotation = rotationMatrixFromPseudoVector(np.deg2rad(40.0) * np.array([0.0, 1.0, 0.0]))
+    friction.rotateBothBlocks(rotation)
+    friction.evaluate()
+    np.testing.assert_allclose(friction.contact.getTractions(), tractions @ rotation.T, atol=1e3 * ATOL)
+
+
+@pytest.mark.parametrize("contactPoints", ["quadraturePoints", "nodes"])
+def test_a_point_sticks_where_it_is_paired_first_on_a_curved_face(contactPoints):
+    """Two blocks with matching curved faces, overlapping at the start and not moved: no point has slid, so none
+    carries a tangential traction. The master point of a contact point is the closest point of the *flat* facet mapped
+    onto the curved parent face, and lies beside the point, not only above it."""
+
+    friction = _Friction(contactPoints, curvature=0.1)
+    friction.evaluate()
+    contact = friction.contact
+    normals = contact._frozenNormals
+    normalPressures = contact.getNormalPressures()
+    assert np.ptp(normals[:, 0]) > 0.1 and np.all(normalPressures > 0.0)
+    tangential = contact.getTractions() - rowDot(contact.getTractions(), normals)[:, None] * normals
+    np.testing.assert_allclose(tangential, 0.0, atol=1e3 * ATOL)
+
+
+def test_a_point_that_closes_beside_the_master_sticks_where_it_was_paired():
+    """The slave face comes from beyond the search distance, shifted along the master so that some points overhang its
+    edge, and closes in the increment in which it is paired first, straight along the normal: no point has slid, so none
+    carries a tangential traction, also none beyond the edge, whose closest master point lies on the edge."""
+
+    friction = _Friction(searchDistance=0.3 * _SIDE)
+    shift = 0.25 * _SIDE
+    friction.increment([shift, -0.5 * _SIDE, 0.0])
+    friction.increment([shift, -0.1 * _SIDE, 0.0])
+    assert friction.contact.numberOfPointsWithASpring == 0
+    friction.increment([shift, 0.0, 0.0])
+    assert friction.contact.numberOfPointsWithASpring == friction.contact.nPoints
+    np.testing.assert_allclose(friction.tangentialTractions(), 0.0, atol=1e3 * ATOL)
+
+
 def test_a_point_that_opens_forgets_its_stick_point():
     """A point that lifts off carries no force, and its stick point follows it: pressed back where it stuck, it carries
     no tangential force."""
@@ -386,7 +466,7 @@ def test_the_law_returns_to_the_cone_in_2d_and_3d():
             np.testing.assert_allclose(springs[2].stiffness[0], 0.5 * -normalForce / length)
 
         withinTheCone = 0.01 * tangential + gap[0] * normal[0]
-        (_, along, *_) = law.springs(np.array([10.0]), gap, normal, withinTheCone[None, :])
+        _, along, *_ = law.springs(np.array([10.0]), gap, normal, withinTheCone[None, :])
         np.testing.assert_allclose(along.forces[0], 20.0 * 0.01 * length)
         np.testing.assert_allclose(along.stiffness[0], 20.0)
         assert along.couplingStiffness is None
@@ -469,9 +549,9 @@ maxInc={maxInc}, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
 def test_implicit_a_block_dragged_over_a_plane_slips_on_the_cone_and_sticks_when_held(tmp_path):
     """Pressed onto the plane by its top, the block is dragged by its top far beyond the stretch on the cone: every
     point slips, its tangential traction mu times its pressure, and the friction dissipates about mu N times the slip of
-    the bottom of the block. Then it is held: in the first increment the points, paired anew on the bent plane, settle
-    (small sliding takes the gap along the normal frozen at the start of an increment); in three more increments, each
-    pairing them anew, nothing changes: it does not creep, and nothing more is dissipated."""
+    the bottom of the block. Then it is held: in the first two increments the points, paired anew on the bent plane,
+    settle (the normals and the stick points are those of the plane at the start of an increment); in six more
+    increments, each pairing them anew, nothing changes: it does not creep, and nothing more is dissipated."""
 
     pressAndDrag = _implicitStep(0.5, 0.0, -0.002) + _implicitStep(0.1, 0.2, 0.0)
     dragged = _blockOnAPlane(tmp_path, "NIST", "", pressAndDrag)
@@ -486,18 +566,18 @@ def test_implicit_a_block_dragged_over_a_plane_slips_on_the_cone_and_sticks_when
     slip = _meanDisplacement(dragged, "block_bottom")[0] + MU * normalForce / (1e5 * 0.6)
     np.testing.assert_allclose(contact.dissipatedEnergy, MU * -normalForce * slip, rtol=2e-2)
 
-    heldOnce = _blockOnAPlane(tmp_path, "NIST", "", pressAndDrag + _implicitStep(1.0, 0.0, 0.0))
-    heldFourTimes = _blockOnAPlane(tmp_path, "NIST", "", pressAndDrag + _implicitStep(0.25, 0.0, 0.0))
+    heldTwice = _blockOnAPlane(tmp_path, "NIST", "", pressAndDrag + _implicitStep(0.5, 0.0, 0.0))
+    heldEightTimes = _blockOnAPlane(tmp_path, "NIST", "", pressAndDrag + _implicitStep(0.125, 0.0, 0.0))
     # the displacements to round-off, the forces to the tolerance of the Newton iteration
     for name, rtol in (("U", 1e-9), ("P", 1e-6)):
         np.testing.assert_allclose(
-            heldFourTimes.nodeFields["displacement"][name],
-            heldOnce.nodeFields["displacement"][name],
+            heldEightTimes.nodeFields["displacement"][name],
+            heldTwice.nodeFields["displacement"][name],
             rtol=rtol,
             atol=1e-12,
         )
-    assert heldFourTimes.constraints["contact"].dissipatedEnergy == heldOnce.constraints["contact"].dissipatedEnergy
-    assert heldOnce.constraints["contact"].dissipatedEnergy == contact.dissipatedEnergy
+    assert heldEightTimes.constraints["contact"].dissipatedEnergy == heldTwice.constraints["contact"].dissipatedEnergy
+    assert heldTwice.constraints["contact"].dissipatedEnergy == contact.dissipatedEnergy
 
 
 def test_explicit_a_pulled_block_slides_with_the_force_less_mu_N_and_a_pushed_one_sticks(tmp_path):
