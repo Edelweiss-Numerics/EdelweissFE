@@ -53,6 +53,8 @@ from edelweissfe.constraints.base.penaltylaw import (
 )
 from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
 from edelweissfe.journal.journal import Journal
+from edelweissfe.solvers.base.criticaltimestep import NextIncrement
+from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.inputfileparser import parseInputFile
 from edelweissfe.utils.residualtangentcheck import (
     finiteDifferenceTangent,
@@ -191,6 +193,27 @@ def test_the_bound_holds_the_tangent_and_takes_the_stiffness_of_sticking(slide):
     boundFrictionless = np.zeros(contact.nDof)
     frictionless.contact.addBoundOfAbsoluteStiffnessTimes(frictionless.solution(), dU, weights, boundFrictionless, None)
     assert np.all(bound >= boundFrictionless) and np.any(bound > 1.5 * boundFrictionless)
+
+
+@pytest.mark.parametrize("contactPoints", ["quadraturePoints", "nodes"])
+def test_the_bound_over_an_increment_that_deepens_the_contact_holds_the_tangent_of_slipping(contactPoints):
+    """A point that slips now sticks at the smallest gap of the next increment, where the cone is three times as wide.
+    The bound over that increment still holds the tangent now, with the coupling of slipping."""
+
+    friction = _Friction(contactPoints)
+    friction.increment([1.5 * STRETCH_ON_THE_CONE, 0.0, 0.7 * STRETCH_ON_THE_CONE], accept=False)
+    contact = friction.contact
+    U, zero = friction.solution(), np.zeros(contact.nDof)
+    deeper = zero.reshape((-1, 3)).copy()
+    deeper[: contact._nSlaveNodes, 1] = 2.0 * OVERLAP
+    timeStep = TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1)
+    weights = np.random.default_rng(3).uniform(0.5, 2.0, contact.nDof)
+    bound, ofTheTangent = np.zeros(contact.nDof), np.zeros(contact.nDof)
+    contact.addBoundOfAbsoluteStiffnessTimes(
+        U, zero, weights, bound, timeStep, NextIncrement(deeper.ravel(), zero, timeStep)
+    )
+    ConstraintBase.addBoundOfAbsoluteStiffnessTimes(contact, U, zero, weights, ofTheTangent, timeStep)
+    assert np.all(bound >= ofTheTangent * (1 - 1e-12))
 
 
 def test_a_point_held_under_a_constant_shear_does_not_creep():

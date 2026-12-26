@@ -117,6 +117,23 @@ def test_the_bound_holds_the_tangent_of_a_slipping_node():
     assert np.all(bound >= ofTheTangent * (1 - 1e-12))
 
 
+def test_the_bound_over_an_increment_that_deepens_the_contact_holds_the_tangent_of_a_slipping_node():
+    """A node that slips now sticks at the smallest gap of the next increment, where the cone is three times as wide.
+    The bound over that increment still holds the tangent now, with the coupling of slipping."""
+
+    constraint = _nodeToSurfaceContact(sliding="small", mu=0.3, tangentPenalty=2.0e4)
+    dU = _slaveMovedBy(constraint, np.array([0.01, 0.0, 0.005]))
+    _, ofTheTangent = _bounds(constraint, dU, dU)
+    timeStep = TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1)
+    deeper = _slaveMovedBy(constraint, np.array([0.0, 0.1, 0.0]))
+    weights = np.random.default_rng(3).uniform(0.5, 2.0, constraint.nDof)
+    bound = np.zeros(constraint.nDof)
+    constraint.addBoundOfAbsoluteStiffnessTimes(
+        dU, dU, weights, bound, timeStep, NextIncrement(deeper, np.zeros_like(dU), timeStep)
+    )
+    assert np.all(bound >= ofTheTangent * (1 - 1e-12))
+
+
 @pytest.mark.parametrize("contactType", ["linear", "quadratic"])
 def test_with_finite_sliding_the_bound_holds_the_geometric_stiffness(contactType):
     """With finite sliding the tangent adds the geometric stiffness, the normal force times the second derivative of
