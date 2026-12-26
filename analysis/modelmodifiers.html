@@ -1098,6 +1098,9 @@ converged load <em>before</em> the load is advanced:</p>
 the converged root); for a history-dependent material it yields a physically distinct, relaxed path,
 which is the intended effect. The equilibration solve integrates materials with <code class="docutils literal notranslate"><span class="pre">dT</span> <span class="pre">=</span> <span class="pre">0</span></code>, so it
 suits rate-independent models; rate-dependent materials see no time advance during it by design.
+A refinement before the zero increment that opens a step (e.g., by the last increment of the step
+before) adds no increment: the zero increment holds every load already and is itself the
+re-equilibration.
 Under arc length control (<code class="docutils literal notranslate"><span class="pre">NISTPArcLength</span></code>), the re-equilibration holds the controlled quantity
 instead of the load, and solves for the load parameter (see <a class="reference internal" href="solvers.html#arc-length-control"><span class="std std-ref">Arc length control</span></a>).</p>
 </section>
