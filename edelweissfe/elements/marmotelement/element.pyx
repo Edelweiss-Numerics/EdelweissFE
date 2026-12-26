@@ -64,9 +64,19 @@ requiredLoadSizes={
 
 mapStateTypes={
         "geostatic stress" : StateTypes.GeostaticStress,
-        "sdvini" : StateTypes.MarmotMaterialStateVars,
         "initialize material": StateTypes.MarmotMaterialInitialization
      }
+
+# the number of values Marmot reads for an initial condition: [sigmaY(y1), y1, sigmaY(y2), y2, kx, kz];
+# "initialize material" reads none
+requiredInitialConditionSizes={
+        "geostatic stress" : 6,
+     }
+
+
+#: Number of nodes of the Ensight shapes, see MarmotElementWrapper.visualizationNodes.
+_ENSIGHT_SHAPE_NODE_COUNTS = {"point": 1, "bar2": 2, "bar3": 3, "tria3": 3, "tria6": 6, "quad4": 4, "quad8": 8,
+                              "tetra4": 4, "tetra10": 10, "hexa8": 8, "hexa20": 20}
 
 
 @cython.final  # no subclassing -> cpdef with nogil possible
@@ -175,7 +185,10 @@ cdef class MarmotElementWrapper:
 
     @property
     def visualizationNodes(self):
-        return self._nodes
+        # elements coupling several geometries (e.g., a bond element: the nodes of a bar, followed by the nodes of
+        # its host element) are visualized by the leading nodes of their Ensight shape only
+        nShapeNodes = _ENSIGHT_SHAPE_NODE_COUNTS.get(self._ensightType, self._nNodes)
+        return self._nodes[:nShapeNodes] if nShapeNodes < self._nNodes else self._nodes
 
     @property
     def hasMaterial(self):
@@ -308,13 +321,31 @@ cdef class MarmotElementWrapper:
     def setInitialCondition(self,
                             stateType,
                             const double[::1] values):
-        """Assign initial conditions to the underlying Marmot element"""
+        """Assign initial conditions to the underlying Marmot element.
+
+        Parameters
+        ----------
+        stateType
+            The initial condition, one of ``mapStateTypes``.
+        values
+            Its values, as many as ``requiredInitialConditionSizes`` names; any for ``"initialize material"``,
+            which reads none.
+        """
 
         if not self._hasMaterial:
             raise Exception("Element {:} has no material assigned!".format(self._elNumber))
+        if stateType not in mapStateTypes:
+            raise ValueError(
+                "Element {:}: unknown initial condition '{:}'; valid ones are: {:}".format(
+                    self._elNumber, stateType, ", ".join(mapStateTypes)))
+        if stateType in requiredInitialConditionSizes:
+            requireLength("setInitialCondition", "values", values.shape[0], requiredInitialConditionSizes[stateType])
 
+        cdef const double* valuesPointer = NULL
+        if values.shape[0] > 0:
+            valuesPointer = &values[0]
         self._initializeStateVarsTemp()
-        self.marmotElement.setInitialConditions(mapStateTypes[stateType], &values[0])
+        self.marmotElement.setInitialConditions(mapStateTypes[stateType], valuesPointer)
         self.acceptLastState()
 
     cpdef void computeKernels(self,

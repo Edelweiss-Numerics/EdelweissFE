@@ -184,8 +184,9 @@ class _Journal:
     def message(self, *args, **kwargs):
         pass
 
-    def errorMessage(self, message, *args, **kwargs):
-        self.errors.append(message)
+    def errorMessage(self, errorMessage, senderIdentification):
+        """The signature of :meth:`edelweissfe.journal.journal.Journal.errorMessage`."""
+        self.errors.append((errorMessage, senderIdentification))
 
 
 @pytest.mark.parametrize(
@@ -236,7 +237,8 @@ def test_a_scalar_expression_on_a_vector_node_field_gives_the_intended_message()
     action = StepAction.__new__(StepAction)
     action.fieldOutput = types.SimpleNamespace(getLastResult=lambda: np.zeros((5, 2)))
     action.value = types.SimpleNamespace(type="scalarExpression")
+    action.name = "setTemperature"
     action._journal = _Journal()
     with pytest.raises(Exception):
         action._setFromAnalyticalField()
-    assert action._journal.errors == ["Cannot map scalar value to 2-dimensional result."]
+    assert action._journal.errors == [("Cannot map scalar value to 2-dimensional result.", "setTemperature")]

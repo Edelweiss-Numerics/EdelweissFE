@@ -405,16 +405,18 @@ class Generator(GeneratorBase):
         for elementSet in elementSets:
             model.elementSets[elementSet.name] = elementSet
 
-        # surfaces
+        # surfaces: the local axes of each element run along the circumference (xi), the height (eta) and outward
+        # (zeta), so S1/S2 (zeta = -1/+1) are the inner/outer faces, S3/S5 (eta = -1/+1) the bottom/top faces and
+        # S6/S4 (xi = -1/+1) the begin/end faces
         surfaceName = "{:}_bottom".format(name)
-        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {1: model.elementSets[surfaceName]})
+        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {3: model.elementSets[surfaceName]})
         surfaceName = "{:}_top".format(name)
-        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {2: model.elementSets[surfaceName]})
+        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {5: model.elementSets[surfaceName]})
 
         surfaceName = "{:}_outer".format(name)
-        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {5: model.elementSets[surfaceName]})
+        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {2: model.elementSets[surfaceName]})
         surfaceName = "{:}_inner".format(name)
-        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {3: model.elementSets[surfaceName]})
+        model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {1: model.elementSets[surfaceName]})
 
         surfaceName = "{:}_end".format(name)
         model.surfaces[surfaceName] = EntityBasedSurface(surfaceName, {4: model.elementSets[surfaceName]})

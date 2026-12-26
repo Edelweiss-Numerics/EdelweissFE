@@ -288,6 +288,21 @@ interpolated onto the new points of a refined slave side. It is not the ``tie`` 
 degrees of freedom of slave nodes exactly; the penalty tie is compliant by :math:`t/k`, adds to the frequencies of an
 explicit analysis, works for both kinds of contact point on the parent faces, and does not compete with hanging nodes.
 Both keep a gap at rest, the ``tie`` with ``adjust=False``. Which to use when: :ref:`Two ties <contact-two-ties>`.
+A ``>>tiedField`` block ties a scalar field besides the displacement, one block per field, given with the coefficient
+``gradientCoefficient`` (``D``) of its gradient term -- e.g. the nonlocal field of gradient-enhanced elements and
+particles with ``D`` the squared nonlocal radius --, with a penalty per unit area ``penaltyFactor * D / h`` (``h`` the
+size of the master face, ``penaltyFactor`` by default 10), so that the field and its flux cross the tie instead of
+ending at it (:ref:`a nonlocal field across the tie <contact-tie-fields>`):
+
+.. code-block:: edelweiss
+
+    *constraint, name=tie, type=surfaceToDeformableSurfacePenalty
+    slaveSurface=ring_facets, masterSurface=farField_facets, penalty=1e4, type=tied
+    >>tiedField, field=nonlocal damage, gradientCoefficient=4.0
+    >>tiedField, field=temperature, gradientCoefficient=2.5, penaltyFactor=20
+
+The displacement is always tied, so the nodes of both sides must carry it: the temperature of heat-transfer elements,
+whose nodes carry no displacement, cannot be tied.
 
 With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a point in contact sticks where it is,
 held by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given; positive, and only with

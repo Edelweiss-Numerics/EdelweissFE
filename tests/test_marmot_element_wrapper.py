@@ -33,6 +33,12 @@ buffer of the wrong length is refused before Marmot reads or writes behind its e
 Skipped where Marmot is not built.
 """
 
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -252,3 +258,66 @@ def test_the_gradient_enhanced_marmot_material_refuses_containers_of_the_wrong_s
     increment.dStrain[0] = 1e-5
     material.computeStress(response, tangents, increment, 1.0, 1.0)
     assert response.stress[0] == pytest.approx(tangents.dStress_dStrain[0, 0] * 1e-5)
+
+
+def test_an_element_without_an_internal_energy_raises_instead_of_aborting(tmp_path):
+    """Marmot's default computeInternalEnergy throws; without `except +` the exception reaches std::terminate. Run in
+    a child process, so that an abort fails the test instead of ending the test session. The child runs in an empty
+    directory: ``python -c`` puts its working directory first on the path, and from the root of the repository that
+    is the source tree, without the compiled extensions of an installed package."""
+    _elementOrSkip("DC2D4T", 1)
+    child = """
+import numpy as np
+from edelweissfe.elements.marmotelement.element import MarmotElementWrapper
+from edelweissfe.points.node import Node
+
+element = MarmotElementWrapper("DC2D4T", 1)
+element.setNodes([Node(i + 1, np.array(c, dtype=float)) for i, c in enumerate([[0, 0], [1, 0], [1, 1], [0, 1]])])
+element.setProperties(np.array([1.0]))
+element.initializeElement()
+element.setMaterial("HeatConduction", np.array([2400.0, 900.0, 2.0]))
+try:
+    element.computeInternalEnergy()
+except ValueError as error:
+    print("ValueError:", error)
+"""
+    result = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, cwd=tmp_path)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "ValueError:" in result.stdout and "computeInternalEnergy" in result.stdout
+
+
+def test_an_initial_condition_with_too_few_values_is_refused():
+    """Marmot reads six values for a geostatic stress, behind the end of a shorter buffer."""
+    element = _unitSquareCPE4()
+
+    with pytest.raises(ValueError, match="setInitialCondition: values has 3 entries, but 6 are required"):
+        element.setInitialCondition("geostatic stress", np.array([-1.0, 0.0, -2.0]))
+
+
+def test_an_unknown_initial_condition_names_the_valid_ones():
+    element = _unitSquareCPE4()
+
+    with pytest.raises(ValueError, match="valid ones are: geostatic stress, initialize material"):
+        element.setInitialCondition("sdvini", np.array([0.0]))
+
+
+def test_every_marmot_element_call_whose_default_throws_is_declared_except_plus():
+    """A virtual of Marmot's element whose default implementation throws reaches Python only if the wrapper declares
+    it `except +`; otherwise an element that does not override it aborts the process."""
+    header = Path(os.environ.get("MARMOT_INSTALL_DIR", sys.prefix)) / "include" / "Marmot" / "MarmotElement.h"
+    declarations = Path(elementModule.__file__).with_name("element.pxd")
+    if not header.is_file() or not declarations.is_file():
+        pytest.skip("Marmot's MarmotElement.h or the wrapper's element.pxd is not available")
+    header = header.read_text()
+    # the declarations of Marmot's element, not the ones of the wrapper class further down
+    declarations = (
+        declarations.read_text().split('cdef extern from "Marmot/MarmotElement.h":')[1].split("cdef extern")[0]
+    )
+
+    throwingDefaults = re.findall(r"virtual\s[^;{}]*?\b(\w+)\s*\([^)]*\)[^;{]*\{[^}]*\bthrow\b", header)
+    assert "computeInternalEnergy" in throwingDefaults
+
+    for name in throwingDefaults:
+        for declaration in re.finditer(r"\b{:}\s*\([^)]*\)([^\n]*)".format(name), declarations):
+            assert "except +" in declaration.group(1), "{:} is declared without `except +`".format(name)

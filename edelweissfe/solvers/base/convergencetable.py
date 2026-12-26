@@ -29,7 +29,8 @@
 
 One column per field (and one for the scalar variables, if any), each showing the largest flux residual
 :math:`\\|R\\|_\\infty` and the largest correction :math:`\\|\\Delta\\Delta U\\|_\\infty` of the iteration, marked ``✓``
-once the convergence criterion is met. Linear solvers that report per-solve diagnostics (see
+once the convergence criterion is met. A correction marked ``-`` was not checked: the field is converged by its
+residual alone (see :attr:`~edelweissfe.solvers.base.convergencecriteria.FieldConvergence.correctionChecked`). Linear solvers that report per-solve diagnostics (see
 :attr:`~edelweissfe.linsolve.base.LinearSolver.reportsSolveSummary`) get one more column with the solver's
 iteration count and achieved residual.
 
@@ -108,7 +109,7 @@ class ConvergenceTable:
                 column.fluxResidual,
                 "✓" if column.fluxResidualConverged else " ",
                 column.correction,
-                "✓" if column.correctionConverged else " ",
+                ("✓" if column.correctionChecked else "-") if column.correctionConverged else " ",
             )
             for column in fieldColumns
         )

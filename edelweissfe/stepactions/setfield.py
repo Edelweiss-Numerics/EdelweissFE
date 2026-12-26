@@ -253,7 +253,9 @@ class StepAction(StepActionBase):
         currentResults = np.zeros_like(self.fieldOutput.getLastResult())
 
         if self.value.type == "scalarExpression" and not currentResults.shape[-1] == 1:
-            self._journal.errorMessage(f"Cannot map scalar value to {currentResults.shape[-1]}-dimensional result.")
+            self._journal.errorMessage(
+                f"Cannot map scalar value to {currentResults.shape[-1]}-dimensional result.", self.name
+            )
             raise Exception
 
         if isinstance(self.fieldOutput, NodeFieldOutput):

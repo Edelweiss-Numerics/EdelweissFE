@@ -155,7 +155,8 @@ cdef extern from "Marmot/MarmotElement.h":
                         double& criticalTimeStep,
                         const double* QTotal) except +ValueError
 
-        void computeInternalEnergy(double& internalEnergy)
+        # Marmot's default throws: an element without an internal energy -> ValueError
+        void computeInternalEnergy(double& internalEnergy) except +ValueError
 
         StateView getStateView(const string& stateName, int gaussPt) except +ValueError
 

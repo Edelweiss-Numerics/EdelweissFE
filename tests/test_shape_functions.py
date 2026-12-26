@@ -44,6 +44,11 @@ from edelweissfe.elements._quad2dnodeordering import (
     quad8N,
     quad8NodeXi,
 )
+from edelweissfe.utils.isoparametricshapes import (
+    NODE_PARAMETRIC_COORDINATES,
+    shapeFunctions,
+    shapeFunctionsAndDerivatives,
+)
 from edelweissfe.utils.parentfacegeometry import (
     PARENT_FACE_PARAMETRIC_COORDS,
     parentFaceShapeFunctions,
@@ -81,3 +86,22 @@ def test_parent_face_shape_functions_of_many_points_are_those_of_each_point(face
     points = np.random.default_rng(0).uniform(-1.0, 1.0, size=(4, 3, nParametricCoords))
     ofEachPoint = [[parentFaceShapeFunctions(faceType, point) for point in row] for row in points]
     np.testing.assert_array_equal(parentFaceShapeFunctions(faceType, points), ofEachPoint)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_element_shape_functions_are_those_of_isoparametricshapes(shape):
+    """The elements' shape functions and the ones of the embedding and the contact parent faces agree."""
+    nodeXi, N, dNdXi = SHAPES[shape]
+    for xi in np.random.default_rng(1).uniform(-1.0, 1.0, size=(5, nodeXi.shape[1])):
+        NIso, dNIso = shapeFunctionsAndDerivatives(shape, xi)
+        np.testing.assert_allclose(N(*xi), NIso, rtol=1e-13, atol=1e-14)
+        np.testing.assert_allclose(dNdXi(*xi), dNIso.T, rtol=1e-13, atol=1e-14)
+
+
+@pytest.mark.parametrize(
+    "faceType, shape", [("quad4", "quad4"), ("quad8", "quad8"), ("line2", "bar2"), ("line3", "bar3")]
+)
+def test_parent_face_shape_functions_are_those_of_isoparametricshapes(faceType, shape):
+    points = np.random.default_rng(2).uniform(-1.0, 1.0, size=(4, 3, NODE_PARAMETRIC_COORDINATES[shape].shape[1]))
+    np.testing.assert_array_equal(PARENT_FACE_PARAMETRIC_COORDS[faceType], NODE_PARAMETRIC_COORDINATES[shape])
+    np.testing.assert_allclose(parentFaceShapeFunctions(faceType, points), shapeFunctions(shape, points), rtol=1e-14)

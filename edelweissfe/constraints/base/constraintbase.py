@@ -127,13 +127,25 @@ class ConstraintBase(OptionSchemaProvider, BaseNodeCouplingEntity, SystemMatrixC
 
     @classmethod
     def fromConstraintDefinition(
-        cls, name: str, definition: dict, model: FEModel, journal: "Journal" = None
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal" = None,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
     ) -> "ConstraintBase":
         """Create this constraint from a parsed ``.inp`` constraint definition.
 
         The one place a module's input-file shape (set/surface *names*, string-typed booleans) is
         turned into the typed arguments its real constructor takes. Override it together with a
         typed ``__init__``; leave it alone and the dict-consuming constructor is used unchanged.
+
+        A constraint with a schema builds it from both arguments,
+        ``buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)``
+        (:func:`~edelweissfe.utils.schema.buildSchemaFromOptions`), so that every constraint may
+        declare repeatable ``>>`` blocks as :func:`~edelweissfe.utils.schema.subKeywordField` fields
+        of its schema, as the sections and the output managers do. A constraint without a schema
+        has none: the parser refuses a ``>>`` line under it.
 
         Parameters
         ----------
@@ -143,6 +155,11 @@ class ConstraintBase(OptionSchemaProvider, BaseNodeCouplingEntity, SystemMatrixC
             The parsed option mapping for this constraint (the datalines-derived ``kwargs``).
         model
             The model tree.
+        journal
+            The journal instance.
+        subKeywordOptions
+            The ``>>`` blocks of the definition: the option mappings of the blocks of each sub-keyword, by its name,
+            in the order of the input file.
 
         Returns
         -------

@@ -329,6 +329,8 @@ class DisplacementElementBase(BaseElement):
     ):
         """Reset to the last valid state."""
 
+        self._stateVarsTemp[:] = self._stateVarsRef
+
     def getResultArray(self, result: str, quadraturePoint: int, getPersistentView: bool = True) -> np.ndarray:
         """Get the array of a result, possibly as a persistent view which is continiously
         updated by the element.
@@ -345,13 +347,13 @@ class DisplacementElementBase(BaseElement):
         Returns
         -------
         np.ndarray
-            The result.
+            The result; a persistent view is a view of the trial state, which :meth:`acceptLastState` commits.
         """
 
         try:
             return self._stateVars[quadraturePoint][result]
         except KeyError:  # result in material
-            self.material.assignCurrentStateVars(self._stateVarsRef[quadraturePoint][12:])
+            self.material.assignCurrentStateVars(self._stateVarsTemp[quadraturePoint][12:])
             return self.material.getResult(result)
 
     def getCoordinatesAtCenter(self) -> np.ndarray:
@@ -406,18 +408,20 @@ class DisplacementElementBase(BaseElement):
             self._matrixVoigtIndices = np.arange(self._matrixSize)
         stateVarsSize = 12 + self.material.getNumberOfRequiredStateVars()
         self._hasMaterial = True
+        # the converged state and the trial state; both are fixed arrays, updated in place, since the named result
+        # views of the trial state are handed out as persistent views (see getResultArray)
         self._stateVarsRef = np.zeros([self._nInt, stateVarsSize])
+        self._stateVarsTemp = np.zeros([self._nInt, stateVarsSize])
         self._stateVars = [
             CaseInsensitiveDict(
                 {
-                    "stress": self._stateVarsRef[i][0:6],
-                    "strain": self._stateVarsRef[i][6:12],
-                    "materialstate": self._stateVarsRef[i][12:],
+                    "stress": self._stateVarsTemp[i][0:6],
+                    "strain": self._stateVarsTemp[i][6:12],
+                    "materialstate": self._stateVarsTemp[i][12:],
                 }
             )
             for i in range(self._nInt)
         ]
-        self._stateVarsTemp = np.zeros([self._nInt, stateVarsSize])
         if issubclass(type(self.material), BaseHyperElasticMaterial):  # check if material is hyperelastic
             self._isHyperelastic = True
         else:
@@ -447,8 +451,7 @@ class DisplacementElementBase(BaseElement):
     ):
         """Accept the computed state (in nonlinear iteration schemes)."""
 
-        # copy every array in array (complete copying)
-        self._stateVarsRef[:] = [self._stateVarsTemp[i][:] for i in range(self._nInt)]
+        self._stateVarsRef[:] = self._stateVarsTemp
 
     def getStateVars(self) -> np.ndarray:
         """Return a copy of the converged quadrature-point state-variable buffer."""
@@ -457,7 +460,7 @@ class DisplacementElementBase(BaseElement):
 
     def setStateVars(self, values: np.ndarray):
         """Overwrite the converged quadrature-point state-variable buffer in place, so
-        the ``_stateVars`` per-quadrature-point views (stress/strain/materialstate) stay valid.
+        the ``_stateVars`` per-quadrature-point views (stress/strain/materialstate) of the working buffer stay valid.
 
         The working buffer is seeded from it as well. :meth:`acceptLastState` copies
         ``_stateVarsTemp`` *over* ``_stateVarsRef``, and it can run before any element computation
@@ -469,4 +472,4 @@ class DisplacementElementBase(BaseElement):
         """
 
         self._stateVarsRef[:] = np.asarray(values).reshape(self._stateVarsRef.shape)
-        self._stateVarsTemp = self._stateVarsRef.copy()
+        self._stateVarsTemp[:] = self._stateVarsRef
