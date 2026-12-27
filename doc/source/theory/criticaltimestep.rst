@@ -31,9 +31,10 @@ without bound. The whole system is stable if its highest mode is:
    \omega_\mathrm{max}^2 = \lambda_\mathrm{max}(\boldsymbol{M}^{-1}\boldsymbol{K}) .
 
 The damping does not lower this limit in ``NED``, which takes the damping force with the mean of the velocities before
-and after the update. A field with a damping but no inertia (a first-order nonlocal field) is integrated by forward
-Euler, :math:`\boldsymbol{C}\dot{\boldsymbol{u}} + \boldsymbol{K}\boldsymbol{u} = \boldsymbol{0}`, stable for
-:math:`\Delta t \le 2/\lambda_\mathrm{max}(\boldsymbol{C}^{-1}\boldsymbol{K})`.
+and after the update. (The stabilization of V-NSNI particles does, a damping inside their internal force: see "The
+damping in the internal force of the particles" below.) A field with a damping but no inertia (a first-order nonlocal
+field) is integrated by forward Euler, :math:`\boldsymbol{C}\dot{\boldsymbol{u}} + \boldsymbol{K}\boldsymbol{u} =
+\boldsymbol{0}`, stable for :math:`\Delta t \le 2/\lambda_\mathrm{max}(\boldsymbol{C}^{-1}\boldsymbol{K})`.
 
 Why bounds, not eigenvalues
 ---------------------------
@@ -96,10 +97,26 @@ the constraints' rows added at the degrees of freedom they couple, never above t
 (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints` says why the minimum
 with the parts is kept all the same).
 
-The particles' estimate has one factor of its own, below one, which is not a safety factor but part of what it
-estimates: their stabilization (NSNI) acts on the increment, so their explicit scheme is not exactly the central
-difference method with their tangent, and it was measured to be stable up to a fraction of the tangent's limit
-(EdelweissMeshfree, ``STABLE_FRACTION_OF_THE_TANGENT_LIMIT``).
+**The damping in the internal force of the particles.** The stabilization of V-NSNI particles is a damping: it is a
+part of their internal force, formed from the velocity of the increment just taken,
+:math:`\boldsymbol{v}_{n-1/2}`, and acts on the velocity :math:`\boldsymbol{v}_{n+1/2}`. Unlike the damping ``NED``
+takes with the mean of the two, it lowers the stability limit. With the mass-scaled stiffness :math:`\boldsymbol{K}` and
+damping :math:`\boldsymbol{C}`, the mode that changes its sign from increment to increment neither grows nor decays for
+
+.. math::
+
+   \lambda_\mathrm{max}\left(\Delta t^2\, \boldsymbol{K} + 2 \Delta t\, \boldsymbol{C}\right) = 4 ,
+
+which is :math:`2/\omega_\mathrm{max}` without the damping, and :math:`2/\lambda_\mathrm{max}(\boldsymbol{C})` where the
+damping dominates. The particles bound the row sums of :math:`|\boldsymbol{K}|` and :math:`|\boldsymbol{C}|` separately,
+in one pass, so this equation is solved for :math:`\Delta t` and no time increment has to be assumed in the estimate.
+The rows of a penalty constraint add to those of :math:`\boldsymbol{K}`.
+
+This damping grows with the square of the second gradients of the shape functions. Where a body is stretched so far that
+a particle loses its cover of kernel functions, they grow without bound within a few increments, and the critical time
+step, which falls with the inverse of the damping, collapses with them. No assumed fall per increment follows that, so
+particles with such a damping are estimated in every increment (see "When an estimate is taken anew"). A support that is
+wide enough for the stretch avoids the state itself.
 
 Penalty constraints
 -------------------
@@ -109,7 +126,9 @@ spring :math:`p` measures a stretch :math:`g_p`, e.g. the gap of a contact point
 degrees of freedom is the gradient of the stretch, :math:`\boldsymbol{a}_p = \partial g_p / \partial \boldsymbol{u}`,
 and a spring of stiffness :math:`k_p` adds :math:`k_p\,\boldsymbol{a}_p\boldsymbol{a}_p^T` to the stiffness of the
 nodes it couples. For a contact point, :math:`k_p` is what the contact law gives the point at its gap: the penalty
-times the area :math:`A_p` of the point for the linear law, zero while the gap is open.
+times the area :math:`A_p` of the point for the linear law, zero while the gap is open. With Coulomb friction
+(:ref:`contact-friction`) a closed point has tangential springs too, taken with the stiffness of sticking and the
+coupling of slipping, since it may switch between the two within the next increment.
 
 Such a constraint owns no degrees of freedom: it couples those of the parts, and has no critical time step of its own
 to take the minimum with -- the spring *adds* to the frequencies of the nodes it couples. A mass :math:`m` on a spring
@@ -236,9 +255,9 @@ holds. The row sums are then, with the weights :math:`\boldsymbol{w}` of the col
 one formula for every such constraint, and the constraint takes the springs for its bound from the same code it takes
 them for its force, so that a change of the force cannot leave the bound behind. What of its tangent is not a spring, it
 adds by the absolute row sums of what its force computes: ``nodeToDeformableSurfacePenalty`` the geometric stiffness of
-finite sliding, the normal force times the second derivative of the gap, and, while a node slips, the coupling of the
-tangential to the normal force, each by its own absolute value (the unsymmetric coupling, as the default does, with the
-mean of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
+finite sliding, the normal force times the second derivative of the gap, and the coupling of the tangential to the
+normal force of slipping, each by its own absolute value (the unsymmetric coupling, as the default does, with the mean
+of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
 cancel.
 Where springs share a degree of freedom, the bound of the springs is at least the row sums of the springs' tangent,
 and above them where the springs cancel in the tangent: at the reference point of a rigid body every spring adds its
@@ -376,8 +395,6 @@ The parts' estimates cover the stiffness of the parts themselves, and the penalt
 * **The tangent of a rate-dependent material.** The stiffness the particles are estimated with is that of a zero
   increment over a unit time; for a material with a viscosity, e.g. Duvaut-Lions, it is relaxed over that time, softer
   than the response within an explicit increment, and the estimate may be too large.
-* **The particles' stabilization.** The factor of the particles' NSNI above was measured, on blocks of particles, not
-  derived; a particle arrangement far from those may need a smaller one.
 
 How to check: halve ``courant-number`` and compare the results, and watch the energy balance of ``NED``: kinetic energy
 that appears from nowhere is the sign of a time increment above the true limit.
@@ -398,7 +415,8 @@ true limit; the assumption fails where elements are compressed far at finite str
 where their material stiffens with the deformation: a hyperelastic solid in compression, a compacting material. There,
 take a lower ``courant-number``, or shorter steps, since every step estimates anew. The elements are estimated anew
 after a refinement, and at the start of every step, since a material property may have changed with the step
-(``changeMaterialProperty``).
+(``changeMaterialProperty``). A step resumed from a checkpoint continues with the estimate the checkpoint holds: a new one,
+at the deformation the step is resumed at, would give other time increments than the uninterrupted run takes.
 
 **The particles: when the margin may be used up**
 (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`). Their estimate depends
@@ -424,6 +442,8 @@ and takes a new estimate when :math:`\text{courant-number} \times L` falls below
   square root of :math:`\boldsymbol{M}`. The masses cost nothing to watch: ``NED`` assembles them in every
   increment anyway. A node that gets a mass for the first time (a particle reaches a kernel function's node, whose mass
   grows from zero) is a new row whose scaling has no bound: then the particles are estimated anew at once.
+  This holds for a critical time step that the stiffness sets. Particles with a damping in their internal force are
+  estimated in every increment, whatever their margin is.
 * :math:`\delta`, the option ``critical-time-step-decrease-per-increment``, is the largest relative fall per increment
   the stiffness may cause. This factor is an **assumption**. No theorem bounds it: the tangent of a material can change
   abruptly from one increment to the next. What makes it reasonable is what an increment is: a fraction of the time a

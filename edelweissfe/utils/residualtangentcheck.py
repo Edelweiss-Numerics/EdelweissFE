@@ -39,6 +39,8 @@ way as the tests of EdelweissFE check its constraints.
 
 import numpy as np
 
+from edelweissfe.numerics.systemmatrixcontributor import countEntriesOfBlock
+
 
 def localVector(constraint, nodalValue, scalarValues=()) -> np.ndarray:
     """A constraint's local degree-of-freedom vector, in the constraint's own layout.
@@ -178,7 +180,12 @@ def finiteDifferenceTangent(constraint, U: np.ndarray, dU: np.ndarray, timeStep=
         The dense ``nDof x nDof`` matrix ``dP/dU``.
     """
 
+    nEntries = countEntriesOfBlock(constraint)
+
     def residualContribution(perturbation):
-        return residualContributionAndTangent(constraint, U + perturbation, dU + perturbation, timeStep)[0]
+        P = np.zeros(constraint.nDof)
+        tangent = constraint.shapeBlock(np.zeros(nEntries))  # the constraint computes it along with P; it is not read
+        constraint.computeKernels(U + perturbation, dU + perturbation, P, tangent, timeStep)
+        return P
 
     return centralDifferences(residualContribution, np.zeros(constraint.nDof), h)

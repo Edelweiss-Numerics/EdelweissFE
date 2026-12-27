@@ -27,12 +27,10 @@
 #  ---------------------------------------------------------------------
 
 import numpy as np
-import numpy.linalg as lin
 
 from edelweissfe.elements.base.displacementelementbase import DisplacementElementBase
 from edelweissfe.elements.displacementelement._elementcomputationmatrices import (
     computeBOperator,
-    computeJacobian,
 )
 
 
@@ -82,16 +80,10 @@ class DisplacementElement(DisplacementElementBase):
         super().setMaterial(material)
         self._dStressdStrain = np.zeros([self._nInt, self._matrixSize, self._matrixSize])
 
-    def initializeElement(
-        self,
-    ):
-        """Initalize the element to be ready for computing."""
+    def initializeElement(self):
+        """Compute the Jacobians and the B operator, which stay constant in small strain."""
 
-        # initialize the matrices
-        self.J = computeJacobian(
-            self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self.nNodes, self.nSpatialDimensions
-        )
-        self.detJ = np.array([lin.det(self.J[i]) for i in range(self._nInt)])
+        super().initializeElement()
         self.B = computeBOperator(
             self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self.nNodes, self.nSpatialDimensions
         )
@@ -147,7 +139,7 @@ class DisplacementElement(DisplacementElementBase):
             # B operator
             B = self.B[i]
             # Jacobi determinant
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             # get stiffness matrix for element j in point i
             K += B.T @ C @ B * detJ * self._t * self._weight[i]
             # calculate P
@@ -194,7 +186,7 @@ class DisplacementElement(DisplacementElementBase):
             # B operator
             B = self.B[i]
             # Jacobi determinant
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             # calculate P
             P += B.T @ stress[self._activeVoigtIndices] * detJ * self._weight[i] * self._t
             # update strain in stateVars
@@ -242,7 +234,7 @@ class DisplacementElement(DisplacementElementBase):
             energy += (
                 0.5
                 * np.dot(stress[self._activeVoigtIndices], strain[self._activeVoigtIndices])
-                * lin.det(self.J[i])
+                * self.detJ[i]
                 * self._t
                 * self._weight[i]
             )

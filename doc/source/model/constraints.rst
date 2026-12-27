@@ -304,9 +304,17 @@ ending at it (:ref:`a nonlocal field across the tie <contact-tie-fields>`):
 The displacement is always tied, so the nodes of both sides must carry it: the temperature of heat-transfer elements,
 whose nodes carry no displacement, cannot be tied.
 
-Scope: frictionless normal penalty contact, or a tie, under ``sliding=small``, on both the implicit and the explicit
-solver path, in 3D, plane and axisymmetric models. Coulomb friction and augmented Lagrange are **not** implemented here
-(the node-based constraint has both), and ``sliding=finite`` is rejected rather than approximated. The master
+With ``mu > 0`` the contact has Coulomb friction (:ref:`contact-friction`): a point in contact sticks where it is, held
+by tangential springs of ``tangentPenalty`` per unit area (``penalty`` if not given), until their force reaches ``mu``
+times its normal force, and slips on that cone. Where it sticks is its history: a point of the master, which moves with
+it, also while the contact point is paired anew with other master points. It is in the checkpoint; a new mesh of either
+side does not hand it on. The tangential springs enter the critical time step of ``NED``, and the work of friction is
+``dissipatedEnergy``. Give ``tangentPenalty`` with ``type=quadratic``: the ``penalty`` of that law is a traction per
+penetration squared, not a stiffness per unit area.
+
+Scope: normal penalty contact, frictionless or with Coulomb friction, or a tie, under ``sliding=small``, on both the
+implicit and the explicit solver path, in 3D, plane and axisymmetric models. Augmented Lagrange is **not** implemented
+here (the node-based constraint has it), and ``sliding=finite`` is rejected rather than approximated. The master
 surface must consist of a single element type, and so must a slave surface whose contact points are its quadrature
 points.
 
@@ -670,9 +678,9 @@ slave surface and the quadrature points of its faces. A new kind of contact poin
 .. automodule:: edelweissfe.constraints.base.contactpointsonslavesurface
     :members:
 
-A new law derives from :class:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw` (its springs, and whether it
-pairs once), a new normal contact law from :class:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw` (its
-normal force and energy):
+A new law derives from :class:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw` (its moduli, its springs, and
+whether it pairs once), a new normal contact law from
+:class:`~edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw` (its normal force and energy):
 
 .. automodule:: edelweissfe.constraints.base.penaltylaw
     :members:

@@ -34,9 +34,11 @@ surface and measures where it is relative to that point, and the *law* that turn
 (:class:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings`). The law is a separate object, held by the
 constraint. It owns what differs from one law to the next, and nothing else:
 
-- **its springs** (:meth:`PenaltyLaw.springs`): given, for the paired points, their gaps along the frozen normals, the
-  normals, the penalty times the area of each point and the displacement of each point from where it rests, the
-  springs the law puts there -- their points, directions, forces, stiffnesses and stored energies;
+- **its springs** (:meth:`PenaltyLaw.springs`): given, for the paired points, the area of each point, their gaps along
+  the frozen normals, the normals and the displacement of each point from where it rests, the springs the law puts
+  there -- their points, directions, forces, stiffnesses and stored energies;
+- **how stiff they are**: its moduli, per unit area, such as the penalty modulus :math:`k` of the linear law, which the
+  law is made with;
 - **how it pairs** (:attr:`PenaltyLaw.pairsOnce`): anew in every search of the connectivity, or once, for good.
 
 The constraint owns what every law shares: the contact points and where they are, the search and the pairing, the
@@ -45,22 +47,22 @@ the critical time step (:mod:`~edelweissfe.constraints.base.penaltysprings`), th
 and the outputs, which it derives from the springs alone. So a new law takes its place without touching the
 constraint.
 
-Two kinds of law exist:
+Three kinds of law exist:
 
 - :class:`ContactPenaltyLaw`: *contact*, a unilateral normal spring at every point whose gap is closed. Its normal
   force follows from the gap alone (:meth:`ContactPenaltyLaw.normalForce`), which is also what the node-based contacts
   (one gap per slave node) ask of it. :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.
 - :class:`TiedPenaltyLaw`: a *tie*, paired once and held in every direction by a linear spring along every axis.
-
-A friction law (not implemented) would be a :class:`PenaltyLaw` that pairs anew and adds tangential springs whose
-resting offsets, the stick points, are its history; its design is in the theory, :ref:`contact-law`.
+- :class:`CoulombFrictionPenaltyLaw`: contact with *Coulomb friction*, the normal spring of a contact law and, at the
+  closed points, tangential springs that stick up to the friction cone and slip on it. It has a history, the *stick
+  point* of every point, which the constraint keeps for it (:attr:`PenaltyLaw.keepsStickPoints`).
 
 Sign convention: the gap :math:`g` is negative when the surfaces penetrate, and the force :math:`f` of a spring
 carries the sign of its stretch, i.e. :math:`f_n \\le 0` in contact. The stiffness :math:`\\mathrm{d}f/\\mathrm{d}g` is
-then positive for :math:`g < 0`. ``penaltyTimesArea`` is the penalty modulus times the area the contact point
-represents: a nodal tributary area in node-based formulations, a quadrature weight times the facet measure in integrated
-ones, each times the out-of-plane extent :math:`b` (1 in 3D, the thickness of a plane model, :math:`2 \\pi r` in an
-axisymmetric one; :ref:`contact-out-of-plane`).
+then positive for :math:`g < 0`. The area :math:`A` is the one the contact point represents: a nodal tributary area in
+node-based formulations, a quadrature weight times the facet measure in integrated ones, each times the out-of-plane
+extent :math:`b` (1 in 3D, the thickness of a plane model, :math:`2 \\pi r` in an axisymmetric one;
+:ref:`contact-out-of-plane`).
 """
 
 from abc import ABC, abstractmethod
@@ -68,6 +70,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 from edelweissfe.constraints.base.penaltysprings import PenaltySprings
+from edelweissfe.utils.facetcontactgeometry import rowDot, tangentDirections
 
 
 class PenaltyLaw(ABC):
@@ -84,10 +87,16 @@ class PenaltyLaw(ABC):
     #: *material* point of the master, for good, and the gap or overlap it has then is where it rests (a tie).
     pairsOnce: bool = False
 
+    #: Whether every contact point has a *stick point*, a history (friction, :ref:`contact-friction`): the resting
+    #: offset :math:`\boldsymbol{r}_0` of a point then leads to where it sticks. The constraint moves the stick point by
+    #: the slip of the law (:meth:`springsAndSlips`) when an increment is accepted, and keeps it when it pairs the point
+    #: anew.
+    keepsStickPoints: bool = False
+
     @abstractmethod
     def springs(
         self,
-        penaltyTimesArea: np.ndarray,
+        areas: np.ndarray,
         gaps: np.ndarray,
         normals: np.ndarray,
         displacementsFromRest: np.ndarray | None = None,
@@ -96,8 +105,8 @@ class PenaltyLaw(ABC):
 
         Parameters
         ----------
-        penaltyTimesArea
-            The penalty modulus times the area of each point.
+        areas
+            The area of each point.
         gaps
             The gap of each point along its normal, negative in contact, as the law sees it (beyond an initial overlap
             the constraint does not count).
@@ -113,6 +122,32 @@ class PenaltyLaw(ABC):
         list[PenaltySprings]
             The springs, each set along one direction per point; empty if there is none.
         """
+
+    def springsAndSlips(
+        self, areas: np.ndarray, gaps: np.ndarray, normals: np.ndarray, displacementsFromRest: np.ndarray
+    ) -> tuple[list[PenaltySprings], np.ndarray]:
+        """The springs (:meth:`springs`) and the slips, how far the stick point of each point moves at this state: one
+        rule gives both for a law that keeps stick points. Without stick points, the slips are zero.
+
+        Parameters
+        ----------
+        areas
+            The area of each point.
+        gaps
+            The gap of each point along its normal, as the law sees it.
+        normals
+            The unit normal of the master at each point, (nPoints, nDim).
+        displacementsFromRest
+            The vector from where each point rests to where it is, (nPoints, nDim).
+
+        Returns
+        -------
+        tuple[list[PenaltySprings], numpy.ndarray]
+            The springs, and the slip of each point, (nPoints, nDim).
+        """
+
+        springs = self.springs(areas, gaps, normals, displacementsFromRest)
+        return springs, np.zeros_like(displacementsFromRest)
 
 
 class ContactPenaltyLaw(PenaltyLaw):
@@ -138,14 +173,14 @@ class ContactPenaltyLaw(PenaltyLaw):
 
     @abstractmethod
     def normalForce(
-        self, penaltyTimesArea: float | np.ndarray, gap: float | np.ndarray
+        self, area: float | np.ndarray, gap: float | np.ndarray
     ) -> tuple[float | np.ndarray, float | np.ndarray]:
         """The normal force at closed contact points and its derivative with respect to the gap.
 
         Parameters
         ----------
-        penaltyTimesArea
-            The penalty modulus times the area of the contact point(s).
+        area
+            The area of the contact point(s).
         gap
             The gap(s), negative in contact.
 
@@ -156,14 +191,14 @@ class ContactPenaltyLaw(PenaltyLaw):
         """
 
     @abstractmethod
-    def storedEnergy(self, penaltyTimesArea: float | np.ndarray, gap: float | np.ndarray) -> float | np.ndarray:
+    def storedEnergy(self, area: float | np.ndarray, gap: float | np.ndarray) -> float | np.ndarray:
         """The energy stored in the penalty springs of closed contact points, :math:`\\Pi(g)` with
         :math:`\\mathrm{d}\\Pi/\\mathrm{d}g = f_n`: the potential whose gradient is the contact force.
 
         Parameters
         ----------
-        penaltyTimesArea
-            The penalty modulus times the area of the contact point(s).
+        area
+            The area of the contact point(s).
         gap
             The gap(s), negative in contact.
 
@@ -173,7 +208,7 @@ class ContactPenaltyLaw(PenaltyLaw):
             The stored energy, non-negative.
         """
 
-    def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest=None):
+    def springs(self, areas, gaps, normals, displacementsFromRest=None):
         """One spring along the normal at every closed point, its force and stiffness :meth:`normalForce`, its
         energy :meth:`storedEnergy`; see :meth:`PenaltyLaw.springs`. The displacements from rest are not needed: a
         contact point rests on its master point."""
@@ -181,39 +216,56 @@ class ContactPenaltyLaw(PenaltyLaw):
         closed = np.flatnonzero(self.isClosed(gaps))
         if not len(closed):
             return []
-        penaltyTimesAreaOfClosed, gapsOfClosed = penaltyTimesArea[closed], gaps[closed]
-        forces, stiffness = self.normalForce(penaltyTimesAreaOfClosed, gapsOfClosed)
+        areasOfClosed, gapsOfClosed = areas[closed], gaps[closed]
+        forces, stiffness = self.normalForce(areasOfClosed, gapsOfClosed)
         return [
-            PenaltySprings(
-                closed, normals[closed], forces, stiffness, self.storedEnergy(penaltyTimesAreaOfClosed, gapsOfClosed)
-            )
+            PenaltySprings(closed, normals[closed], forces, stiffness, self.storedEnergy(areasOfClosed, gapsOfClosed))
         ]
 
 
 class LinearPenaltyLaw(ContactPenaltyLaw):
     """:math:`f_n = k A \\, g`: a linear spring with the constant stiffness :math:`k A`, which jumps from zero when the
-    gap closes."""
+    gap closes.
+
+    Parameters
+    ----------
+    penalty
+        The penalty modulus :math:`k`: traction per penetration.
+    """
 
     name = "linear"
 
-    def normalForce(self, penaltyTimesArea, gap):
-        return penaltyTimesArea * gap, penaltyTimesArea
+    def __init__(self, penalty: float):
+        self.penalty = penalty
 
-    def storedEnergy(self, penaltyTimesArea, gap):
-        return 0.5 * penaltyTimesArea * gap**2
+    def normalForce(self, area, gap):
+        stiffness = self.penalty * area
+        return stiffness * gap, stiffness
+
+    def storedEnergy(self, area, gap):
+        return 0.5 * (self.penalty * area) * gap**2
 
 
 class QuadraticPenaltyLaw(ContactPenaltyLaw):
     """:math:`f_n = -\\tfrac{1}{2} k A \\, g^2`: a spring that stiffens with the penetration, its stiffness
-    :math:`-k A \\, g` rising continuously from zero when the gap closes."""
+    :math:`-k A \\, g` rising continuously from zero when the gap closes.
+
+    Parameters
+    ----------
+    penalty
+        The penalty modulus :math:`k`: traction per penetration squared.
+    """
 
     name = "quadratic"
 
-    def normalForce(self, penaltyTimesArea, gap):
-        return -0.5 * penaltyTimesArea * gap**2, -penaltyTimesArea * gap
+    def __init__(self, penalty: float):
+        self.penalty = penalty
 
-    def storedEnergy(self, penaltyTimesArea, gap):
-        return -penaltyTimesArea * gap**3 / 6.0
+    def normalForce(self, area, gap):
+        return -0.5 * (self.penalty * area) * gap**2, -(self.penalty * area) * gap
+
+    def storedEnergy(self, area, gap):
+        return -(self.penalty * area) * gap**3 / 6.0
 
 
 class TiedPenaltyLaw(PenaltyLaw):
@@ -229,17 +281,20 @@ class TiedPenaltyLaw(PenaltyLaw):
 
     It is a contact that never opens and never slides, the stick of a friction law that never slips.
 
-    A tie of a scalar field (the nonlocal field of gradient-enhanced bodies) takes the same springs, with the jump of
-    the field across the tie as the one component of the displacement from rest: one spring at every point, of the
-    stiffness :math:`\\kappa A`, that holds the two sides at the same value (see :ref:`a nonlocal field across the tie
-    <contact-tie-fields>`).
+    Parameters
+    ----------
+    penalty
+        The penalty modulus :math:`k` along every axis, per unit area.
     """
 
     name = "tied"
 
     pairsOnce = True
 
-    def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest=None):
+    def __init__(self, penalty: float):
+        self.penalty = penalty
+
+    def springs(self, areas, gaps, normals, displacementsFromRest=None):
         """One spring along every axis at every point; see :meth:`PenaltyLaw.springs`."""
 
         everyPoint = np.arange(len(displacementsFromRest))
@@ -249,11 +304,158 @@ class TiedPenaltyLaw(PenaltyLaw):
                 PenaltySprings.linear(
                     everyPoint,
                     np.broadcast_to(direction, displacementsFromRest.shape),
-                    penaltyTimesArea,
+                    self.penalty * areas,
                     displacementsFromRest[:, axis],
                 )
             )
         return springs
+
+
+class CoulombFrictionPenaltyLaw(PenaltyLaw):
+    """Contact with Coulomb friction (:ref:`contact-friction`): at every closed point the normal spring of a contact
+    law, and tangential springs of the penalty :math:`k_t` per unit area that hold the point at its stick point. The
+    point sticks while their force is within the friction cone :math:`\\mu |f_n|`. Beyond it, the point slips: the force
+    returns to the cone, and the stick point follows the point by the slip (the radial return).
+
+    Parameters
+    ----------
+    contactLaw
+        The law of the normal springs.
+    frictionCoefficient
+        The Coulomb coefficient :math:`\\mu`, positive.
+    tangentPenalty
+        The tangential penalty :math:`k_t` per unit area, positive.
+    """
+
+    keepsStickPoints = True
+
+    def __init__(self, contactLaw: ContactPenaltyLaw, frictionCoefficient: float, tangentPenalty: float):
+        if not frictionCoefficient > 0.0:
+            raise ValueError("The friction coefficient must be positive; without friction, use the contact law alone.")
+        if not tangentPenalty > 0.0:
+            raise ValueError("The tangential penalty must be positive: without it, nothing holds a point that sticks.")
+        self.contactLaw = contactLaw
+        self.frictionCoefficient = frictionCoefficient
+        self.tangentPenalty = tangentPenalty
+        self.name = f"{contactLaw.name}, Coulomb friction mu={frictionCoefficient:g}"
+
+    def springs(self, areas, gaps, normals, displacementsFromRest):
+        """The springs of :meth:`springsAndSlips`; see :meth:`PenaltyLaw.springs`. The displacements from rest are
+        needed here."""
+
+        return self.springsAndSlips(areas, gaps, normals, displacementsFromRest)[0]
+
+    def springsAndSlips(self, areas, gaps, normals, displacementsFromRest):
+        """The normal spring of the contact law at every closed point, with the tangential springs and the slip of
+        Coulomb's rule (:meth:`tangentialSprings`). The stick point of an open point follows it: its slip is the whole
+        tangential part of its displacement from rest. See :meth:`PenaltyLaw.springsAndSlips`."""
+
+        slips = displacementsFromRest - rowDot(normals, displacementsFromRest)[:, None] * normals
+        normalSprings = self.contactLaw.springs(areas, gaps, normals)
+        if not normalSprings:
+            return [], slips
+        (normal,) = normalSprings
+        tangential, slips[normal.points] = self.tangentialSprings(
+            normal.points,
+            areas[normal.points],
+            normal.forces,
+            normal.stiffness,
+            normals[normal.points],
+            displacementsFromRest[normal.points],
+        )
+        return [normal] + tangential, slips
+
+    def tangentialSprings(
+        self,
+        points: np.ndarray,
+        areas: np.ndarray,
+        normalForces: np.ndarray,
+        normalStiffness: np.ndarray,
+        normals: np.ndarray,
+        displacementsFromRest: np.ndarray,
+    ) -> tuple[list[PenaltySprings], np.ndarray]:
+        """Coulomb's rule at closed points: their tangential springs, and their slips (:ref:`contact-friction`).
+
+        With the length :math:`d` and the direction :math:`\\boldsymbol{s}` of the tangential part of the displacement
+        from rest, each point gets
+
+        - a spring along :math:`\\boldsymbol{s}`: sticking, of the force :math:`k_t A\\, d` and the stiffness
+          :math:`k_t A`; slipping, of the force :math:`\\mu |f_n|`, no stiffness, and the coupling :math:`-\\mu\\,
+          \\mathrm{d}f_n/\\mathrm{d}g` to the gap;
+        - in 3D, a spring along :math:`\\bar{\\boldsymbol{n}} \\times \\boldsymbol{s}` without force: of the stiffness
+          :math:`k_t A` sticking, :math:`\\mu |f_n| / d` slipping, as the direction of the force turns with the stretch.
+
+        Together they are the consistent tangent of the radial return. The slip is :math:`(d - \\mu |f_n| / (k_t A))\\,
+        \\boldsymbol{s}`.
+
+        Parameters
+        ----------
+        points
+            The points the springs are at (indices the springs carry).
+        areas
+            The area of each point.
+        normalForces
+            The normal force :math:`f_n` of each point, negative in contact.
+        normalStiffness
+            Its stiffness :math:`\\mathrm{d}f_n/\\mathrm{d}g`.
+        normals
+            The unit normal of each point, (nPoints, nDim).
+        displacementsFromRest
+            The displacement of each point from its stick point, (nPoints, nDim).
+
+        Returns
+        -------
+        tuple[list[PenaltySprings], numpy.ndarray]
+            The springs, and the slip of each point, (nPoints, nDim).
+        """
+
+        nPoints, nDim = displacementsFromRest.shape
+        tangentialStiffness = self.tangentPenalty * areas
+        tangentialStretches = displacementsFromRest - rowDot(normals, displacementsFromRest)[:, None] * normals
+        lengths = np.linalg.norm(tangentialStretches, axis=1)
+        slipLimits = -self.frictionCoefficient * normalForces
+        slipping = tangentialStiffness * lengths > slipLimits
+        forces = np.where(slipping, slipLimits, tangentialStiffness * lengths)
+
+        stretched = lengths > 0.0
+        directions = np.zeros((nPoints, nDim))
+        directions[stretched] = tangentialStretches[stretched] / lengths[stretched, None]
+        for point in np.flatnonzero(~stretched):
+            directions[point] = tangentDirections(normals[point])[0]
+
+        # f^2 / (2 k_t A): sticking, k_t A d^2 / 2; a point without area has neither force nor energy, and never slips
+        energies = 0.5 * forces * np.divide(forces, tangentialStiffness, out=np.zeros(nPoints), where=forces > 0.0)
+        slipsAlong = np.zeros(nPoints)
+        slipsAlong[slipping] = lengths[slipping] - slipLimits[slipping] / tangentialStiffness[slipping]
+
+        couplingOfSlipping = -self.frictionCoefficient * normalStiffness
+        springs = [
+            PenaltySprings(
+                points,
+                directions,
+                forces,
+                np.where(slipping, 0.0, tangentialStiffness),
+                energies,
+                coupledDirections=normals,
+                couplingStiffness=np.where(slipping, couplingOfSlipping, 0.0) if slipping.any() else None,
+                largestStiffness=tangentialStiffness,
+                largestCouplingStiffness=couplingOfSlipping,
+            )
+        ]
+        if nDim == 3:
+            transverseStiffness = tangentialStiffness.copy()
+            transverseStiffness[slipping] = slipLimits[slipping] / lengths[slipping]
+            springs.append(
+                PenaltySprings(
+                    points,
+                    np.cross(normals, directions),
+                    np.zeros(nPoints),
+                    transverseStiffness,
+                    np.zeros(nPoints),
+                    largestStiffness=tangentialStiffness,
+                )
+            )
+        return springs, slipsAlong[:, None] * directions
 
 
 #: The penalty laws of contact, by the name the input file gives them.
@@ -264,13 +466,15 @@ penaltyLaws = {law.name: law for law in (LinearPenaltyLaw, QuadraticPenaltyLaw)}
 penaltyLawsAndTheTie = penaltyLaws | {TiedPenaltyLaw.name: TiedPenaltyLaw}
 
 
-def penaltyLaw(contactType: str, laws: dict = penaltyLaws) -> PenaltyLaw:
-    """The penalty law an input file names, case-insensitively.
+def penaltyLaw(contactType: str, penalty: float, laws: dict = penaltyLaws) -> PenaltyLaw:
+    """The penalty law an input file names, case-insensitively, with its penalty modulus.
 
     Parameters
     ----------
     contactType
         The ``type`` option of a contact constraint: 'linear' or 'quadratic', or 'tied' where a constraint can tie.
+    penalty
+        The ``penalty`` option, the modulus of the law.
     laws
         The laws the constraint accepts, by name: :data:`penaltyLaws`, or :data:`penaltyLawsAndTheTie`.
 
@@ -287,4 +491,4 @@ def penaltyLaw(contactType: str, laws: dict = penaltyLaws) -> PenaltyLaw:
             + " or ".join(f"'{name}'" for name in laws)
             + "."
         )
-    return law()
+    return law(penalty)

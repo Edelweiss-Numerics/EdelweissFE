@@ -27,11 +27,11 @@
 #  ---------------------------------------------------------------------
 
 import numpy as np
-import numpy.linalg as lin
 
 from edelweissfe.config import registry
 from edelweissfe.elements.base.baseelement import BaseElement
 from edelweissfe.elements.displacementelement._elementcomputationmatrices import (
+    computeJacobian,
     computeNOperator,
 )
 from edelweissfe.elements.library import elLibrary
@@ -46,7 +46,7 @@ class DisplacementElementBase(BaseElement):
     Everything that does not depend on the kinematics lives here: the element geometry and
     quadrature, the material and quadrature-point state, loads, mass, and result access.
     A subclass adds the kinematics -- how strain and stress follow from the nodal displacements,
-    i.e. :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:
+    i.e. its operators in :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:
 
     - :class:`~edelweissfe.elements.displacementelement.element.DisplacementElement`: small strain.
     - :class:`~edelweissfe.elements.displacementtlelement.element.DisplacementTLElement`: finite
@@ -161,6 +161,15 @@ class DisplacementElementBase(BaseElement):
         _nodesCoordinates = np.array([n.coordinates for n in nodes])  # get node coordinates
         self._nodesCoordinates = _nodesCoordinates.transpose()  # nodes given column-wise: x-coordinate - y-coordinate
 
+    def initializeElement(self):
+        """Compute the Jacobian of the isoparametric map and its determinant at every quadrature point, from the
+        initial nodal coordinates. A subclass adds the operators of its kinematics."""
+
+        self.J = computeJacobian(
+            self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self.nNodes, self.nSpatialDimensions
+        )
+        self.detJ = np.linalg.det(self.J)
+
     def setProperties(self, elementProperties: np.ndarray):
         """Assign a set of properties to the element.
 
@@ -267,7 +276,7 @@ class DisplacementElementBase(BaseElement):
 
         N = computeNOperator(self._xi, self._eta, self._zeta, self._nInt, self.nNodes, self.nSpatialDimensions)
         for i in range(self._nInt):
-            P -= np.outer(N[i], load).flatten() * lin.det(self.J[i]) * self._t * self._weight[i]
+            P -= np.outer(N[i], load).flatten() * self.detJ[i] * self._t * self._weight[i]
 
     def computeConsistentMassMatrix(self, M: np.ndarray):
         """Compute the consistent mass matrix.
@@ -281,7 +290,7 @@ class DisplacementElementBase(BaseElement):
         nDoFPerNode = int(self._nDof / self.nNodes)
         for i in range(self._nInt):
             # compute element volume
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             # compute mass matrix for element j in point i
             N_ = np.zeros((self.nSpatialDimensions, self._nDof))
             for j in range(self.nNodes):

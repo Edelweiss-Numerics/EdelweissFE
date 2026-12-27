@@ -49,6 +49,7 @@ from edelweissfe.solvers.base.criticaltimestep import (
     NextIncrement,
 )
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.checkpointedstate import packState, unpackState
 from edelweissfe.utils.residualtangentcheck import residualContributionAndTangent
 
 DELTA = 0.1
@@ -57,15 +58,16 @@ DELTA = 0.1
 class _Element:
     """An element with a given critical time step."""
 
-    def __init__(self, criticalTimeStep: float):
+    def __init__(self, criticalTimeStep: float, elNumber: int = 0):
         self.criticalTimeStep = criticalTimeStep
+        self.elNumber = elNumber
 
     def computeCriticalTimeStepForExplicitDynamics(self, U) -> float:
         return self.criticalTimeStep
 
 
 def _meshOfElements(*criticalTimeSteps, version=0):
-    elements = [_Element(value) for value in criticalTimeSteps]
+    elements = [_Element(value, number) for number, value in enumerate(criticalTimeSteps, start=1)]
     return SimpleNamespace(
         model=SimpleNamespace(topology=SimpleNamespace(version=version)), elementsWithNodalInertia=elements
     )
@@ -87,6 +89,31 @@ def test_the_elements_are_estimated_once_per_mesh():
     criticalTimeStep.estimate(system, U)
     criticalTimeStep.reset()
     assert criticalTimeStep.isDue(system) and criticalTimeStep.value == np.inf, "and so does every new step"
+
+
+def test_a_resumed_step_continues_with_the_estimate_of_the_elements_in_its_checkpoint():
+    system = _meshOfElements(3.0, 2.0, 5.0)
+    U = {element: None for element in system.elementsWithNodalInertia}
+    checkpointed = CriticalTimeStepOfTheElements()
+    checkpointed.estimate(system, U)
+
+    # The resumed run: the elements have deformed since the estimate, and the model lists them in another order.
+    resumedSystem = _meshOfElements(30.0, 20.0, 50.0, version=4)
+    resumedSystem.elementsWithNodalInertia.reverse()
+    resumed = CriticalTimeStepOfTheElements()
+    assert not resumed.holdsTheEstimateOfACheckpoint
+    unpackState(resumed, packState(checkpointed))
+    assert resumed.holdsTheEstimateOfACheckpoint
+
+    resumed.continueWithTheEstimateOfTheCheckpoint(resumedSystem)
+    assert resumed.value == 2.0
+    np.testing.assert_array_equal(resumed._criticalTimeStepOfElement, [5.0, 2.0, 3.0])
+    assert not resumed.holdsTheEstimateOfACheckpoint and not resumed.isDue(resumedSystem)
+
+    resumedSystem.model.topology.version = 5
+    assert resumed.isDue(resumedSystem), "a refinement after the resume needs a new estimate"
+    resumed.reset()
+    assert not resumed.holdsTheEstimateOfACheckpoint and resumed.isDue(resumedSystem), "and so does the next step"
 
 
 def test_a_model_without_elements_has_no_critical_time_step_of_elements():
@@ -223,6 +250,33 @@ def test_after_any_change_of_the_masses_the_new_estimate_is_at_least_the_critica
         changed = M * rng.uniform(0.2, 1.5, M.size)
         atWorst = criticalTimeStep.criticalTimeStepAtWorst(0, changed, C)
         assert atWorst <= _gershgorinEstimate(system.K, changed) * (1 + 1e-12)
+
+
+class _EstimateWithADamping(CriticalTimeStepEstimateFromTheBoundOfEachDof):
+    """An estimate that includes a damping of the internal force, as the one of V-NSNI particles does."""
+
+    @property
+    def includesADampingOfTheInternalForce(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    "estimate, isDue", [(_EstimateWithADamping, True), (CriticalTimeStepEstimateFromTheBoundOfEachDof, False)]
+)
+def test_a_damping_of_the_internal_force_makes_the_estimate_due_in_every_increment(estimate, isDue):
+    """Whatever the margin is: here, the critical time step is far above the one in use, and nothing has changed."""
+
+    entities, M = _entities()
+    C = np.zeros_like(M)
+    system = SimpleNamespace(
+        numbering=entities.numbering,
+        criticalTimeStepOfEntitiesWithOwnInertia=lambda *args: estimate(
+            1.0, np.arange(M.size), np.full(M.size, 4.0), np.ones(M.size, dtype=bool)
+        ),
+    )
+    criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
+    criticalTimeStep.estimate(system, M, C, None, 0)
+    assert criticalTimeStep.isDue(system, 1, M, C, 1e-6) == isDue
 
 
 def test_a_node_that_gains_a_mass_makes_the_estimate_due_one_that_loses_it_does_not():
@@ -383,7 +437,7 @@ def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffe
     assert criticalTimeStep.value > expectedFresh
 
 
-class _ElementWithItsEigenvalue:
+class _ElementWithItsEigenvalue(_Element):
     """An element with a stiffness on some degrees of freedom and its own lumped mass there, whose critical time step is
     the exact one of the element alone, :math:`2/\\sqrt{\\lambda_\\mathrm{max}(\\boldsymbol{M}_e^{-1}\\boldsymbol{K}_e)}`:
     the element eigenvalue inequality."""
@@ -392,10 +446,7 @@ class _ElementWithItsEigenvalue:
         self.dofs, self.K, self.M = dofs, K, M
         s = 1 / np.sqrt(M)
         largest = np.max(np.linalg.eigvalsh(s[:, None] * K * s[None, :]))
-        self.criticalTimeStep = 2 / np.sqrt(largest) if largest > 0 else np.inf
-
-    def computeCriticalTimeStepForExplicitDynamics(self, U) -> float:
-        return self.criticalTimeStep
+        super().__init__(2 / np.sqrt(largest) if largest > 0 else np.inf)
 
 
 def _randomModelWithPenaltySprings(rng, nDof=12, nElements=5, nSprings=4, stiffnessOfTheSprings=1.0):

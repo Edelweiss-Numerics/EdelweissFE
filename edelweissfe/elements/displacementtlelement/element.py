@@ -30,9 +30,6 @@ import numpy as np
 import numpy.linalg as lin
 
 from edelweissfe.elements.base.displacementelementbase import DisplacementElementBase
-from edelweissfe.elements.displacementelement._elementcomputationmatrices import (
-    computeJacobian,
-)
 from edelweissfe.elements.displacementtlelement._elementcomputationmatrices import (
     computeBOperator,
     computeDeformationGradient,
@@ -133,14 +130,10 @@ class DisplacementTLElement(DisplacementElementBase):
         self._E = np.zeros([self._nInt, self.nSpatialDimensions, self.nSpatialDimensions])
         self._F = np.stack(self._nInt * [np.eye(self.nSpatialDimensions)])
 
-    def initializeElement(
-        self,
-    ):
-        """Initalize the element to be ready for computing."""
+    def initializeElement(self):
+        """Compute the Jacobians and the gradients of the shape functions, both in the initial configuration."""
 
-        self.J = computeJacobian(
-            self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self._nNodes, self.nSpatialDimensions
-        )
+        super().initializeElement()
         self.nablaN = computeNablaN(
             self._xi, self._eta, self._zeta, self.J, self._nInt, self._nNodes, self.nSpatialDimensions
         )
@@ -214,7 +207,7 @@ class DisplacementTLElement(DisplacementElementBase):
         if not self._isHyperelastic:
             B = computeBOperator(self._F, self.nablaN, self._nInt, self._nNodes, dim)
         for i in range(self._nInt):
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             # get stress (PK2) and strain
             stress = self._stateVarsTemp[i][0:6]
             self.material.assignCurrentStateVars(self._stateVarsTemp[i][12:])
@@ -292,7 +285,7 @@ class DisplacementTLElement(DisplacementElementBase):
         if not self._isHyperelastic:
             B = computeBOperator(self._F, self.nablaN, self._nInt, self._nNodes, dim)
         for i in range(self._nInt):
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             # get stress (PK2) and strain
             stress = self._stateVarsTemp[i][0:6]
             self.material.assignCurrentStateVars(self._stateVarsTemp[i][12:])
@@ -346,7 +339,7 @@ class DisplacementTLElement(DisplacementElementBase):
 
         energy = 0.0
         for i in range(self._nInt):
-            detJ = lin.det(self.J[i])
+            detJ = self.detJ[i]
             energy += self._stateVarsTemp[i][0:6] @ self._stateVarsTemp[i][6:12] * detJ * self._t * self._weight[i]
 
         return energy

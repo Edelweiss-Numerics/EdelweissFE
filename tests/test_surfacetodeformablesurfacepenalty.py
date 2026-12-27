@@ -1693,7 +1693,7 @@ class TestTie(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._constraint(model, slaveSurface, masterSurface, contactType="tied", initialOverlapRampTime=1.0)
         with self.assertRaises(ValueError):
-            penaltyLaw("tied")
+            penaltyLaw("tied", 1.0)
 
 
 def test_a_refinement_of_the_master_keeps_the_state_of_the_tie(tmp_path, monkeypatch):
@@ -1751,14 +1751,18 @@ class BondedNormalLaw(PenaltyLaw):
 
     pairsOnce = True
 
-    def springs(self, penaltyTimesArea, gaps, normals, displacementsFromRest=None):
+    def __init__(self, penalty):
+        self.penalty = penalty
+
+    def springs(self, areas, gaps, normals, displacementsFromRest=None):
+        stiffness = self.penalty * areas
         return [
             PenaltySprings(
                 np.arange(len(gaps)),
                 normals,
-                penaltyTimesArea * gaps,
-                penaltyTimesArea,
-                0.5 * penaltyTimesArea * gaps**2,
+                stiffness * gaps,
+                stiffness,
+                0.5 * stiffness * gaps**2,
             )
         ]
 
