@@ -182,9 +182,7 @@ slaveSurface=tieSlave_facets, masterSurface=tieMaster_facets
 _PLASTIC_BEAM = """
 *material, name=VonMises, id=vonmises
 2.0e4, 0.25, 15.0, 100.0, 10.0, 100.0, 1.0e-3
-""" + _BEAM_GEOMETRY.replace(
-    "material=linearelastic", "material=vonmises"
-)
+""" + _BEAM_GEOMETRY.replace("material=linearelastic", "material=vonmises")
 
 #: A penalty constraint (no scalar variables) on a node set that live AMR refines: the top face's
 #: z-displacements are kept equal. The node set grows with every refinement of a top-face element.
@@ -243,6 +241,15 @@ slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty={contact
 searchDistance=2.0, sliding=small, mu=0.3, tangentPenalty={tangentPenalty}
 """
 
+#: The same blocks in the integrated facet contact, whose contact points carry the friction (Coulomb friction with large
+#: sliding).
+_FACET_CONTACT = (
+    _DEFORMABLE_CONTACT.split("*constraint")[0] + """*constraint, name=contact, type=surfaceToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty={contactPenalty}, type=quadratic,
+searchDistance=2.0, mu=0.3, tangentPenalty={tangentPenalty}
+"""
+)
+
 _JOB = "\n*job, name=exhaustiveRestart, domain=3d\n"
 
 _SOLVERS = {
@@ -294,6 +301,17 @@ _LOADS_HOLD = """
 >>dirichlet, name=clamp, nSet=beam_left, field=displacement, 1=0, 2=0, 3=0
 """
 
+#: A pressure on the top face and a body force, ramped up in step 1. Step 2 holds the pressure and changes the body
+#: force, so resumes into either step need both the load accumulated by the steps before and the change still pending.
+_LOADS_PRESSURE_AND_BODY_FORCE = """
+>>dirichlet, name=clamp, nSet=beam_left, field=displacement, 1=0, 2=0, 3=0
+>>distributedload, name=pressure, surface=beam_top, type=pressure, magnitude={amplitude}
+>>bodyforce, name=weight, elSet=beam_all, forceVector='0,0,-{amplitude}'
+"""
+_LOADS_CHANGE_BODY_FORCE = """
+>>bodyforce, name=weight, elSet=beam_all, forceVector='0,{amplitude},-{amplitude}'
+"""
+
 #: Press the block into the base and drag it sideways at the same time.
 _LOADS_PRESS_AND_DRAG = """
 >>dirichlet, name=fixBase, nSet=beam_back, field=displacement, 1=0, 2=0, 3=0
@@ -302,11 +320,8 @@ _LOADS_PRESS_AND_DRAG = """
 
 #: The step-1 loads of the modelupdate scenario: the bend, and the penalty constraint switched off by
 #: a modelupdate at the start of step 1. Step 2 must still run without it.
-_LOADS_BEND_AND_DEACTIVATE = (
-    _LOADS_BEND
-    + """>>modelupdate, update='model.constraints["topFaceEqualZ"].active=False'
+_LOADS_BEND_AND_DEACTIVATE = _LOADS_BEND + """>>modelupdate, update='model.constraints["topFaceEqualZ"].active=False'
 """
-)
 
 #: The bend by a load at the right end, scaled by the load parameter of the arc length method, which the right end's
 #: displacement controls.
@@ -388,9 +403,17 @@ def _frictionalContact(model, run) -> str:
     return ""
 
 
+def _dissipatesByFriction(model, run) -> str:
+    return "" if model.constraints["contact"].dissipatedEnergy > 0.0 else "no contact point slipped"
+
+
 def _loadParameterChanged(model, run) -> str:
     loadParameter = model.additionalParameters.get("arc length parameter", 0.0)
     return "" if loadParameter != 0.0 else "the load parameter did not change"
+
+
+def _loadsAccumulated(model, run) -> str:
+    return "" if np.any(model.nodeFields["displacement"]["U"] != 0.0) else "the loads did not move the beam"
 
 
 def _all(*checks):
@@ -501,6 +524,15 @@ _SCENARIOS = {
         steps=[_LOADS_PUSH, _LOADS_HOLD],
         check=lambda model, run: "",
     ),
+    # (j3) A pressure and a body force over two steps: resumes at any increment must end the step they land in, where
+    # the change of the load is added to the load accumulated before.
+    "pressureAndBodyForceTwoSteps": dict(
+        solvers=["implicit", "explicit"],
+        blocks=[_BEAM_GEOMETRY],
+        amplitude={"implicit": 1.0, "explicit": 1.0},
+        steps=[_LOADS_PRESSURE_AND_BODY_FORCE, _LOADS_CHANGE_BODY_FORCE],
+        check=_loadsAccumulated,
+    ),
     # (k) Explicit dynamics with a von Mises material and live AMR: the critical time step depends
     # on the state (refinement lowers it, mid-run, lower-only).
     "amrPlasticExplicit": dict(
@@ -535,6 +567,23 @@ _SCENARIOS = {
         amplitude={"implicit": 0.05, "explicit": 50.0},
         steps=[_LOADS_PRESS_AND_DRAG],
         check=_frictionalContact,
+    ),
+    # (n2) Friction in the facet contact, on a fixed mesh, and with the base refined under the sliding block: the
+    # contact points and their tangential history must survive the resume and the refinement.
+    "facetFrictionalContact": dict(
+        solvers=["implicit", "explicit"],
+        blocks=[_FACET_CONTACT],
+        amplitude={"implicit": 0.05, "explicit": 50.0},
+        steps=[_LOADS_PRESS_AND_DRAG],
+        check=_dissipatesByFriction,
+    ),
+    "amrFacetFrictionalContact": dict(
+        solvers=["implicit", "explicit"],
+        blocks=[_FACET_CONTACT, _AMR],
+        threshold={"implicit": 100.0, "explicit": 1.0},
+        amplitude={"implicit": 0.05, "explicit": 50.0},
+        steps=[_LOADS_PRESS_AND_DRAG],
+        check=_all(_refinesRepeatedly, _dissipatesByFriction),
     ),
     # (p) Arc length control: the load parameter of the step, and the predictor's history of its increments,
     # with the quadratic prediction, which keeps the increments before the last one, too.
@@ -660,9 +709,7 @@ def _export(directory: Path) -> str:
     return """
 *fieldOutput
 >>perNode, nSet=beam_right, field=displacement, result=U, name=exportU, export={:}, f(x)='np.mean(x, axis=0)', saveHistory=True
-""".format(
-        directory / "exportU"
-    )
+""".format(directory / "exportU")
 
 
 def _run(path: Path, text: str):
@@ -792,8 +839,18 @@ def _reader(checkpoint: Path) -> str:
 #: (its solve count, the residual history, a preconditioner it reuses) is not checkpointed, so a
 #: resume starts it afresh as a step does. For a direct solver (these scenarios) it changes nothing. How often a part's
 #: critical time step was estimated in the step is a count for the step's report, not state: a resumed step counts from
-#: its resume (the estimate itself, its value, is compared).
-_NOT_STATE = {"_stepWallClockTic", "_version", "_seenParentVersion", "linSolver", "numberOfEstimates"}
+#: its resume (the estimate itself, its value, is compared). The force term of the explicit velocity update is a work
+#: array: uninitialized until the first increment on a numbering, and overwritten by every one. The activity a contact
+#: last reported only decides whether it logs the number of its paired points again.
+_NOT_STATE = {
+    "_stepWallClockTic",
+    "_version",
+    "_seenParentVersion",
+    "linSolver",
+    "numberOfEstimates",
+    "_forceTermOfTheVelocityUpdate",
+    "_lastReportedActivity",
+}
 
 
 def _plainValue(value, directory: str, depth: int = 0):

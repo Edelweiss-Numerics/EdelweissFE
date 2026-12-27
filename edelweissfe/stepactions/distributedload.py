@@ -197,7 +197,7 @@ class StepAction(DistributedLoadBase):
         self._journal = journal
         self._model = model
 
-        self._magnitudeAtStepStart = 0.0
+        self._magnitudeAtStepStart = np.zeros_like(magnitude, dtype=float)
 
         self.updateStepAction(magnitude=magnitude, f_t=f_t)
 
@@ -371,5 +371,5 @@ class StepAction(DistributedLoadBase):
         if not self.idle:
             self._magnitudeAtStepStart += self.delta * self.amplitudeAtStepEnd(self.amplitude, loadParameter)
 
-            self.delta = 0
+            self.delta = np.zeros_like(self._magnitudeAtStepStart)
             self.idle = True
