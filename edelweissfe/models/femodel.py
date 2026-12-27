@@ -808,11 +808,14 @@ class FEModel:
 
         # The state of all elements in one array, since a dataset per element is slow to write and to read for a large
         # mesh: the state of element numbers[i] is stateVars[offsets[i] : offsets[i + 1]].
-        elementStates = [element.getStateVars() for element in self.elements.values()]
+        offsets = np.cumsum([0] + [len(element.getStateVars()) for element in self.elements.values()])
+        stateVars = np.empty(offsets[-1])
+        for element, start, end in zip(self.elements.values(), offsets[:-1], offsets[1:]):
+            stateVars[start:end] = element.getStateVars()
         elementsGroup = f.create_group("elements")
         elementsGroup.create_dataset("numbers", data=np.array(list(self.elements), dtype=np.int64))
-        elementsGroup.create_dataset("offsets", data=np.cumsum([0] + [len(state) for state in elementStates]))
-        elementsGroup.create_dataset("stateVars", data=np.concatenate([np.empty(0)] + elementStates))
+        elementsGroup.create_dataset("offsets", data=offsets)
+        elementsGroup.create_dataset("stateVars", data=stateVars)
 
         writeRestartDataOf(f.create_group("constraints"), self.constraints)
 
