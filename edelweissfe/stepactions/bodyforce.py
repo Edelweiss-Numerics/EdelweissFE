@@ -151,7 +151,7 @@ class StepAction(BodyLoadBase):
                 "need {:}.".format(self._name, len(forceVector), self._requiredSize)
             )
 
-        self._forceAtStepStart = 0.0
+        self._forceAtStepStart = np.zeros_like(forceVector, dtype=float)
 
         self.updateStepAction(forceVector=forceVector, f_t=f_t)
 
@@ -289,7 +289,7 @@ class StepAction(BodyLoadBase):
         if not self._idle:
             self._forceAtStepStart += self._delta * self.amplitudeAtStepEnd(self._amplitude, loadParameter)
 
-            self._delta = 0
+            self._delta = np.zeros_like(self._forceAtStepStart)
             self._idle = True
 
     def getCurrentLoad(self, timeStep: TimeStep) -> np.ndarray:
