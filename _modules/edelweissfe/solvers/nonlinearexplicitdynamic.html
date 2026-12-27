@@ -230,7 +230,7 @@
 <span class="sd">* :meth:`NED.beginStep`: both parts and the penalty constraints forget their estimates (``reset``), since a material</span>
 <span class="sd">  property may have changed with the step;</span>
 <span class="sd">* :meth:`NED.onNewNumbering`: the elements are estimated, when the mesh is not the one of their last estimate (the</span>
-<span class="sd">  first numbering of a step, a refinement);</span>
+<span class="sd">  first numbering of a step, a refinement); a resumed step continues with the estimate of its checkpoint;</span>
 <span class="sd">* :meth:`NED.prepareIncrement`: in a model without entities that carry their own inertia, the penalty constraints at</span>
 <span class="sd">  the state the step starts from, and after a refinement at the state on the new mesh; the critical time step is</span>
 <span class="sd">  enforced at the start of a step (not in a resumed step, which keeps the time increment of its checkpoint), and after</span>
@@ -724,7 +724,8 @@
     <span class="c1">#: The last completed increment and the net force, both read by the central-difference velocity</span>
     <span class="c1">#: update of the next increment, the lumped inertia and damping of the entities that carry their own inertia (the</span>
     <span class="c1">#: particles of a meshfree model), which the next increment divides by, and the external work, an accumulator that</span>
-    <span class="c1">#: cannot be reconstructed from the solution, with the energy at the step start it adds to. The velocity and the</span>
+    <span class="c1">#: cannot be reconstructed from the solution, with the energy at the step start it adds to. The elements' critical</span>
+    <span class="c1">#: time steps are of the state they were estimated at, the step start or the last refinement. The velocity and the</span>
     <span class="c1">#: acceleration are the model's (entries ``V`` and ``A`` of its node fields).</span>
     <span class="n">checkpointedState</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"prevTimeStep"</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span>
@@ -734,6 +735,7 @@
         <span class="s2">"_numberingOfNetForce"</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="s2">"_externalWork"</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="s2">"_energyAtStepStart"</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="s2">"_criticalTimeStepOfTheElements"</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
         <span class="c1"># The energy-balance warnings are given once per step, not again after a resume.</span>
         <span class="s2">"_warnedAboutMissingInternalEnergy"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
         <span class="s2">"_warnedAboutMissingExternalWork"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
@@ -2762,7 +2764,9 @@
 
         <span class="c1"># Estimated only; the callers enforce it (see the module documentation, "The critical time step").</span>
         <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfTheElements</span>
-        <span class="k">if</span> <span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">isDue</span><span class="p">(</span><span class="n">system</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">holdsTheEstimateOfACheckpoint</span><span class="p">:</span>
+            <span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">continueWithTheEstimateOfTheCheckpoint</span><span class="p">(</span><span class="n">system</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">isDue</span><span class="p">(</span><span class="n">system</span><span class="p">):</span>
             <span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">estimate</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_U</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">journal</span><span class="o">.</span><span class="n">message</span><span class="p">(</span>
                 <span class="s2">"The critical time step of the finite elements: </span><span class="si">{:e}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="o">.</span><span class="n">value</span><span class="p">),</span>

@@ -177,6 +177,8 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.systemmatrixcontributor</span><span class="w"> </span><span class="kn">import</span> <span class="n">countEntriesOfBlock</span>
+
 
 <div class="viewcode-block" id="localVector">
 <a class="viewcode-back" href="../../../model/constraints.html#edelweissfe.utils.residualtangentcheck.localVector">[docs]</a>
@@ -327,8 +329,13 @@
 <span class="sd">        The dense ``nDof x nDof`` matrix ``dP/dU``.</span>
 <span class="sd">    """</span>
 
+    <span class="n">nEntries</span> <span class="o">=</span> <span class="n">countEntriesOfBlock</span><span class="p">(</span><span class="n">constraint</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">residualContribution</span><span class="p">(</span><span class="n">perturbation</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">residualContributionAndTangent</span><span class="p">(</span><span class="n">constraint</span><span class="p">,</span> <span class="n">U</span> <span class="o">+</span> <span class="n">perturbation</span><span class="p">,</span> <span class="n">dU</span> <span class="o">+</span> <span class="n">perturbation</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">constraint</span><span class="o">.</span><span class="n">nDof</span><span class="p">)</span>
+        <span class="n">tangent</span> <span class="o">=</span> <span class="n">constraint</span><span class="o">.</span><span class="n">shapeBlock</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nEntries</span><span class="p">))</span>  <span class="c1"># the constraint computes it along with P; it is not read</span>
+        <span class="n">constraint</span><span class="o">.</span><span class="n">computeKernels</span><span class="p">(</span><span class="n">U</span> <span class="o">+</span> <span class="n">perturbation</span><span class="p">,</span> <span class="n">dU</span> <span class="o">+</span> <span class="n">perturbation</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">tangent</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">P</span>
 
     <span class="k">return</span> <span class="n">centralDifferences</span><span class="p">(</span><span class="n">residualContribution</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">constraint</span><span class="o">.</span><span class="n">nDof</span><span class="p">),</span> <span class="n">h</span><span class="p">)</span></div>
 

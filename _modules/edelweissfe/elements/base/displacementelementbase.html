@@ -165,11 +165,11 @@
 <span class="c1">#  ---------------------------------------------------------------------</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">lin</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">registry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.base.baseelement</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseElement</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.displacementelement._elementcomputationmatrices</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">computeJacobian</span><span class="p">,</span>
     <span class="n">computeNOperator</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.library</span><span class="w"> </span><span class="kn">import</span> <span class="n">elLibrary</span>
@@ -186,7 +186,7 @@
 <span class="sd">    Everything that does not depend on the kinematics lives here: the element geometry and</span>
 <span class="sd">    quadrature, the material and quadrature-point state, loads, mass, and result access.</span>
 <span class="sd">    A subclass adds the kinematics -- how strain and stress follow from the nodal displacements,</span>
-<span class="sd">    i.e. :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:</span>
+<span class="sd">    i.e. its operators in :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:</span>
 
 <span class="sd">    - :class:`~edelweissfe.elements.displacementelement.element.DisplacementElement`: small strain.</span>
 <span class="sd">    - :class:`~edelweissfe.elements.displacementtlelement.element.DisplacementTLElement`: finite</span>
@@ -302,6 +302,18 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_nodes</span> <span class="o">=</span> <span class="n">nodes</span>
         <span class="n">_nodesCoordinates</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">n</span><span class="o">.</span><span class="n">coordinates</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">])</span>  <span class="c1"># get node coordinates</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_nodesCoordinates</span> <span class="o">=</span> <span class="n">_nodesCoordinates</span><span class="o">.</span><span class="n">transpose</span><span class="p">()</span>  <span class="c1"># nodes given column-wise: x-coordinate - y-coordinate</span></div>
+
+
+<div class="viewcode-block" id="DisplacementElementBase.initializeElement">
+<a class="viewcode-back" href="../../../../model/elements.html#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.initializeElement">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">initializeElement</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Compute the Jacobian of the isoparametric map and its determinant at every quadrature point, from the</span>
+<span class="sd">        initial nodal coordinates. A subclass adds the operators of its kinematics."""</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">J</span> <span class="o">=</span> <span class="n">computeJacobian</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_xi</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_eta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zeta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nodesCoordinates</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nSpatialDimensions</span>
+        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="DisplacementElementBase.setProperties">
@@ -427,7 +439,7 @@
 
         <span class="n">N</span> <span class="o">=</span> <span class="n">computeNOperator</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_xi</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_eta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zeta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nSpatialDimensions</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">):</span>
-            <span class="n">P</span> <span class="o">-=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">N</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">load</span><span class="p">)</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span> <span class="o">*</span> <span class="n">lin</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weight</span><span class="p">[</span><span class="n">i</span><span class="p">]</span></div>
+            <span class="n">P</span> <span class="o">-=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">N</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">load</span><span class="p">)</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weight</span><span class="p">[</span><span class="n">i</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="DisplacementElementBase.computeConsistentMassMatrix">
@@ -444,7 +456,7 @@
         <span class="n">nDoFPerNode</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nDof</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">nNodes</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">):</span>
             <span class="c1"># compute element volume</span>
-            <span class="n">detJ</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="n">detJ</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
             <span class="c1"># compute mass matrix for element j in point i</span>
             <span class="n">N_</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">nSpatialDimensions</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nDof</span><span class="p">))</span>
             <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nNodes</span><span class="p">):</span>

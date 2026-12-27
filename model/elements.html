@@ -1651,8 +1651,8 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.getStateVars" title="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.getStateVars"><code class="xref py py-obj docutils literal notranslate"><span class="pre">getStateVars</span></code></a>()</p></td>
 <td><p>Return a copy of the converged quadrature-point state-variable buffer.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeElement</span></code>()</p></td>
-<td><p>Initalize the element to be ready for computing.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.initializeElement" title="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.initializeElement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeElement</span></code></a>()</p></td>
+<td><p>Compute the Jacobian of the isoparametric map and its determinant at every quadrature point, from the initial nodal coordinates.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">localEntriesOfBlock</span></code>()</p></td>
 <td><p>The local row and column of every value of the entity's block, in the order of the values.</p></td>
@@ -1867,6 +1867,13 @@ updated by the element.</p>
 <dd class="field-odd"><p><em>ndarray</em></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.initializeElement">
+<span class="sig-name descname"><span class="pre">initializeElement</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/elements/base/displacementelementbase.html#DisplacementElementBase.initializeElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.elements.base.displacementelementbase.DisplacementElementBase.initializeElement" title="Link to this definition"></a></dt>
+<dd><p>Compute the Jacobian of the isoparametric map and its determinant at every quadrature point, from the
+initial nodal coordinates. A subclass adds the operators of its kinematics.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2161,7 +2168,7 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <td><p>Return a copy of the converged quadrature-point state-variable buffer.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.elements.displacementelement.element.DisplacementElement.initializeElement" title="edelweissfe.elements.displacementelement.element.DisplacementElement.initializeElement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeElement</span></code></a>()</p></td>
-<td><p>Initalize the element to be ready for computing.</p></td>
+<td><p>Compute the Jacobians and the B operator, which stay constant in small strain.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">localEntriesOfBlock</span></code>()</p></td>
 <td><p>The local row and column of every value of the entity's block, in the order of the values.</p></td>
@@ -2263,7 +2270,7 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.elements.displacementelement.element.DisplacementElement.initializeElement">
 <span class="sig-name descname"><span class="pre">initializeElement</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/elements/displacementelement/element.html#DisplacementElement.initializeElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.elements.displacementelement.element.DisplacementElement.initializeElement" title="Link to this definition"></a></dt>
-<dd><p>Initalize the element to be ready for computing.</p>
+<dd><p>Compute the Jacobians and the B operator, which stay constant in small strain.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2578,7 +2585,7 @@ layout of <code class="docutils literal notranslate"><span class="pre">P</span><
 <td><p>Return a copy of the converged quadrature-point state-variable buffer, including the converged Green-Lagrange strain (<code class="docutils literal notranslate"><span class="pre">_Eold</span></code>) needed to resume the total-Lagrangian incremental-strain computation.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.elements.displacementtlelement.element.DisplacementTLElement.initializeElement" title="edelweissfe.elements.displacementtlelement.element.DisplacementTLElement.initializeElement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initializeElement</span></code></a>()</p></td>
-<td><p>Initalize the element to be ready for computing.</p></td>
+<td><p>Compute the Jacobians and the gradients of the shape functions, both in the initial configuration.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">localEntriesOfBlock</span></code>()</p></td>
 <td><p>The local row and column of every value of the entity's block, in the order of the values.</p></td>
@@ -2700,7 +2707,7 @@ incremental-strain computation.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.elements.displacementtlelement.element.DisplacementTLElement.initializeElement">
 <span class="sig-name descname"><span class="pre">initializeElement</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/elements/displacementtlelement/element.html#DisplacementTLElement.initializeElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.elements.displacementtlelement.element.DisplacementTLElement.initializeElement" title="Link to this definition"></a></dt>
-<dd><p>Initalize the element to be ready for computing.</p>
+<dd><p>Compute the Jacobians and the gradients of the shape functions, both in the initial configuration.</p>
 </dd></dl>
 
 <dl class="py method">

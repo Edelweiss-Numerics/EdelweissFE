@@ -385,8 +385,12 @@
 <span class="sd">    There, take a lower ``courant-number``, or shorter steps, since every step estimates anew. So the elements are</span>
 <span class="sd">    estimated anew when the mesh changes (a refinement) and at the start of every step, since a material property may</span>
 <span class="sd">    have changed with the step; not for a new numbering of the same mesh, and never within an increment loop that does</span>
-<span class="sd">    not change the mesh.</span>
+<span class="sd">    not change the mesh. A step resumed from a checkpoint is no new step: it continues with the estimate of its checkpoint</span>
+<span class="sd">    (:meth:`continueWithTheEstimateOfTheCheckpoint`), since the deformation it resumes at would give another one.</span>
 <span class="sd">    """</span>
+
+    <span class="c1">#: The elements' own critical time steps as last estimated, with the numbers of the elements.</span>
+    <span class="n">checkpointedState</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"_numbersOfTheElements"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="s2">"_criticalTimeStepOfElement"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"the finite elements"</span><span class="p">)</span>
@@ -397,8 +401,9 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
         <span class="c1">#: The version of the mesh the estimate is of (:attr:`~edelweissfe.models.topologypipeline.TopologyPipeline.version`).</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="c1">#: The elements and their critical time steps, as last estimated.</span>
+        <span class="c1">#: The elements, their numbers and their critical time steps, as last estimated.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheElements</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
         <span class="c1">#: The estimate from the bound of each degree of freedom (:meth:`estimateFromTheBoundOfEachDof`), and the</span>
         <span class="c1">#: numbering, the order of integration of the degrees of freedom and the multi-point constraints it is of.</span>
@@ -443,14 +448,55 @@
 <span class="sd">            The solution, which an element may need for its current deformation.</span>
 <span class="sd">        """</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">elementsWithNodalInertia</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
-            <span class="p">[</span><span class="n">element</span><span class="o">.</span><span class="n">computeCriticalTimeStepForExplicitDynamics</span><span class="p">(</span><span class="n">U</span><span class="p">[</span><span class="n">element</span><span class="p">])</span> <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span><span class="p">]</span>
-        <span class="p">)</span>
+        <span class="n">elements</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">elementsWithNodalInertia</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_takeTheEstimateOfEachElement</span><span class="p">(</span>
+            <span class="n">system</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="p">[</span><span class="n">element</span><span class="o">.</span><span class="n">computeCriticalTimeStepForExplicitDynamics</span><span class="p">(</span><span class="n">U</span><span class="p">[</span><span class="n">element</span><span class="p">])</span> <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">elements</span><span class="p">]</span>
+        <span class="p">)</span></div>
+
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">holdsTheEstimateOfACheckpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether a checkpoint gave the elements' critical time steps, and no discrete system has taken them up yet."""</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="o">.</span><span class="n">size</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+<div class="viewcode-block" id="CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">continueWithTheEstimateOfTheCheckpoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">system</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Take up the estimate of the checkpoint a step is resumed from, for its elements in the discrete system.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        system</span>
+<span class="sd">            The first discrete system of the resumed step, of the mesh of the checkpoint.</span>
+<span class="sd">        """</span>
+
+        <span class="n">criticalTimeStepOfNumber</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheElements</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="p">))</span>
+        <span class="n">elements</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">elementsWithNodalInertia</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_takeTheEstimateOfEachElement</span><span class="p">(</span>
+            <span class="n">system</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="p">[</span><span class="n">criticalTimeStepOfNumber</span><span class="p">[</span><span class="n">element</span><span class="o">.</span><span class="n">elNumber</span><span class="p">]</span> <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">elements</span><span class="p">]</span>
+        <span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_takeTheEstimateOfEachElement</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">system</span><span class="p">,</span> <span class="n">elements</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">criticalTimeSteps</span><span class="p">:</span> <span class="nb">list</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Take a new estimate from the critical time step of each element.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        system</span>
+<span class="sd">            The discrete system.</span>
+<span class="sd">        elements</span>
+<span class="sd">            Its elements.</span>
+<span class="sd">        criticalTimeSteps</span>
+<span class="sd">            Their critical time steps.</span>
+<span class="sd">        """</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_elements</span> <span class="o">=</span> <span class="n">elements</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_numbersOfTheElements</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">element</span><span class="o">.</span><span class="n">elNumber</span> <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">elements</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">criticalTimeSteps</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">topology</span><span class="o">.</span><span class="n">version</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_estimateFromTheBoundOfEachDof</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span><span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)))</span></div>
-
+        <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span><span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_criticalTimeStepOfElement</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)))</span>
 
 <div class="viewcode-block" id="CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">[docs]</a>

@@ -120,10 +120,13 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.estimate()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.isDue()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.reset()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.checkpointedState"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.checkpointedState</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepWithThePenaltyConstraints</span></code></a><ul>
@@ -558,7 +561,8 @@ true limit; the assumption fails where elements are compressed far at finite str
 where their material stiffens with the deformation: a hyperelastic solid in compression, a compacting material. There,
 take a lower <code class="docutils literal notranslate"><span class="pre">courant-number</span></code>, or shorter steps, since every step estimates anew. The elements are estimated anew
 after a refinement, and at the start of every step, since a material property may have changed with the step
-(<code class="docutils literal notranslate"><span class="pre">changeMaterialProperty</span></code>).</p>
+(<code class="docutils literal notranslate"><span class="pre">changeMaterialProperty</span></code>). A step resumed from a checkpoint continues with the estimate the checkpoint holds: a new one,
+at the deformation the step is resumed at, would give other time increments than the uninterrupted run takes.</p>
 <p><strong>The particles: when the margin may be used up</strong>
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>). Their estimate depends
 on their state: on their lumped masses, which change as they move over the nodes of the kernel functions, and on their
@@ -1053,10 +1057,13 @@ where their material stiffens with the deformation (a hyperelastic solid in comp
 There, take a lower <code class="docutils literal notranslate"><span class="pre">courant-number</span></code>, or shorter steps, since every step estimates anew. So the elements are
 estimated anew when the mesh changes (a refinement) and at the start of every step, since a material property may
 have changed with the step; not for a new numbering of the same mesh, and never within an increment loop that does
-not change the mesh.</p>
+not change the mesh. A step resumed from a checkpoint is no new step: it continues with the estimate of its checkpoint
+(<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint"><code class="xref py py-meth docutils literal notranslate"><span class="pre">continueWithTheEstimateOfTheCheckpoint()</span></code></a>), since the deformation it resumes at would give another one.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Attributes<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">holdsTheEstimateOfACheckpoint</span></code></a></dt><dd><p>Whether a checkpoint gave the elements’ critical time steps, and no discrete system has taken them up yet.</p>
+</dd>
 <dt><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfAPart.value" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfAPart.value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">value</span></code></a></dt><dd><p>The critical time step of the part as last estimated, not scaled by a courant number; infinite before the first estimate, and for a model without such a part.</p>
 </dd>
 </dl>
@@ -1065,23 +1072,37 @@ not change the mesh.</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate</span></code></a>(system, U)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">continueWithTheEstimateOfTheCheckpoint</span></code></a>(system)</p></td>
+<td><p>Take up the estimate of the checkpoint a step is resumed from, for its elements in the discrete system.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate</span></code></a>(system, U)</p></td>
 <td><p>Estimate the critical time step of the elements of the discrete system (<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.elementsWithNodalInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.elementsWithNodalInertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">elementsWithNodalInertia</span></code></a>): the smallest of the elements' own.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimateFromTheBoundOfEachDof</span></code></a>(system, ...[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimateFromTheBoundOfEachDof</span></code></a>(system, ...[, ...])</p></td>
 <td><p>The last estimate in the form the penalty constraints add to: at each degree of freedom of the elements, the bound of its squared frequency, the largest squared frequency of the elements there, <span class="math notranslate nohighlight">\(\omega_i^2 = \max_{e \ni i} (2 / \Delta t_e)^2\)</span>, and whether it is integrated by central differences: the elements bound no rate of a degree of freedom integrated by forward Euler (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></code></a>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget</span></code>()</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget</span></code>()</p></td>
 <td><p>Forget the last estimate, without counting an estimate: the model has no such part any more, e.g. the discrete system has lost its last penalty constraint.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue"><code class="xref py py-obj docutils literal notranslate"><span class="pre">isDue</span></code></a>(system)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue"><code class="xref py py-obj docutils literal notranslate"><span class="pre">isDue</span></code></a>(system)</p></td>
 <td><p>Whether the mesh is not the one of the last estimate.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reset</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reset</span></code></a>()</p></td>
 <td><p>Forget the estimate, at the start of every step: a material property may have changed with the step.</p></td>
 </tr>
 </tbody>
 </table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint">
+<span class="sig-name descname"><span class="pre">continueWithTheEstimateOfTheCheckpoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.continueWithTheEstimateOfTheCheckpoint" title="Link to this definition"></a></dt>
+<dd><p>Take up the estimate of the checkpoint a step is resumed from, for its elements in the discrete system.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>system</strong> – The first discrete system of the resumed step, of the mesh of the checkpoint.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate">
 <span class="sig-name descname"><span class="pre">estimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">U</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepOfTheElements.estimate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate" title="Link to this definition"></a></dt>
@@ -1155,6 +1176,18 @@ Euler or not at all.</p></li>
 <span class="sig-name descname"><span class="pre">reset</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepOfTheElements.reset"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.reset" title="Link to this definition"></a></dt>
 <dd><p>Forget the estimate, at the start of every step: a material property may have changed with the step. The next
 estimate is due at once.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.checkpointedState">
+<span class="sig-name descname"><span class="pre">checkpointedState</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'_criticalTimeStepOfElement':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;,</span> <span class="pre">'_numbersOfTheElements':</span> <span class="pre">&lt;class</span> <span class="pre">'numpy.ndarray'&gt;}</span></span><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.checkpointedState" title="Link to this definition"></a></dt>
+<dd><p>The elements’ own critical time steps as last estimated, with the numbers of the elements.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">holdsTheEstimateOfACheckpoint</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.holdsTheEstimateOfACheckpoint" title="Link to this definition"></a></dt>
+<dd><p>Whether a checkpoint gave the elements’ critical time steps, and no discrete system has taken them up yet.</p>
 </dd></dl>
 
 </dd></dl>

@@ -168,9 +168,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">lin</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.base.displacementelementbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplacementElementBase</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.displacementelement._elementcomputationmatrices</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">computeJacobian</span><span class="p">,</span>
-<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.elements.displacementtlelement._elementcomputationmatrices</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">computeBOperator</span><span class="p">,</span>
     <span class="n">computeDeformationGradient</span><span class="p">,</span>
@@ -275,14 +272,10 @@
 
 <div class="viewcode-block" id="DisplacementTLElement.initializeElement">
 <a class="viewcode-back" href="../../../../model/elements.html#edelweissfe.elements.displacementtlelement.element.DisplacementTLElement.initializeElement">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">initializeElement</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-    <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Initalize the element to be ready for computing."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">initializeElement</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Compute the Jacobians and the gradients of the shape functions, both in the initial configuration."""</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">J</span> <span class="o">=</span> <span class="n">computeJacobian</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_xi</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_eta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zeta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nodesCoordinates</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nSpatialDimensions</span>
-        <span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">initializeElement</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nablaN</span> <span class="o">=</span> <span class="n">computeNablaN</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_xi</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_eta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zeta</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nNodes</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nSpatialDimensions</span>
         <span class="p">)</span></div>
@@ -365,7 +358,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_isHyperelastic</span><span class="p">:</span>
             <span class="n">B</span> <span class="o">=</span> <span class="n">computeBOperator</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_F</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nablaN</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nNodes</span><span class="p">,</span> <span class="n">dim</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">):</span>
-            <span class="n">detJ</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="n">detJ</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
             <span class="c1"># get stress (PK2) and strain</span>
             <span class="n">stress</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">assignCurrentStateVars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">12</span><span class="p">:])</span>
@@ -446,7 +439,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_isHyperelastic</span><span class="p">:</span>
             <span class="n">B</span> <span class="o">=</span> <span class="n">computeBOperator</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_F</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nablaN</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nNodes</span><span class="p">,</span> <span class="n">dim</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">):</span>
-            <span class="n">detJ</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="n">detJ</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
             <span class="c1"># get stress (PK2) and strain</span>
             <span class="n">stress</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">material</span><span class="o">.</span><span class="n">assignCurrentStateVars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">12</span><span class="p">:])</span>
@@ -506,7 +499,7 @@
 
         <span class="n">energy</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_nInt</span><span class="p">):</span>
-            <span class="n">detJ</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">J</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="n">detJ</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">detJ</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
             <span class="n">energy</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stateVarsTemp</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">6</span><span class="p">:</span><span class="mi">12</span><span class="p">]</span> <span class="o">*</span> <span class="n">detJ</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weight</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
 
         <span class="k">return</span> <span class="n">energy</span></div>
