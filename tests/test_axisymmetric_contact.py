@@ -823,20 +823,21 @@ def test_the_critical_time_step_of_an_axisymmetric_tie_is_estimated_below_the_ex
         assert solver._criticalTimeStepWithThePenaltyConstraints.value < solver._criticalTimeStepOfTheElements.value
 
 
-def _explicitContactDeck(directory: Path, maxNumInc: int, extra: str = "") -> Path:
-    """Two rings of CAX8R elements over the annulus 1 <= r <= 2, the upper one pushed onto the lower one under ``NED``,
+def _explicitContactDeck(directory: Path, elType: str, follow: bool, maxNumInc: int, extra: str = "") -> Path:
+    """Two rings of elements over the annulus 1 <= r <= 2, the upper one pushed onto the lower one under ``NED``,
     with a throttled contact search; the step is longer than ``maxNumInc`` increments, the gap closes within the first
     few dozen."""
 
     deck = f"""
-{_MATERIAL["CAX8R"]}
+{_MATERIAL[elType]}
 *job, name=axisymmetricContactRestart, domain=axisymmetric
 *solver, solver=NED, name=theSolver
 courant-number=0.8
 output-frequency=5
 contact-update-frequency=7
-{_ring("lower", (1, 0), (1, 0.5), (2, 1), "CAX8R")}
-{_ring("upper", (1, 0.501), (1, 0.5), (3, 1), "CAX8R")}
+follow-critical-time-step={follow}
+{_ring("lower", (1, 0), (1, 0.5), (2, 1), elType)}
+{_ring("upper", (1, 0.501), (1, 0.5), (3, 1), elType)}
 {_facets("upper_bottom", "slaveSurf")}
 {_facets("lower_top", "masterSurf")}
 {_section("lower_all", "upper_all")}
@@ -858,19 +859,24 @@ def _fieldsOf(path: Path) -> dict:
     return {(name, entry): np.array(field[entry]) for name, field in model.nodeFields.items() for entry in "UP"}
 
 
-def test_a_resumed_axisymmetric_explicit_contact_is_bitwise_the_uninterrupted_one(marmotAxisymmetricElements, tmp_path):
+@pytest.mark.parametrize("follow", [False, True])
+@pytest.mark.parametrize("elType", ["CAX8R", "CX8RUL"])
+def test_a_resumed_axisymmetric_explicit_contact_is_bitwise_the_uninterrupted_one(
+    marmotAxisymmetricElements, tmp_path, elType, follow
+):
     """The areas of the points are geometry, rebuilt with the model; the frozen projection is adopted from the
-    checkpoint, as in a plane model. With elements whose critical time step does not depend on their state (CAX8R), so
-    that the resumed run takes the time increments of the uninterrupted one."""
+    checkpoint, as in a plane model. The critical time step of the finite strain element CX8RUL depends on its deformation:
+    the resumed run takes the time increments of the uninterrupted one only because it continues with the estimate the
+    checkpoint holds, with the time increment lowered only and with one that follows the critical time step."""
 
     nFull, nTruncated = 120, 90
-    reference = _fieldsOf(_explicitContactDeck(tmp_path, nFull))
+    reference = _fieldsOf(_explicitContactDeck(tmp_path, elType, follow, nFull))
     writer = (
         f"*output, type=restart, name=restart\nwriteInterval=1, baseName={tmp_path / 'ckpt'}, numberOfFilesToKeep=1"
     )
-    _fieldsOf(_explicitContactDeck(tmp_path, nTruncated, writer))
+    _fieldsOf(_explicitContactDeck(tmp_path, elType, follow, nTruncated, writer))
     (checkpoint,) = tmp_path.glob("ckpt_*.h5")
-    resumed = _fieldsOf(_explicitContactDeck(tmp_path, nFull, f"*restart, readFrom={checkpoint}"))
+    resumed = _fieldsOf(_explicitContactDeck(tmp_path, elType, follow, nFull, f"*restart, readFrom={checkpoint}"))
 
     assert np.abs(reference["displacement", "U"]).max() > 0.0
     for key, values in reference.items():

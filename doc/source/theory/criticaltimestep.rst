@@ -415,7 +415,8 @@ true limit; the assumption fails where elements are compressed far at finite str
 where their material stiffens with the deformation: a hyperelastic solid in compression, a compacting material. There,
 take a lower ``courant-number``, or shorter steps, since every step estimates anew. The elements are estimated anew
 after a refinement, and at the start of every step, since a material property may have changed with the step
-(``changeMaterialProperty``).
+(``changeMaterialProperty``). A step resumed from a checkpoint continues with the estimate the checkpoint holds: a new one,
+at the deformation the step is resumed at, would give other time increments than the uninterrupted run takes.
 
 **The particles: when the margin may be used up**
 (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`). Their estimate depends
