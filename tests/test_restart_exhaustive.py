@@ -916,9 +916,9 @@ def _components(model, step, directory: Path) -> dict:
         components |= {"{:} {:}".format(actionType, name): a for name, a in actions.items()}
     return {
         key: {
-            name: _plainValue(value, str(directory))
+            name: form
             for name, value in vars(component).items()
-            if name not in _NOT_STATE and _plainValue(value, str(directory)) is not None
+            if name not in _NOT_STATE and (form := _plainValue(value, str(directory))) is not None
         }
         for key, component in components.items()
     }

@@ -307,17 +307,28 @@ def _closestFacetCandidatesScalar(queryPoints, facetCoords, searchDistance):
     return candidates
 
 
-def _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, closestPoint):
-    """The pair-by-pair selection: the first strict minimum over each point's candidates."""
+def _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, closestPoints, closestPoint):
+    """The selection point by point: the first minimum over the point's candidates, in their order. A point without
+    candidates selects none.
 
+    A point's candidates are evaluated together (``closestPoints``), which does not change a pair's result (see
+    above); the first pair of each point is evaluated by the single-pair function (``closestPoint``) as well."""
+
+    facetCoords = np.asarray(facetCoords, dtype=float)
     selection = []
-    for p, candidates in enumerate(candidatesPerPoint):
-        bestFacet, bestWeights, bestDistance = None, None, np.inf
-        for i in candidates:
-            weights, distance = closestPoint(queryPoints[p], *facetCoords[i])
-            if distance < bestDistance:
-                bestFacet, bestWeights, bestDistance = i, weights, distance
-        selection.append((bestFacet, bestWeights, bestDistance))
+    for point, candidates in zip(queryPoints, candidatesPerPoint):
+        if not candidates:
+            selection.append((None, None, np.inf))
+            continue
+        facets = facetCoords[candidates]
+        weights, distances = closestPoints(np.tile(point, (len(candidates), 1)), *facets.swapaxes(0, 1))
+
+        singleWeights, singleDistance = closestPoint(point, *facets[0])
+        _assertBitIdentical(weights[0], singleWeights)
+        _assertBitIdentical(distances[0], singleDistance)
+
+        first = np.argmin(distances)  # the first one, if several are equal
+        selection.append((candidates[first], weights[first], distances[first]))
     return selection
 
 
@@ -347,7 +358,7 @@ def test_closest_facets_selects_the_first_strict_minimum(searchDistance):
     assert candidatesPerPoint == _closestFacetCandidatesScalar(queryPoints, facetCoords, searchDistance)
 
     closestFacet, closestWeights, closestDistance = closestFacets(queryPoints, facetCoords, candidatesPerPoint)
-    expected = _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, tria3ClosestPoint)
+    expected = _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, tria3ClosestPoints, tria3ClosestPoint)
     for p, (bestFacet, bestWeights, bestDistance) in enumerate(expected):
         if bestFacet is None:
             assert closestFacet[p] == -1 and closestDistance[p] == np.inf
@@ -365,7 +376,7 @@ def test_closest_facets_in_2d_and_without_candidates():
     candidatesPerPoint[0] = []
 
     closestFacet, closestWeights, closestDistance = closestFacets(queryPoints, facetCoords, candidatesPerPoint)
-    expected = _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, line2ClosestPoint)
+    expected = _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, line2ClosestPoints, line2ClosestPoint)
     assert closestFacet[0] == -1 and closestDistance[0] == np.inf
     for p, (bestFacet, bestWeights, bestDistance) in enumerate(expected[1:], start=1):
         assert closestFacet[p] == bestFacet

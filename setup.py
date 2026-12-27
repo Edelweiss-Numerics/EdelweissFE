@@ -73,6 +73,10 @@ marmot_dir = expanduser(os.environ.get("MARMOT_INSTALL_DIR", native_prefix))
 marmot_install_dir_file = "marmot_install_dir.txt"
 mkl_include = expanduser(os.environ.get("MKL_INCLUDE_DIR", join(native_prefix, "include")))
 eigen_include = expanduser(os.environ.get("EIGEN_INCLUDE_DIR", join(native_prefix, "include", "eigen3")))
+build_jobs = os.environ.get("EDELWEISSFE_BUILD_JOBS", str(os.process_cpu_count() or 1))
+if not build_jobs.isdigit() or int(build_jobs) < 1:
+    raise ValueError(f"EDELWEISSFE_BUILD_JOBS must be a positive integer, not {build_jobs!r}")
+build_jobs = int(build_jobs)
 # AMGCL specifically defaults to no arch flags (see the comment at its Extension below) but
 # still honors an explicit EDELWEISSFE_ARCH_FLAGS override, consistent with every other
 # extension above -- only the *default* differs, not the override mechanism.
@@ -84,6 +88,8 @@ print("MKL include directory (overwrite via environment var. MKL_INCLUDE_DIR):")
 print(mkl_include)
 print("Eigen include directory (overwrite via environment var. EIGEN_INCLUDE_DIR):")
 print(eigen_include)
+print("Extensions compiled at once (overwrite via environment var. EDELWEISSFE_BUILD_JOBS, or -j N):")
+print(build_jobs)
 print("Architecture compile flags (overwrite via environment var. EDELWEISSFE_ARCH_FLAGS):")
 print(arch_flags)
 print("AMGCL architecture compile flags (overwrite via the same environment variable; defaults to none, see below):")
@@ -253,7 +259,9 @@ print("Gather the AMGCL interface")
 # No arch flags by default: -march=native measured ~40% SLOWER here on Skylake-SP, where AMGCL's
 # sustained 512-bit inner loops trigger that generation's package-wide AVX-512 downclock. Set
 # EDELWEISSFE_ARCH_FLAGS explicitly to opt in.
-extensions += [
+# First in the list, since the extensions start to compile in this order and AMGCL's takes the longest: the others are
+# compiled next to it, not before it.
+extensions = [
     Extension(
         "*",
         sources=["edelweissfe/linsolve/amgcl/amgcl.pyx"],
@@ -275,7 +283,7 @@ extensions += [
         extra_compile_args=([] if is_windows else ["-std=c++14"]) + compile_flags(openmp=True, arch=amgcl_arch_flags),
         extra_link_args=link_flags(openmp=True),
     )
-]
+] + extensions
 
 print("Gather the KLU interface")
 extensions += [
@@ -312,21 +320,35 @@ print("Now compile!")
 
 
 class optional_build_ext(build_ext):
-    def build_extensions(self):
-        self.successful_extensions = []
+    """Compiles the extensions side by side, as many at once as EDELWEISSFE_BUILD_JOBS or ``-j N`` say. Each of them
+    may fail on its own: the package then lacks what it provides."""
 
+    def finalize_options(self):
+        super().finalize_options()
+        self.parallel = self.parallel or build_jobs
+
+    def build_extensions(self):
+        self.errors = {}
+        super().build_extensions()
+
+        self.successful_extensions = []
         for ext in self.extensions:
-            try:
-                self.build_extension(ext)
+            if ext.name in self.errors:
+                print(f"[FAIL] Could not build {ext.name}: {self.errors[ext.name]}")
+            else:
                 self.successful_extensions.append(ext.name)
                 print(f"[OK] Built extension: {ext.name}")
-            except Exception as e:
-                print(f"[FAIL] Could not build {ext.name}: {e}")
 
         self.write_package_file("built_extensions.log", "\n".join(self.successful_extensions) + "\n")
         # The Marmot installation the extensions were built against. On Windows, edelweissfe/__init__.py adds its
         # bin directory to the DLL search path, the counterpart of the runtime library path baked in elsewhere.
         self.write_package_file(marmot_install_dir_file, os.path.abspath(marmot_dir) + "\n")
+
+    def build_extension(self, ext):
+        try:
+            super().build_extension(ext)
+        except Exception as e:
+            self.errors[ext.name] = e
 
     def write_package_file(self, name, content):
         """Write a generated file into the package, both in the source tree and in the build directory."""
