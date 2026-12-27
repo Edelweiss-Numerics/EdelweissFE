@@ -713,7 +713,7 @@ def test_the_re_equilibration_after_a_model_change_holds_the_controlled_quantity
         if step.timeStepper.numberOfIncrementsDone() == changeBeforeIncrement and not isRetry:
             # the cantilever presses on the floor at y = -0.1
             assert tipDisplacement(model) < -0.1
-            model.constraints["floor"].penalty *= 4.0
+            model.constraints["floor"].law.penalty *= 4.0
             self._change = Change.MESH
 
     def solveIncrement(self, U_n, dU, P, K, stepActions, model, timeStep, *args):

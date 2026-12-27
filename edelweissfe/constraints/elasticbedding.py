@@ -252,10 +252,9 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
             raise ValueError(
                 f"Constraint '{name}': tangentialModulus must not be negative, not {configuration.tangentialModulus}."
             )
-        self.normalModulus = configuration.normalModulus
         self.tangentialModulus = configuration.tangentialModulus
         self.tension = configuration.tension
-        self.normalLaw = BeddingLaw() if self.tension else TensionlessBeddingLaw()
+        self.normalLaw = (BeddingLaw if self.tension else TensionlessBeddingLaw)(configuration.normalModulus)
         self._fixedNormal = self._parseNormal(configuration.normal)
 
         refusePointsMadeForAnotherKindOfModel(contactPoints, model, name)
@@ -263,7 +262,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         self._locateAllPoints()
 
         journal.message(
-            f"elastic bedding '{name}': {self.slave.describe()}, k_n={self.normalModulus}, "
+            f"elastic bedding '{name}': {self.slave.describe()}, k_n={self.normalLaw.penalty}, "
             f"k_t={self.tangentialModulus}, tension={self.tension}",
             self.identification,
         )
@@ -370,7 +369,6 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
             normals = np.broadcast_to(self._fixedNormal, (nPoints, self.nDim))
         self._groundNormals = -normals
         self._tangents = np.array([tangentDirections(normal) for normal in normals])
-        self._normalStiffness = self.normalModulus * self.slave.areas
         self._tangentialStiffness = self.tangentialModulus * self.slave.areas
 
         # The results of the last evaluation, per point.
@@ -430,7 +428,7 @@ class Constraint(ForcesOnlyExplicitEvaluation, ConstraintBase, MeshDependent):
         """
 
         gaps = rowDot(self._groundNormals, displacements)
-        springs = self.normalLaw.springs(self._normalStiffness, gaps, self._groundNormals)
+        springs = self.normalLaw.springs(self.slave.areas, gaps, self._groundNormals)
         if not springs or self.tangentialModulus == 0.0:
             return springs
 

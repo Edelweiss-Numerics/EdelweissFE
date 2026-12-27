@@ -117,6 +117,23 @@ def test_the_bound_holds_the_tangent_of_a_slipping_node():
     assert np.all(bound >= ofTheTangent * (1 - 1e-12))
 
 
+def test_the_bound_over_an_increment_that_deepens_the_contact_holds_the_tangent_of_a_slipping_node():
+    """A node that slips now sticks at the smallest gap of the next increment, where the cone is three times as wide.
+    The bound over that increment still holds the tangent now, with the coupling of slipping."""
+
+    constraint = _nodeToSurfaceContact(sliding="small", mu=0.3, tangentPenalty=2.0e4)
+    dU = _slaveMovedBy(constraint, np.array([0.01, 0.0, 0.005]))
+    _, ofTheTangent = _bounds(constraint, dU, dU)
+    timeStep = TimeStep(1, 0.1, 0.1, 0.1, 0.1, 0.1)
+    deeper = _slaveMovedBy(constraint, np.array([0.0, 0.1, 0.0]))
+    weights = np.random.default_rng(3).uniform(0.5, 2.0, constraint.nDof)
+    bound = np.zeros(constraint.nDof)
+    constraint.addBoundOfAbsoluteStiffnessTimes(
+        dU, dU, weights, bound, timeStep, NextIncrement(deeper, np.zeros_like(dU), timeStep)
+    )
+    assert np.all(bound >= ofTheTangent * (1 - 1e-12))
+
+
 @pytest.mark.parametrize("contactType", ["linear", "quadratic"])
 def test_with_finite_sliding_the_bound_holds_the_geometric_stiffness(contactType):
     """With finite sliding the tangent adds the geometric stiffness, the normal force times the second derivative of
@@ -160,3 +177,24 @@ def test_over_the_next_increment_a_node_that_could_close_has_its_springs(mu):
     np.testing.assert_allclose(accelerating, atTheEnd, rtol=1e-12)
     assert not boundOver(NextIncrement(slaveMovedUpBy(0.02), zero, timeStep)).any()
     assert not boundOver(NextIncrement(slaveMovedUpBy(-0.1), zero, timeStep)).any()
+
+
+def test_slip_dissipates_mu_N_times_the_slip():
+    """Slid by ``D`` in ten increments, every node slips by :math:`D - \\mu p / k_T`: the friction dissipates
+    :math:`\\mu N` times that. An iterate that is not accepted, and an increment that is accepted twice, add nothing."""
+
+    mu, tangentPenalty, D = 0.3, 2.0e4, 0.1
+    constraint = _nodeToSurfaceContact(sliding="small", mu=mu, tangentPenalty=tangentPenalty)
+    dU = _slaveMovedBy(constraint, np.array([0.1 * D, 0.0, 0.0]))
+    for increment in range(1, 11):
+        for iterate in (7.0 * dU, dU):
+            constraint.computeKernels(
+                (increment - 1) * dU + iterate, iterate, np.zeros(constraint.nDof), None, TimeStep(1, 0, 0, 0, 0, 0)
+            )
+        constraint.acceptLastState()
+        constraint.acceptLastState()
+    normalForce = -constraint.totalNormalForce
+    pressure = normalForce / constraint.tributaryAreas.sum()
+    np.testing.assert_allclose(
+        constraint.dissipatedEnergy, mu * normalForce * (D - mu * pressure / tangentPenalty), rtol=1e-12
+    )

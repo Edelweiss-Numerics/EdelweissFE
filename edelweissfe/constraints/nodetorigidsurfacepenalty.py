@@ -135,11 +135,10 @@ class Constraint(ConstraintBase, MeshDependent):
         self._field = configuration.field
         self.sizeField = getFieldSize(self._field, model.domainSize)
         self.component = configuration.component
-        self.penalty = configuration.penalty
         self.value = configuration.value
         self.direction = configuration.direction
 
-        self.law = penaltyLaw(configuration.contactType)
+        self.law = penaltyLaw(configuration.contactType, configuration.penalty)
 
         self._nSetName = nSet.name
         self._lastSeenTopologyVersion = model.topology.version
@@ -217,8 +216,8 @@ class Constraint(ConstraintBase, MeshDependent):
         active_gaps = gap[active_mask]
 
         # active_gaps is the penetration, positive in contact; the penalty law takes the gap,
-        # negative in contact, and returns the (negative) normal force
-        normalForce, stiffness = self.law.normalForce(self.penalty, -active_gaps)
+        # negative in contact, and returns the (negative) normal force; every node stands for a unit area
+        normalForce, stiffness = self.law.normalForce(1.0, -active_gaps)
         force_magnitude = -normalForce
 
         # the boundary pushes the nodes back, against direction; P is the negative of that force
