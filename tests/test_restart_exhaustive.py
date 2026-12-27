@@ -182,7 +182,9 @@ slaveSurface=tieSlave_facets, masterSurface=tieMaster_facets
 _PLASTIC_BEAM = """
 *material, name=VonMises, id=vonmises
 2.0e4, 0.25, 15.0, 100.0, 10.0, 100.0, 1.0e-3
-""" + _BEAM_GEOMETRY.replace("material=linearelastic", "material=vonmises")
+""" + _BEAM_GEOMETRY.replace(
+    "material=linearelastic", "material=vonmises"
+)
 
 #: A penalty constraint (no scalar variables) on a node set that live AMR refines: the top face's
 #: z-displacements are kept equal. The node set grows with every refinement of a top-face element.
@@ -244,7 +246,8 @@ searchDistance=2.0, sliding=small, mu=0.3, tangentPenalty={tangentPenalty}
 #: The same blocks in the integrated facet contact, whose contact points carry the friction (Coulomb friction with large
 #: sliding).
 _FACET_CONTACT = (
-    _DEFORMABLE_CONTACT.split("*constraint")[0] + """*constraint, name=contact, type=surfaceToDeformableSurfacePenalty
+    _DEFORMABLE_CONTACT.split("*constraint")[0]
+    + """*constraint, name=contact, type=surfaceToDeformableSurfacePenalty
 slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty={contactPenalty}, type=quadratic,
 searchDistance=2.0, mu=0.3, tangentPenalty={tangentPenalty}
 """
@@ -320,8 +323,11 @@ _LOADS_PRESS_AND_DRAG = """
 
 #: The step-1 loads of the modelupdate scenario: the bend, and the penalty constraint switched off by
 #: a modelupdate at the start of step 1. Step 2 must still run without it.
-_LOADS_BEND_AND_DEACTIVATE = _LOADS_BEND + """>>modelupdate, update='model.constraints["topFaceEqualZ"].active=False'
+_LOADS_BEND_AND_DEACTIVATE = (
+    _LOADS_BEND
+    + """>>modelupdate, update='model.constraints["topFaceEqualZ"].active=False'
 """
+)
 
 #: The bend by a load at the right end, scaled by the load parameter of the arc length method, which the right end's
 #: displacement controls.
@@ -709,7 +715,9 @@ def _export(directory: Path) -> str:
     return """
 *fieldOutput
 >>perNode, nSet=beam_right, field=displacement, result=U, name=exportU, export={:}, f(x)='np.mean(x, axis=0)', saveHistory=True
-""".format(directory / "exportU")
+""".format(
+        directory / "exportU"
+    )
 
 
 def _run(path: Path, text: str):
