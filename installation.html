@@ -297,6 +297,8 @@ elsewhere.</p>
 on processors like the one it was compiled on. For builds that must run elsewhere, e.g. container images or packages,
 set <code class="docutils literal notranslate"><span class="pre">EDELWEISSFE_ARCH_FLAGS</span></code> (e.g. <code class="docutils literal notranslate"><span class="pre">-march=x86-64-v3</span></code>, or empty for none). The compile flags are defined in
 <code class="docutils literal notranslate"><span class="pre">edelweissfe.utils.extensionbuild</span></code>, which downstream packages (EdelweissMeshfree) use for their own extensions.</p>
+<p>The extensions are compiled side by side, as many at once as there are cores. To compile fewer at once, e.g. on a
+shared machine or one with little memory, set <code class="docutils literal notranslate"><span class="pre">EDELWEISSFE_BUILD_JOBS</span></code> (e.g. <code class="docutils literal notranslate"><span class="pre">2</span></code>).</p>
 </section>
 <section id="developing">
 <h2>Developing<a class="headerlink" href="#developing" title="Link to this heading"></a></h2>
