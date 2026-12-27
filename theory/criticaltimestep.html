@@ -93,7 +93,10 @@
 <li class="toctree-l2"><a class="reference internal" href="#what-the-estimate-does-not-see">What the estimate does not see</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#when-an-estimate-is-taken-anew">When an estimate is taken anew</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#module-edelweissfe.solvers.base.criticaltimestep">The code</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimate</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimate</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimate.includesADampingOfTheInternalForce</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep"><code class="docutils literal notranslate"><span class="pre">CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep()</span></code></a></li>
 </ul>
@@ -217,9 +220,10 @@ without bound. The whole system is stable if its highest mode is:</p>
 \[\Delta t \le \Delta t_\mathrm{crit} = \frac{2}{\omega_\mathrm{max}}, \qquad
 \omega_\mathrm{max}^2 = \lambda_\mathrm{max}(\boldsymbol{M}^{-1}\boldsymbol{K}) .\]</div>
 <p>The damping does not lower this limit in <code class="docutils literal notranslate"><span class="pre">NED</span></code>, which takes the damping force with the mean of the velocities before
-and after the update. A field with a damping but no inertia (a first-order nonlocal field) is integrated by forward
-Euler, <span class="math notranslate nohighlight">\(\boldsymbol{C}\dot{\boldsymbol{u}} + \boldsymbol{K}\boldsymbol{u} = \boldsymbol{0}\)</span>, stable for
-<span class="math notranslate nohighlight">\(\Delta t \le 2/\lambda_\mathrm{max}(\boldsymbol{C}^{-1}\boldsymbol{K})\)</span>.</p>
+and after the update. (The stabilization of V-NSNI particles does, a damping inside their internal force: see “The
+damping in the internal force of the particles” below.) A field with a damping but no inertia (a first-order nonlocal
+field) is integrated by forward Euler, <span class="math notranslate nohighlight">\(\boldsymbol{C}\dot{\boldsymbol{u}} + \boldsymbol{K}\boldsymbol{u} =
+\boldsymbol{0}\)</span>, stable for <span class="math notranslate nohighlight">\(\Delta t \le 2/\lambda_\mathrm{max}(\boldsymbol{C}^{-1}\boldsymbol{K})\)</span>.</p>
 </section>
 <section id="why-bounds-not-eigenvalues">
 <h2>Why bounds, not eigenvalues<a class="headerlink" href="#why-bounds-not-eigenvalues" title="Link to this heading"></a></h2>
@@ -275,10 +279,22 @@ third value joins the minimum (below). It is not the constraints’ own: it is t
 the constraints’ rows added at the degrees of freedom they couple, never above the parts’ own estimates
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepWithThePenaltyConstraints</span></code></a> says why the minimum
 with the parts is kept all the same).</p>
-<p>The particles’ estimate has one factor of its own, below one, which is not a safety factor but part of what it
-estimates: their stabilization (NSNI) acts on the increment, so their explicit scheme is not exactly the central
-difference method with their tangent, and it was measured to be stable up to a fraction of the tangent’s limit
-(EdelweissMeshfree, <code class="docutils literal notranslate"><span class="pre">STABLE_FRACTION_OF_THE_TANGENT_LIMIT</span></code>).</p>
+<p><strong>The damping in the internal force of the particles.</strong> The stabilization of V-NSNI particles is a damping: it is a
+part of their internal force, formed from the velocity of the increment just taken,
+<span class="math notranslate nohighlight">\(\boldsymbol{v}_{n-1/2}\)</span>, and acts on the velocity <span class="math notranslate nohighlight">\(\boldsymbol{v}_{n+1/2}\)</span>. Unlike the damping <code class="docutils literal notranslate"><span class="pre">NED</span></code>
+takes with the mean of the two, it lowers the stability limit. With the mass-scaled stiffness <span class="math notranslate nohighlight">\(\boldsymbol{K}\)</span> and
+damping <span class="math notranslate nohighlight">\(\boldsymbol{C}\)</span>, the mode that changes its sign from increment to increment neither grows nor decays for</p>
+<div class="math notranslate nohighlight">
+\[\lambda_\mathrm{max}\left(\Delta t^2\, \boldsymbol{K} + 2 \Delta t\, \boldsymbol{C}\right) = 4 ,\]</div>
+<p>which is <span class="math notranslate nohighlight">\(2/\omega_\mathrm{max}\)</span> without the damping, and <span class="math notranslate nohighlight">\(2/\lambda_\mathrm{max}(\boldsymbol{C})\)</span> where the
+damping dominates. The particles bound the row sums of <span class="math notranslate nohighlight">\(|\boldsymbol{K}|\)</span> and <span class="math notranslate nohighlight">\(|\boldsymbol{C}|\)</span> separately,
+in one pass, so this equation is solved for <span class="math notranslate nohighlight">\(\Delta t\)</span> and no time increment has to be assumed in the estimate.
+The rows of a penalty constraint add to those of <span class="math notranslate nohighlight">\(\boldsymbol{K}\)</span>.</p>
+<p>This damping grows with the square of the second gradients of the shape functions. Where a body is stretched so far that
+a particle loses its cover of kernel functions, they grow without bound within a few increments, and the critical time
+step, which falls with the inverse of the damping, collapses with them. No assumed fall per increment follows that, so
+particles with such a damping are estimated in every increment (see “When an estimate is taken anew”). A support that is
+wide enough for the stretch avoids the state itself.</p>
 </section>
 <section id="penalty-constraints">
 <h2>Penalty constraints<a class="headerlink" href="#penalty-constraints" title="Link to this heading"></a></h2>
@@ -524,8 +540,6 @@ stays outside the estimate.</p></li>
 <li><p><strong>The tangent of a rate-dependent material.</strong> The stiffness the particles are estimated with is that of a zero
 increment over a unit time; for a material with a viscosity, e.g. Duvaut-Lions, it is relaxed over that time, softer
 than the response within an explicit increment, and the estimate may be too large.</p></li>
-<li><p><strong>The particles’ stabilization.</strong> The factor of the particles’ NSNI above was measured, on blocks of particles, not
-derived; a particle arrangement far from those may need a smaller one.</p></li>
 </ul>
 <p>How to check: halve <code class="docutils literal notranslate"><span class="pre">courant-number</span></code> and compare the results, and watch the energy balance of <code class="docutils literal notranslate"><span class="pre">NED</span></code>: kinetic energy
 that appears from nowhere is the sign of a time increment above the true limit.</p>
@@ -565,7 +579,9 @@ enters linearly instead: the forward Euler limit <span class="math notranslate n
 is linear in <span class="math notranslate nohighlight">\(\boldsymbol{C}\)</span>, while the central differences’ <span class="math notranslate nohighlight">\(2/\omega_\mathrm{max}\)</span> goes with the
 square root of <span class="math notranslate nohighlight">\(\boldsymbol{M}\)</span>. The masses cost nothing to watch: <code class="docutils literal notranslate"><span class="pre">NED</span></code> assembles them in every
 increment anyway. A node that gets a mass for the first time (a particle reaches a kernel function’s node, whose mass
-grows from zero) is a new row whose scaling has no bound: then the particles are estimated anew at once.</p></li>
+grows from zero) is a new row whose scaling has no bound: then the particles are estimated anew at once.
+This holds for a critical time step that the stiffness sets. Particles with a damping in their internal force are
+estimated in every increment, whatever their margin is.</p></li>
 <li><p><span class="math notranslate nohighlight">\(\delta\)</span>, the option <code class="docutils literal notranslate"><span class="pre">critical-time-step-decrease-per-increment</span></code>, is the largest relative fall per increment
 the stiffness may cause. This factor is an <strong>assumption</strong>. No theorem bounds it: the tangent of a material can change
 abruptly from one increment to the next. What makes it reasonable is what an increment is: a fraction of the time a
@@ -638,10 +654,24 @@ estimate was made from, so that what is added to the part’s stiffness can be a
 <p>Its one field, <code class="docutils literal notranslate"><span class="pre">value</span></code>, is the critical time step of the part alone, not scaled by a courant number: a lower
 bound of <span class="math notranslate nohighlight">\(2/\omega_\mathrm{max}\)</span> of the part’s degrees of freedom; infinite for a part without stiffness.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>value</strong> (<em>float</em>)</p>
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">includesADampingOfTheInternalForce</span></code></a></dt><dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI particles does (theory page on the critical time step, “The damping in the internal force of the particles”).</p>
 </dd>
 </dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>value</strong> (<em>float</em>)</p>
+</dd>
+</dl>
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">includesADampingOfTheInternalForce</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce" title="Link to this definition"></a></dt>
+<dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI
+particles does (theory page on the critical time step, “The damping in the internal force of the
+particles”).</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -661,6 +691,22 @@ Euler”).</p>
 <p>Besides <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">dofs</span></code>, its field <code class="docutils literal notranslate"><span class="pre">squaredFrequencies</span></code> holds the upper bound of the squared frequency of
 each degree of freedom, and <code class="docutils literal notranslate"><span class="pre">integratedByCentralDifferences</span></code> whether it is integrated by central differences
 (True) or by forward Euler (False, its squared frequency unused), both in the order of <code class="docutils literal notranslate"><span class="pre">dofs</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">includesADampingOfTheInternalForce</span></code></a></dt><dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI particles does (theory page on the critical time step, “The damping in the internal force of the particles”).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>value</strong> (<em>float</em>)</p></li>
+<li><p><strong>dofs</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>squaredFrequencies</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>)</p></li>
+</ul>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -669,16 +715,6 @@ each degree of freedom, and <code class="docutils literal notranslate"><span cla
 </tr>
 </tbody>
 </table>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>value</strong> (<em>float</em>)</p></li>
-<li><p><strong>dofs</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>squaredFrequencies</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>integratedByCentralDifferences</strong> (<em>ndarray</em>)</p></li>
-</ul>
-</dd>
-</dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep">
 <span class="sig-name descname"><span class="pre">criticalTimeStep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rowSumsOfThePenaltyConstraints</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep" title="Link to this definition"></a></dt>
@@ -711,6 +747,20 @@ lower bound of the critical time step of the part and the constraints together (
 “Penalty constraints”).</p>
 <p>Besides <code class="docutils literal notranslate"><span class="pre">value</span></code>, its field <code class="docutils literal notranslate"><span class="pre">dofs</span></code> holds the degrees of freedom of the part, indices into the numbering it was
 estimated on.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">includesADampingOfTheInternalForce</span></code></a></dt><dd><p>Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI particles does (theory page on the critical time step, “The damping in the internal force of the particles”).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>value</strong> (<em>float</em>)</p></li>
+<li><p><strong>dofs</strong> (<em>ndarray</em>)</p></li>
+</ul>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -719,14 +769,6 @@ estimated on.</p>
 </tr>
 </tbody>
 </table>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>value</strong> (<em>float</em>)</p></li>
-<li><p><strong>dofs</strong> (<em>ndarray</em>)</p></li>
-</ul>
-</dd>
-</dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateOfTheDofs.criticalTimeStep">
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">criticalTimeStep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rowSumsOfThePenaltyConstraints</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/solvers/base/criticaltimestep.html#CriticalTimeStepEstimateOfTheDofs.criticalTimeStep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateOfTheDofs.criticalTimeStep" title="Link to this definition"></a></dt>
@@ -833,6 +875,10 @@ is – a fraction of the time a wave needs to cross an entity, so the configurat
 the last estimate (a node that a particle reaches for the first time: a new row whose mass starts from zero), after
 a new numbering, and in the first evaluation of a step. A degree of freedom that loses its inertia leaves the system
 and can only raise its critical time step.</p>
+<p>Entities with a damping inside their internal force (the stabilization of V-NSNI particles,
+<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.includesADampingOfTheInternalForce"><code class="xref py py-attr docutils literal notranslate"><span class="pre">CriticalTimeStepEstimate.includesADampingOfTheInternalForce</span></code></a>) are estimated in every increment: the bound
+<span class="math notranslate nohighlight">\(L\)</span> is one for a stiffness, while such a damping can grow within a few increments by orders of magnitude,
+where particles lose their cover of kernel functions.</p>
 <p>Where the entities set the time increment, the margin is used up after one increment, and they are estimated in
 every increment; where another part sets it, they are estimated only every so many increments, as many as their
 margin allows at the rate <span class="math notranslate nohighlight">\(\delta\)</span>.</p>
@@ -949,8 +995,9 @@ class documentation, “Carried weights”).</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a
-damping alone) it did not have at the last estimate, and when the critical time step at worst
+<dd class="field-even"><p>True in the first evaluation of a step, after a new numbering, when the last estimate includes a damping of
+the internal force, when a degree of freedom has an inertia (or a damping alone) it did not have at the last
+estimate, and when the critical time step at worst
 (<a class="reference internal" href="#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepAtWorst()</span></code></a>) has fallen below the one in use – alone, or with the penalty constraints
 that couple the entities’ degrees of freedom: their row sums are those of now, the entities’ squared
 frequencies may have grown by the square of the inverse of the same factor as in

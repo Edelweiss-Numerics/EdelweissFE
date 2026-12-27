@@ -214,7 +214,15 @@
 <span class="sd">    bound of :math:`2/\\omega_\\mathrm{max}` of the part's degrees of freedom; infinite for a part without stiffness.</span>
 <span class="sd">    """</span>
 
-    <span class="n">value</span><span class="p">:</span> <span class="nb">float</span></div>
+    <span class="n">value</span><span class="p">:</span> <span class="nb">float</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">includesADampingOfTheInternalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether a damping inside the internal force of the part lowers the estimate, as the stabilization of V-NSNI</span>
+<span class="sd">        particles does (theory page on the critical time step, "The damping in the internal force of the</span>
+<span class="sd">        particles")."""</span>
+
+        <span class="k">return</span> <span class="kc">False</span></div>
 
 
 
@@ -559,6 +567,11 @@
 <span class="sd">    a new numbering, and in the first evaluation of a step. A degree of freedom that loses its inertia leaves the system</span>
 <span class="sd">    and can only raise its critical time step.</span>
 
+<span class="sd">    Entities with a damping inside their internal force (the stabilization of V-NSNI particles,</span>
+<span class="sd">    :attr:`CriticalTimeStepEstimate.includesADampingOfTheInternalForce`) are estimated in every increment: the bound</span>
+<span class="sd">    :math:`L` is one for a stiffness, while such a damping can grow within a few increments by orders of magnitude,</span>
+<span class="sd">    where particles lose their cover of kernel functions.</span>
+
 <span class="sd">    Where the entities set the time increment, the margin is used up after one increment, and they are estimated in</span>
 <span class="sd">    every increment; where another part sets it, they are estimated only every so many increments, as many as their</span>
 <span class="sd">    margin allows at the rate :math:`\\delta`.</span>
@@ -751,8 +764,9 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        bool</span>
-<span class="sd">            True in the first evaluation of a step, after a new numbering, when a degree of freedom has an inertia (or a</span>
-<span class="sd">            damping alone) it did not have at the last estimate, and when the critical time step at worst</span>
+<span class="sd">            True in the first evaluation of a step, after a new numbering, when the last estimate includes a damping of</span>
+<span class="sd">            the internal force, when a degree of freedom has an inertia (or a damping alone) it did not have at the last</span>
+<span class="sd">            estimate, and when the critical time step at worst</span>
 <span class="sd">            (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints</span>
 <span class="sd">            that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared</span>
 <span class="sd">            frequencies may have grown by the square of the inverse of the same factor as in</span>
@@ -762,6 +776,8 @@
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbering</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">includesADampingOfTheInternalForce</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">True</span>
         <span class="n">inertia</span><span class="p">,</span> <span class="n">damping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">lumpedInertia</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">lumpedDamping</span><span class="p">)</span>
         <span class="n">hadInertia</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
