@@ -307,37 +307,28 @@ def _closestFacetCandidatesScalar(queryPoints, facetCoords, searchDistance):
     return candidates
 
 
-#: Every this many pairs of a scan, the batched result is checked against the single-pair function.
-_SINGLE_PAIR_SAMPLING = 50
-
-
 def _scanForClosest(queryPoints, facetCoords, candidatesPerPoint, closestPoints, closestPoint):
-    """The pair-by-pair selection: the first strict minimum over each point's candidates, scanned in
-    the order of the candidates.
+    """The selection point by point: the first minimum over the point's candidates, in their order. A point without
+    candidates selects none.
 
-    The pairs are evaluated in one batch (``closestPoints``), since a pair's result does not depend on
-    the batch (see above); a sample of them is evaluated by the single-pair function
-    (``closestPoint``) as well, and must give the same bits."""
+    A point's candidates are evaluated together (``closestPoints``), which does not change a pair's result (see
+    above); the first pair of each point is evaluated by the single-pair function (``closestPoint``) as well."""
 
-    pointOfPair = np.repeat(np.arange(len(candidatesPerPoint)), [len(c) for c in candidatesPerPoint])
-    facetOfPair = np.array([i for candidates in candidatesPerPoint for i in candidates], dtype=np.intp)
-    facetsOfPairs = np.asarray(facetCoords, dtype=float)[facetOfPair]
-    weights, distances = closestPoints(
-        queryPoints[pointOfPair], *(facetsOfPairs[:, k] for k in range(facetsOfPairs.shape[1]))
-    )
-    for pair in range(0, len(pointOfPair), _SINGLE_PAIR_SAMPLING):
-        singleWeights, singleDistance = closestPoint(queryPoints[pointOfPair[pair]], *facetsOfPairs[pair])
-        assert np.array_equal(singleWeights, weights[pair]) and singleDistance == distances[pair]
-
+    facetCoords = np.asarray(facetCoords, dtype=float)
     selection = []
-    pair = 0
-    for candidates in candidatesPerPoint:
-        bestFacet, bestWeights, bestDistance = None, None, np.inf
-        for i in candidates:
-            if distances[pair] < bestDistance:
-                bestFacet, bestWeights, bestDistance = i, weights[pair], distances[pair]
-            pair += 1
-        selection.append((bestFacet, bestWeights, bestDistance))
+    for point, candidates in zip(queryPoints, candidatesPerPoint):
+        if not candidates:
+            selection.append((None, None, np.inf))
+            continue
+        facets = facetCoords[candidates]
+        weights, distances = closestPoints(np.tile(point, (len(candidates), 1)), *facets.swapaxes(0, 1))
+
+        singleWeights, singleDistance = closestPoint(point, *facets[0])
+        _assertBitIdentical(weights[0], singleWeights)
+        _assertBitIdentical(distances[0], singleDistance)
+
+        first = np.argmin(distances)  # the first one, if several are equal
+        selection.append((candidates[first], weights[first], distances[first]))
     return selection
 
 
