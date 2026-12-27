@@ -225,6 +225,33 @@ def test_after_any_change_of_the_masses_the_new_estimate_is_at_least_the_critica
         assert atWorst <= _gershgorinEstimate(system.K, changed) * (1 + 1e-12)
 
 
+class _EstimateWithADamping(CriticalTimeStepEstimateFromTheBoundOfEachDof):
+    """An estimate that includes a damping of the internal force, as the one of V-NSNI particles does."""
+
+    @property
+    def includesADampingOfTheInternalForce(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    "estimate, isDue", [(_EstimateWithADamping, True), (CriticalTimeStepEstimateFromTheBoundOfEachDof, False)]
+)
+def test_a_damping_of_the_internal_force_makes_the_estimate_due_in_every_increment(estimate, isDue):
+    """Whatever the margin is: here, the critical time step is far above the one in use, and nothing has changed."""
+
+    entities, M = _entities()
+    C = np.zeros_like(M)
+    system = SimpleNamespace(
+        numbering=entities.numbering,
+        criticalTimeStepOfEntitiesWithOwnInertia=lambda *args: estimate(
+            1.0, np.arange(M.size), np.full(M.size, 4.0), np.ones(M.size, dtype=bool)
+        ),
+    )
+    criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
+    criticalTimeStep.estimate(system, M, C, None, 0)
+    assert criticalTimeStep.isDue(system, 1, M, C, 1e-6) == isDue
+
+
 def test_a_node_that_gains_a_mass_makes_the_estimate_due_one_that_loses_it_does_not():
     system, M = _entities()
     M[2] = 0.0

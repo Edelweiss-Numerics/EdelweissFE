@@ -757,6 +757,7 @@ class NED(NonlinearSolverBase):
         performancetiming.reset()
         self._stepWallClockTic = perf_counter()
 
+        self._internalEnergy = 0.0
         self._externalWork = 0.0
         self._energyAtStepStart = 0.0
         self.prevTimeStep = None
