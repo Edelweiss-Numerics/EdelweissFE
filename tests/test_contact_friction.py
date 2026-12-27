@@ -43,7 +43,6 @@ import test_surfacetodeformablesurfacepenalty as surfaceContactTests
 from _hexa20cube import _SIDE, _YMAX, twoBlockModel
 from test_contact_restart_frozen_projection import _fields
 from test_contact_restart_frozen_projection import _run as _runTheRestartDeck
-from test_contact_restart_frozen_projection import _truncateAndResume
 
 import edelweissfe.utils.inputfileparser  # noqa: F401 bootstrap input language
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
@@ -662,7 +661,16 @@ def test_an_explicit_run_with_friction_resumed_from_a_checkpoint_is_the_uninterr
 
     friction = "mu=0.3, tangentPenalty=5e4\n"
     reference = _runTheRestartDeck(tmp_path, "full", constraintType, 300, friction)
-    resumed, _ = _truncateAndResume(tmp_path, constraintType, 300, 250, friction)
+
+    writer = (
+        f"*output, type=restart, name=restart\nwriteInterval=1, baseName={tmp_path / 'ckpt'}, numberOfFilesToKeep=1\n"
+    )
+    _runTheRestartDeck(tmp_path, "truncated", constraintType, 250, friction + writer)
+    (checkpoint,) = tmp_path.glob("ckpt_*.h5")
+    resumed = _runTheRestartDeck(
+        tmp_path, "resumed", constraintType, 300, friction + f"*restart, readFrom={checkpoint}"
+    )
+
     assert reference.constraints["contact"].dissipatedEnergy > 0.0
     assert resumed.constraints["contact"].dissipatedEnergy == reference.constraints["contact"].dissipatedEnergy
     resumedFields = _fields(resumed)
