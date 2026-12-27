@@ -221,8 +221,12 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
     There, take a lower ``courant-number``, or shorter steps, since every step estimates anew. So the elements are
     estimated anew when the mesh changes (a refinement) and at the start of every step, since a material property may
     have changed with the step; not for a new numbering of the same mesh, and never within an increment loop that does
-    not change the mesh.
+    not change the mesh. A step resumed from a checkpoint is no new step: it continues with the estimate of its checkpoint
+    (:meth:`continueWithTheEstimateOfTheCheckpoint`), since the deformation it resumes at would give another one.
     """
+
+    #: The elements' own critical time steps as last estimated, with the numbers of the elements.
+    checkpointedState = {"_numbersOfTheElements": np.ndarray, "_criticalTimeStepOfElement": np.ndarray}
 
     def __init__(self):
         super().__init__("the finite elements")
@@ -231,8 +235,9 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
         super().reset()
         #: The version of the mesh the estimate is of (:attr:`~edelweissfe.models.topologypipeline.TopologyPipeline.version`).
         self._mesh = None
-        #: The elements and their critical time steps, as last estimated.
+        #: The elements, their numbers and their critical time steps, as last estimated.
         self._elements = []
+        self._numbersOfTheElements = np.zeros(0, dtype=int)
         self._criticalTimeStepOfElement = np.zeros(0)
         #: The estimate from the bound of each degree of freedom (:meth:`estimateFromTheBoundOfEachDof`), and the
         #: numbering, the order of integration of the degrees of freedom and the multi-point constraints it is of.
@@ -271,10 +276,48 @@ class CriticalTimeStepOfTheElements(CriticalTimeStepOfAPart):
             The solution, which an element may need for its current deformation.
         """
 
-        self._elements = list(system.elementsWithNodalInertia)
-        self._criticalTimeStepOfElement = np.array(
-            [element.computeCriticalTimeStepForExplicitDynamics(U[element]) for element in self._elements]
+        elements = list(system.elementsWithNodalInertia)
+        self._takeTheEstimateOfEachElement(
+            system, elements, [element.computeCriticalTimeStepForExplicitDynamics(U[element]) for element in elements]
         )
+
+    @property
+    def holdsTheEstimateOfACheckpoint(self) -> bool:
+        """Whether a checkpoint gave the elements' critical time steps, and no discrete system has taken them up yet."""
+
+        return self._mesh is None and self._criticalTimeStepOfElement.size > 0
+
+    def continueWithTheEstimateOfTheCheckpoint(self, system):
+        """Take up the estimate of the checkpoint a step is resumed from, for its elements in the discrete system.
+
+        Parameters
+        ----------
+        system
+            The first discrete system of the resumed step, of the mesh of the checkpoint.
+        """
+
+        criticalTimeStepOfNumber = dict(zip(self._numbersOfTheElements, self._criticalTimeStepOfElement))
+        elements = list(system.elementsWithNodalInertia)
+        self._takeTheEstimateOfEachElement(
+            system, elements, [criticalTimeStepOfNumber[element.elNumber] for element in elements]
+        )
+
+    def _takeTheEstimateOfEachElement(self, system, elements: list, criticalTimeSteps: list):
+        """Take a new estimate from the critical time step of each element.
+
+        Parameters
+        ----------
+        system
+            The discrete system.
+        elements
+            Its elements.
+        criticalTimeSteps
+            Their critical time steps.
+        """
+
+        self._elements = elements
+        self._numbersOfTheElements = np.array([element.elNumber for element in elements], dtype=int)
+        self._criticalTimeStepOfElement = np.array(criticalTimeSteps, dtype=float)
         self._mesh = system.model.topology.version
         self._estimateFromTheBoundOfEachDof = None
         self._take(CriticalTimeStepEstimate(np.min(self._criticalTimeStepOfElement, initial=np.inf)))

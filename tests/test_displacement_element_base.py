@@ -74,6 +74,18 @@ def test_an_element_type_of_the_other_formulation_is_rejected():
         DisplacementTLElement("CPE4", 1)
 
 
+@pytest.mark.parametrize("shape, length", [("CPE4", 2.0 ** (1 / 2)), ("C3D8", 6.0 ** (1 / 3))])
+@pytest.mark.parametrize("elementClass, suffix", [(DisplacementElement, ""), (DisplacementTLElement, "TL")])
+def test_the_characteristic_length_is_the_edge_of_the_square_or_cube_of_equal_size(elementClass, suffix, shape, length):
+    """The rectangle has the area 2 x 1, the box the volume 2 x 1 x 3."""
+    element = elementClass(shape + suffix, 1)
+    element.setNodes([Node(i + 1, np.array(c, dtype=float)) for i, c in enumerate(_NODES[shape])])
+    element.initializeElement()
+
+    for qp in range(element.getNumberOfQuadraturePoints()):
+        assert element.getCharacteristicElementLength(qp) == pytest.approx(length)
+
+
 # a distorted quadrilateral with straight edges, so that its map from natural coordinates is bilinear
 # for both node counts: the Quad8 has its midside nodes at the midpoints of the edges
 _CORNERS = np.array([[0.0, 0.0], [2.0, -0.3], [2.6, 1.4], [-0.2, 1.0]])

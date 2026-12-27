@@ -92,7 +92,7 @@ When the critical time step is estimated, and where ``NED`` does it:
 * :meth:`NED.beginStep`: both parts and the penalty constraints forget their estimates (``reset``), since a material
   property may have changed with the step;
 * :meth:`NED.onNewNumbering`: the elements are estimated, when the mesh is not the one of their last estimate (the
-  first numbering of a step, a refinement);
+  first numbering of a step, a refinement); a resumed step continues with the estimate of its checkpoint;
 * :meth:`NED.prepareIncrement`: in a model without entities that carry their own inertia, the penalty constraints at
   the state the step starts from, and after a refinement at the state on the new mesh; the critical time step is
   enforced at the start of a step (not in a resumed step, which keeps the time increment of its checkpoint), and after
@@ -581,7 +581,8 @@ class NED(NonlinearSolverBase):
     #: The last completed increment and the net force, both read by the central-difference velocity
     #: update of the next increment, the lumped inertia and damping of the entities that carry their own inertia (the
     #: particles of a meshfree model), which the next increment divides by, and the external work, an accumulator that
-    #: cannot be reconstructed from the solution, with the energy at the step start it adds to. The velocity and the
+    #: cannot be reconstructed from the solution, with the energy at the step start it adds to. The elements' critical
+    #: time steps are of the state they were estimated at, the step start or the last refinement. The velocity and the
     #: acceleration are the model's (entries ``V`` and ``A`` of its node fields).
     checkpointedState = {
         "prevTimeStep": TimeStep,
@@ -591,6 +592,7 @@ class NED(NonlinearSolverBase):
         "_numberingOfNetForce": str,
         "_externalWork": float,
         "_energyAtStepStart": float,
+        "_criticalTimeStepOfTheElements": CriticalTimeStepOfTheElements,
         # The energy-balance warnings are given once per step, not again after a resume.
         "_warnedAboutMissingInternalEnergy": bool,
         "_warnedAboutMissingExternalWork": bool,
@@ -2563,7 +2565,9 @@ class NED(NonlinearSolverBase):
 
         # Estimated only; the callers enforce it (see the module documentation, "The critical time step").
         criticalTimeStep = self._criticalTimeStepOfTheElements
-        if criticalTimeStep.isDue(system):
+        if criticalTimeStep.holdsTheEstimateOfACheckpoint:
+            criticalTimeStep.continueWithTheEstimateOfTheCheckpoint(system)
+        elif criticalTimeStep.isDue(system):
             criticalTimeStep.estimate(system, self._U)
             self.journal.message(
                 "The critical time step of the finite elements: {:e}".format(criticalTimeStep.value),

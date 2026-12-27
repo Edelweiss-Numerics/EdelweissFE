@@ -806,9 +806,16 @@ class FEModel:
 
         writeRestartDataOf(f.create_group("modelModifiers"), self.modelModifiers)
 
+        # The state of all elements in one array, since a dataset per element is slow to write and to read for a large
+        # mesh: the state of element numbers[i] is stateVars[offsets[i] : offsets[i + 1]].
+        offsets = np.cumsum([0] + [len(element.getStateVars()) for element in self.elements.values()])
+        stateVars = np.empty(offsets[-1])
+        for element, start, end in zip(self.elements.values(), offsets[:-1], offsets[1:]):
+            stateVars[start:end] = element.getStateVars()
         elementsGroup = f.create_group("elements")
-        for elNumber, element in self.elements.items():
-            elementsGroup.create_dataset(str(elNumber), data=element.getStateVars())
+        elementsGroup.create_dataset("numbers", data=np.array(list(self.elements), dtype=np.int64))
+        elementsGroup.create_dataset("offsets", data=offsets)
+        elementsGroup.create_dataset("stateVars", data=stateVars)
 
         writeRestartDataOf(f.create_group("constraints"), self.constraints)
 
@@ -915,15 +922,15 @@ class FEModel:
 
         # Sound only because the replay reproduces the original numbering exactly (verified by fingerprint):
         # a missing element means a mismatched model and must be reported.
-        for elementKey, stateVars in f["elements"].items():
-            elNumber = int(elementKey)
+        elementNumbers, offsets, stateVars = (f["elements"][name][:] for name in ("numbers", "offsets", "stateVars"))
+        for elNumber, start, end in zip(elementNumbers.tolist(), offsets[:-1], offsets[1:]):
             element = self.elements.get(elNumber)
             if element is None:
                 raise RestartError(
                     "the checkpoint holds state for element {:}, which does not exist after the "
                     "topology replay -- the replayed model does not match the one checkpointed".format(elNumber)
                 )
-            element.setStateVars(stateVars[:])
+            element.setStateVars(stateVars[start:end])
 
         # A rigid body moves its surface nodes into the current configuration, a pure function of
         # its reference point's restored DOFs: put them where the uninterrupted run had them.
