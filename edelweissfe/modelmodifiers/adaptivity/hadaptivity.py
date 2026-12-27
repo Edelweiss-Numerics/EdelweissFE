@@ -782,6 +782,8 @@ class ModelModifier(ModelModifierBase):
             with timeit("elements & state transfer"):
                 for eid, elNumber in zip(levelEids, childNumbers):
                     self._createChildElement(model, eid, elNumber, newNodes, oldValues, newValues, change)
+                for parentEid in {mesh.elements[eid]["parent"] for eid in levelEids}:
+                    self._transferStateToChildren(parentEid)
             self._recordFaceMap(levelEids, change)
 
             levelChanges.append(change)
@@ -799,8 +801,8 @@ class ModelModifier(ModelModifierBase):
         newValues: dict,
         change: ModelChange,
     ):
-        """Create the model element of one octree child cell, inheriting section, properties and
-        state from its parent, and interpolate the nodal values at its new nodes."""
+        """Create the model element of one octree child cell, inheriting section and properties from its parent, and
+        interpolate the nodal values at its new nodes. Its state follows in :meth:`_transferStateToChildren`."""
 
         mesh = self._mesh
         e = mesh.elements[eid]
@@ -811,9 +813,6 @@ class ModelModifier(ModelModifierBase):
         self._sectionOf[parentEl].assignSectionToElement(child, model)
         for elementProperty in self._elementPropertiesOf.get(parentEl, ()):
             child.assignProperty(elementProperty.propertyName, elementProperty.values)
-        self._stateTransfer.transferState(parentEl, [child], self._topology)
-        # weighted energies (density x J0xW) are the parent's totals: 1/(number of children) conserves their sum
-        scaleExtensiveStateVars(child, 1.0 / len(mesh.elements[parentEid]["children"]))
 
         # warm start: interpolate each NEW node's field values from the parent via its isoparametric
         # map, so the increment restarts from a consistent state, not zero
@@ -839,6 +838,16 @@ class ModelModifier(ModelModifierBase):
 
         change.addedElements.add(child.elNumber)
         change.parentToChildren.setdefault(parentEl.elNumber, []).append(child.elNumber)
+
+    def _transferStateToChildren(self, parentEid: int):
+        """Hand the state at the quadrature points of a refined parent down to its children."""
+
+        parent = self._eidToEl[parentEid]
+        children = [self._eidToEl[eid] for eid in self._mesh.elements[parentEid]["children"]]
+        self._stateTransfer.transferState(parent, children, self._topology)
+        for child in children:
+            # weighted energies (density x J0xW) are the parent's totals: 1/(number of children) conserves their sum
+            scaleExtensiveStateVars(child, 1.0 / len(children))
 
     def _recordFaceMap(self, levelEids: list, change: ModelChange):
         """Record which child faces tile each parent face, while the parents still exist."""
