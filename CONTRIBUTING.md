@@ -37,7 +37,7 @@ PYTHON_GIL=0 run_tests_edelweissfe ./testfiles/edelweiss-only/
 
 ### 2. With Marmot (Native C++ Element & Material Formulations)
 Build [Marmot](https://github.com/MAteRialMOdelingToolbox/Marmot/) (branch `master`) into `$CONDA_PREFIX` first;
-its dependencies (Eigen, autodiff, Fastor) and AMGCL are already in the environment:
+its dependencies (Eigen, Fastor) and AMGCL are already in the environment:
 ```bash
 pip install -v -e .
 ```
@@ -56,14 +56,15 @@ We use **pre-commit** to enforce code formatting and static checks before each c
 
 ### Install and Run
 ```bash
-# Install the pre-commit framework (one-time)
-pip install pre-commit
+# Install the pre-commit framework into an environment of its own (one-time), not into the
+# pinned EdelweissFE environment
+conda create -n pre-commit -c conda-forge pre-commit
 
 # Install git hook scripts
-pre-commit install
+conda run -n pre-commit pre-commit install
 
 # Run checks against all files
-pre-commit run --all-files
+conda run -n pre-commit pre-commit run --all-files
 ```
 
 Formatting and linting tools configured in `.pre-commit-config.yaml`:

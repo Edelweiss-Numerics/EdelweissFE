@@ -29,7 +29,7 @@
 """``NED`` on the one build path of the discrete system (``NonlinearSolverBase.updateDiscreteSystem``).
 
 What is sized by the numbering -- the lumped operators the increment divides by, the multi-point-constraint fold, the
-classification of the fields by time derivative, the stable time increment -- is built once for a numbering
+classification of the fields by time derivative, the critical time step -- is built once for a numbering
 (``onNewNumbering``), and a contact search that couples other nodes only makes new locations on the same numbering
 (``onNewLocations``): the operators are not touched, and the vectors keep their values. The tests drive the explicit
 solver over real problems whose connectivity changes mid-run, and over a refinement of the mesh, and pin
@@ -37,7 +37,7 @@ solver over real problems whose connectivity changes mid-run, and over a refinem
 * how often each hook is called, that what a new numbering builds is the same object afterwards, and that the vectors
   of the increments keep their values and are wrapped with the locations of the discrete system,
 * that a tie and a contact together keep the fold through new locations, and the slaves follow their masters,
-* that a change of the mesh builds a new numbering whose net force starts at zero, and whose stable time increment is
+* that a change of the mesh builds a new numbering whose net force starts at zero, and whose critical time step is
   that of the refined mesh,
 * that a resumed step takes the net force of its checkpoint over only if the checkpoint says it belongs to the
   numbering of the discrete system built from the resumed model.
@@ -50,12 +50,26 @@ import numpy as np
 import pytest
 
 from edelweissfe.config.configurator import loadConfiguration
+from edelweissfe.constraints.base.multipointconstraintbase import (
+    MultiPointConstraintBase,
+)
 from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
+from edelweissfe.elements.pointmass import PointMass
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.change import Change
+from edelweissfe.models.femodel import FEModel
+from edelweissfe.points.node import Node
+from edelweissfe.sets.elementset import ElementSet
+from edelweissfe.sets.nodeset import NodeSet
+from edelweissfe.solvers.base.criticaltimestep import CriticalTimeStepEstimate
 from edelweissfe.solvers.base.nonlinearsolverbase import NonlinearSolverBase
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
+from edelweissfe.steps.adaptivestepforexplicitsimulations import (
+    AdaptiveStepForExplicitSimulations,
+)
+from edelweissfe.steps.stepmanager import StepActionCollection
 from edelweissfe.utils.exceptions import RestartError
+from edelweissfe.utils.fieldoutput import FieldOutputController
 from edelweissfe.utils.inputfileparser import parseInputFile
 
 #: Two blocks pressed into each other, with a penalty contact between them whose connectivity is
@@ -283,7 +297,7 @@ def _run(tmp_path, monkeypatch, deck: str, solver: str = "NED"):
         onNewNumbering(self)
         record["operatorsAfterNewNumbering"] = operatorsOf(self)
         record["mpcTransformationAfterNewNumbering"] = self.mpcTransformation
-        record["criticalTimeSteps"].append(self._criticalTimeStep)
+        record["criticalTimeSteps"].append(self._criticalTimeStepOfTheElements.value)
         record["nDofs"].append(self.system.numbering.nDof)
 
     def recordingOnNewLocations(self):
@@ -371,7 +385,7 @@ def test_a_tie_and_a_contact_keep_the_fold_through_new_locations_and_the_slaves_
     assert np.any(solver._V), "nothing moves in the deck"
 
 
-def test_a_refinement_of_the_mesh_builds_a_new_numbering_with_a_zero_net_force_and_the_stable_increment_of_the_mesh(
+def test_a_refinement_of_the_mesh_builds_a_new_numbering_with_a_zero_net_force_and_the_critical_time_step_of_the_mesh(
     tmp_path, monkeypatch
 ):
     _, record = _run(tmp_path, monkeypatch, _REFINEMENT_DECK)
@@ -379,7 +393,7 @@ def test_a_refinement_of_the_mesh_builds_a_new_numbering_with_a_zero_net_force_a
     assert record["onNewNumbering"] == 2, "the first discrete system of the step and the one after the refinement"
     assert record["nDofs"][1] > record["nDofs"][0]
     assert record["assembled"] == 2, "the operators are assembled anew for the refined mesh"
-    assert record["criticalTimeSteps"][1] < record["criticalTimeSteps"][0], "a refinement lowers the stable increment"
+    assert record["criticalTimeSteps"][1] < record["criticalTimeSteps"][0], "a refinement lowers the critical time step"
 
     ((netForceBefore, netForceAfter),) = record["netForceBeforeAndAfterAMeshChange"]
     assert np.any(netForceBefore), "the bar is accelerated: there is a net force to be dropped"
@@ -388,17 +402,20 @@ def test_a_refinement_of_the_mesh_builds_a_new_numbering_with_a_zero_net_force_a
 
 def test_forgetting_the_discrete_system_forgets_everything_the_numbering_built():
     """What a new numbering builds is sized by it: none of it is left standing, as an array of the old numbering, until
-    the next build."""
+    the next build. What is derived from the mesh -- the critical time step and the classification of the fields --
+    is no array of the numbering, and stays: a new numbering of the same mesh does not derive it again."""
 
     solver = NED(loadConfiguration({}), Journal(verbose=False))
     solver.system = object()
     solver._Minv = solver._lumpedMass = solver._rawLumpedMass = np.ones(3)
     solver._dampingRate = solver._halfDampingRate = solver._secondOrderMask = np.ones(3)
     solver._inertia = solver._damping = np.ones(3)
-    solver._criticalTimeStep = 1.0
+    solver._inertiaOfTheElements = solver._dampingOfTheElements = np.ones(3)
+    solver._inertiaOfEntities = solver._dampingOfEntities = np.ones(3)
+    solver._criticalTimeStepOfTheElements.lastEstimate = CriticalTimeStepEstimate(1.0)
     solver.firstOrderFields, solver.secondOrderFields = ["pressure"], ["displacement"]
     solver.linearMomentumFields, solver.nonMechanicalSecondOrderFields = ["displacement"], ["pressure"]
-    solver.ids_1st = solver.ids_2nd = solver.ids_mechanicalEnergy = np.arange(3)
+    solver.ids_1st = solver.ids_2nd = solver.ids_mechanicalEnergy = solver.ids_inertiaOfEntities = np.arange(3)
     solver.mpcTransformation = object()
 
     solver.forgetDiscreteSystem()
@@ -415,18 +432,19 @@ def test_forgetting_the_discrete_system_forgets_everything_the_numbering_built()
             solver._secondOrderMask,
             solver._inertia,
             solver._damping,
-            solver._criticalTimeStep,
+            solver._inertiaOfTheElements,
+            solver._dampingOfTheElements,
+            solver._inertiaOfEntities,
+            solver._dampingOfEntities,
             solver.ids_1st,
             solver.ids_2nd,
             solver.ids_mechanicalEnergy,
+            solver.ids_inertiaOfEntities,
         )
     )
-    assert not (
-        solver.firstOrderFields
-        or solver.secondOrderFields
-        or solver.linearMomentumFields
-        or solver.nonMechanicalSecondOrderFields
-    )
+    assert solver._criticalTimeStepOfTheElements.value == 1.0
+    assert solver.firstOrderFields == ["pressure"] and solver.secondOrderFields == ["displacement"]
+    assert solver.linearMomentumFields == ["displacement"] and solver.nonMechanicalSecondOrderFields == ["pressure"]
 
 
 def _writeCheckpointAndResume(tmp_path, monkeypatch, tamper=None):
@@ -476,3 +494,117 @@ def test_a_checkpoint_without_the_numbering_of_its_net_force_is_refused(tmp_path
         _writeCheckpointAndResume(
             tmp_path, monkeypatch, lambda solverGroup: solverGroup.__delitem__("_numberingOfNetForce")
         )
+
+
+class _DampedPointMass(PointMass):
+    """A point mass that also lumps a damping to its node."""
+
+    def __init__(self, number, node, model, mass, damping):
+        super().__init__(number, [node], model, mass)
+        self._damping = damping
+
+    def computeLumpedDamping(self, Ce: np.ndarray):
+        Ce[:] = self._damping
+
+
+class _SignedMPC(MultiPointConstraintBase):
+    """Ties the displacement of a slave node to a weighted sum of its masters', with signed weights."""
+
+    def __init__(self, slave, masters):
+        self._name = "signed"
+        self._slave = slave
+        self._masters = masters
+
+    @property
+    def name(self):
+        return self._name
+
+    def getMultiPointConstraints(self, dofManager):
+        idcs = dofManager.idcsOfFieldVariablesInDofVector
+        sDofs = idcs[self._slave.fields["displacement"]]
+        mDofs = [(idcs[m.fields["displacement"]], w) for m, w in self._masters]
+        return [(sDofs[c], [(md[c], w) for md, w in mDofs]) for c in range(len(sDofs))]
+
+
+def _explicitStepOnThreePointMasses(masses, dampings, tied: bool) -> AdaptiveStepForExplicitSimulations:
+    """A step of NED on three damped point masses, at nodes 1 to 3, with node 3 optionally the slave of a signed tie
+    (-0.25 on master 1, +1.25 on master 2), so that the fold gives master 1 m1 - 0.25 * m3 and master 2
+    m2 + 1.25 * m3."""
+
+    model = FEModel(2)
+    nodes = [Node(i + 1, np.array([float(i), 0.0])) for i in range(3)]
+    for node in nodes:
+        model.nodes[node.label] = node
+    for i, (node, m, c) in enumerate(zip(nodes, masses, dampings), start=1):
+        model.elements[i] = _DampedPointMass(i, node, model, m, c)
+    model.nodeSets["all"] = NodeSet("all", nodes)
+    model.elementSets["all"] = ElementSet("all", list(model.elements.values()))
+    if tied:
+        model.multiPointConstraints["signed"] = _SignedMPC(nodes[2], [(nodes[0], -0.25), (nodes[1], 1.25)])
+    journal = Journal(verbose=False)
+    model.prepareYourself(journal)
+
+    jobInfo = {"name": "signedFoldCheck", "domain": "2d"}
+    solver = NED(jobInfo, journal)
+    fieldOutputController = FieldOutputController(model, journal)
+    return AdaptiveStepForExplicitSimulations(
+        0, model, fieldOutputController, journal, jobInfo, solver, [], StepActionCollection(), stepLength=0.1
+    )
+
+
+@pytest.mark.parametrize(
+    "masses, dampings, tied, refusal, causedByTheFold",
+    [
+        ((0.1, 1.0, 1.0), (0.0, 0.0, 0.0), True, "Negative coefficient found", True),
+        ((0.25, 1.0, 1.0), (0.0, 0.0, 0.0), True, "Zero found in the vector the increment divides by", True),
+        ((1.0, 1.0, 1.0), (0.1, 1.0, 1.0), True, "lumped damping is not a valid dissipation", True),
+        ((1.0, 1.0, 1.0), (1.0, -2.0, 1.0), True, "lumped damping is not a valid dissipation", False),
+        ((1.0, 1.0, 1.0), (-0.1, 1.0, 1.0), False, "lumped damping is not a valid dissipation", False),
+        ((-0.1, 1.0, 1.0), (0.0, 0.0, 0.0), False, "Negative coefficient found", False),
+    ],
+    ids=[
+        "negative-folded-mass",
+        "zero-folded-mass",
+        "negative-folded-damping",
+        "negative-damping-not-caused-by-the-fold",
+        "negative-damping-without-a-constraint",
+        "negative-mass-without-a-constraint",
+    ],
+)
+def test_non_positive_mass_or_negative_damping_is_refused_and_the_fold_blamed_only_where_it_is_the_cause(
+    masses, dampings, tied, refusal, causedByTheFold
+):
+    """NED refuses a non-positive divisor or a negative damping, the same with and without multi-point constraints,
+    rather than integrating backwards in time or amplifying. Signed multi-point-constraint weights (as on HEX20/QUAD8
+    hanging nodes) can subtract more slave mass or damping from a master than its elements supply; the refusal names
+    the fold as the cause there, and only there: not for a master whose own damping is negative as assembled, and never
+    without a constraint."""
+
+    with pytest.raises(ValueError, match=refusal) as refused:
+        _explicitStepOnThreePointMasses(masses, dampings, tied).solve()
+    assert ("caused by folding the multi-point constraints" in str(refused.value)) == causedByTheFold
+
+
+def test_a_negative_mass_of_a_tied_slave_is_accepted_when_its_masters_stay_positive_after_the_fold(monkeypatch):
+    """The checks run on the folded operators, which the increment divides by. A slave's own mass is never divided
+    by: the fold moves it onto its masters and leaves the slave a zero Minv. A negative assembled mass of a slave is
+    therefore accepted as long as its masters stay positive (here 1 + 0.025 and 1 - 0.125), and the kinetic energy
+    keeps the slave's mass as assembled."""
+
+    class _OperatorsDerived(Exception):
+        """Stops the step once NED has derived its lumped operators, which are all this test looks at."""
+
+    deriveLumpedOperators = NED._deriveLumpedOperators
+
+    def deriveAndStop(solver):
+        deriveLumpedOperators(solver)
+        raise _OperatorsDerived(solver)
+
+    monkeypatch.setattr(NED, "_deriveLumpedOperators", deriveAndStop)
+    with pytest.raises(_OperatorsDerived) as derived:
+        _explicitStepOnThreePointMasses((1.0, 1.0, -0.1), (0.0, 0.0, 0.0), tied=True).solve()
+
+    solver = derived.value.args[0]
+    slaves = solver.mpcTransformation.slaveDofIndices
+    assert np.all(solver._Minv[slaves] == 0.0)
+    assert np.all(solver._rawLumpedMass[slaves] == -0.1)

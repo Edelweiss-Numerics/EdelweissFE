@@ -53,7 +53,9 @@ class SurfaceSchema:
         optionName="type",
     )
     datalines: list | None = datalineField(
-        description="Abaqus like definition. Type 'element': elSet, faceID", required=True
+        description="Abaqus like definition. Type 'element': elSet, faceID; "
+        "a faceID named for several elSets takes their union",
+        required=True,
     )
 
 

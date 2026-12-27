@@ -156,7 +156,8 @@ class NISTSchema:
             "size zero: the controlled quantity is held where the last accepted increment left it, and the load "
             "parameter is solved for, and with it the loads and the prescribed displacements it scales. Note: "
             "the equilibration solve integrates materials with dT=0, which suits rate-independent models; "
-            "rate-dependent materials see no time advance during it (by design)."
+            "rate-dependent materials see no time advance during it (by design). A model change before the zero "
+            "increment that opens a step needs no extra increment: the zero increment is itself the re-equilibration."
         ),
         dtype=bool,
         default=False,
@@ -168,6 +169,7 @@ class NISTSchema:
         ),
         dtype=str,
         default="pardiso",
+        documentedDefault="pardiso if built, else superlu",
     )
     pruneCondensedMatrixZeros: bool | None = schemaField(
         description=(
@@ -334,7 +336,8 @@ class NISTSchema:
         description="abaqus criterion: I_p, the iteration from which on R_p is used.", dtype=int, default=9
     )
     abaqusZeroFluxThreshold: float | None = schemaField(
-        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux.",
+        description="abaqus criterion: epsilon, below which (relative to the time average flux) a field carries no flux, "
+        "and below which the residual of a field without flux is converged.",
         dtype=float,
         default=1e-5,
     )
@@ -789,7 +792,10 @@ class NIST(NonlinearSolverBase):
 
         self.tableHeaderWritten = False
 
-        if change == Change.MESH and equilibrateAfterModelChange:
+        # The zero increment that opens a step holds every load already, as the re-equilibration does: the two are
+        # the same solve. Before such an increment the re-equilibration is redundant and is skipped; the zero
+        # increment then starts from the unsettled state after the model change and settles it.
+        if change == Change.MESH and equilibrateAfterModelChange and timeStep.stepProgressIncrement > 0.0:
             # Settle the refined mesh at the LAST converged load: a time step with zero step-progress
             # and time increment holds all loads and yields a zero Dirichlet increment.
             equilibrationTimeStep = TimeStep(
@@ -956,23 +962,6 @@ class NIST(NonlinearSolverBase):
         """
 
         return self.systemMatrixAssemblyType()(self.system.locations, self.numberOfAssemblyWorkers(), patternFillIn)
-
-    def forEachChunk(self, entities: list, work: Callable[[list], None]):
-        """Call ``work(chunk)`` for chunks that together hold all ``entities``: the solver's loop over independent
-        entities, other than the elements, that the model's discrete system evaluates, e.g. the material points
-        of a meshfree model (see
-        :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.updateMaterialPoints`). Here, one chunk of
-        all entities, in the calling thread, as the elements are computed.
-
-        Parameters
-        ----------
-        entities
-            The entities, a list.
-        work
-            Called for each chunk; it must write only to what belongs to the entities of its chunk.
-        """
-
-        work(entities)
 
     def numberOfAssemblyWorkers(self) -> int:
         """How many threads write blocks of the system matrix at the same time: one, the elements are computed in the

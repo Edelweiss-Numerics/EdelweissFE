@@ -206,10 +206,13 @@ L4: from parsed text to a Python call
 There are two shapes of L4 adapter in the codebase, depending on whether construction needs
 anything beyond "validate options, call the constructor":
 
-**The generic adapter** -- used for output managers, sections, analytical fields, generators, and
-similar -- lives centrally in ``edelweissfe/helpers/inputfilehelpers.py``. It does exactly three
-things per block: look the type up in the registry, validate/coerce the parsed options against the
-schema it got back, and call the constructor:
+**The generic adapter** -- used for output managers, sections, analytical fields and similar -- does
+exactly three things per block: look the type up in the registry, validate/coerce the parsed options
+against the schema it got back, and call the constructor. The one for output managers lives in
+``edelweissfe/helpers/inputfilehelpers.py``, those for sections and analytical fields in
+``edelweissfe/generators/abqmodelconstructor.py``; generators are built by
+:meth:`~edelweissfe.generators.base.generatorbase.GeneratorBase.fromGeneratorDefinition`. For output
+managers:
 
 .. code-block:: python
 
@@ -272,6 +275,13 @@ Notice the split of responsibility: ``fromStepActionDefinition`` pops exactly th
 ``buildSchemaFromOptions`` -- which is precisely why those two fields are marked
 ``structuralOnly`` on the schema in the first place: it documents that they're resolved here, not
 validated as plain strings.
+
+``fromConstraintDefinition`` also receives the ``>>`` blocks of the ``*constraint``, by sub-keyword
+name (``subKeywordOptions``), and hands both to ``buildSchemaFromOptions(cls.schema, definition,
+subKeywordOptions)``. So any constraint can declare a repeatable block as a
+:func:`~edelweissfe.utils.schema.subKeywordField` of its schema, with no path of its own in the
+parser or the model constructor -- e.g. ``surfaceToDeformableSurfacePenalty``'s
+``>>tiedField``.
 
 This is also the seam that lets EdelweissMeshfree (or a script) construct a
 :class:`~edelweissfe.stepactions.dirichlet.StepAction` directly, in Python, with a real
@@ -424,3 +434,30 @@ Quick reference
      - :class:`edelweissfe.keywords.base.keywordbase.KeywordBase`
    * - Render a schema's option table in the docs
      - the ``.. pprint:: category:name`` directive (``doc/source/conf.py``)
+
+API reference
+-------------
+
+``schema`` - Option schemas
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: edelweissfe.utils.schema
+   :members:
+
+``registry`` - Names to implementations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: edelweissfe.config.registry
+   :members:
+
+``KeywordBase`` - Top-level keywords
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: edelweissfe.keywords.base.keywordbase
+   :members:
+
+``OutputManagerBase`` - Output managers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: edelweissfe.outputmanagers.base.outputmanagerbase
+   :members:

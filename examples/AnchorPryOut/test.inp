@@ -41,9 +41,10 @@
 **
 **  1. Concrete: Abaqus UEL U004 (C3D20R host, GCDP material) -> Marmot element GC3D20R (gradient-
 **     enhanced hex20, reduced integration) with Marmot's native "gcdp" material. Property order
-**     verified against Marmot/modules/materials/GCDP/src/GCDP.cpp (19 properties; the Abaqus UEL's
-**     20th/21st properties, viscosity and density, collide at material property index 18 in the
-**     current Marmot GCDP source -- see the comment above the material block below).
+**     verified against Marmot/modules/materials/GCDP/src/GCDP.cpp (23 properties for the stress
+**     update: idx 0-18 as in LGCDP, the Duvaut-Lions viscosity at 19, and the decreasing
+**     interactions R and eta and the increase a_f of the softening parameter at 20-22; the density
+**     follows at 23 -- see the comment above the material block below).
 **
 **  2. Steel (anchor/plate/washer/nut): Abaqus C3D8I (incompatible-modes hex8) -> Marmot C3D8
 **     (standard, fully-integrated hex8). Marmot does not currently register an incompatible-modes/
@@ -132,7 +133,7 @@
 **
 ** GCDP (concrete), Marmot native material "gcdp". Properties from
 ** incfiles/uelprops_GCDP_RWW_batch_E1_l4_As1.inc, reordered/renamed to match
-** Marmot/modules/materials/GCDP/src/GCDP.cpp::computeStress (idx 0-18):
+** Marmot/modules/materials/GCDP/src/GCDP.cpp::computeStress (idx 0-22):
 **
 **   idx  name        Abaqus UEL name   value
 **    0   E           E                 30600.0
@@ -146,21 +147,20 @@
 **    8   Bh          Bh                0.003
 **    9   Ch          Ch                2.0
 **   10   Dh          Dh                0.000001
-**   11   As          As                1.0
-**   12   softeningModulus   epsF       0.0037
-**   13   nonLocalRadius     lDamage    4
-**   14   weightingParameter m          1.00
-**   15   omegaMax           maxDmg     0.995
-**   16   derivativeMethod   drvdvMthd  0
-**   17   dTThresholdElasticStiffness  dTThrshHold  1e-12
-**   18   viscosity          viscosity  1e-5
+**   11   Hp          -                 0.0 (perfectly plastic after the peak)
+**   12   As          As                1.0
+**   13   softeningModulus   epsF       0.0037
+**   14   nonLocalRadius     lDamage    4
+**   15   weightingParameter m          1.00
+**   16   omegaMax           maxDmg     0.995
+**   17   derivativeMethod   drvdvMthd  0
+**   18   dTThresholdElasticStiffness  dTThrshHold  1e-12
+**   19   viscosity          viscosity  1e-5
+**   20   R                  -          1.0 (constant interaction)
+**   21   eta                -          0.0 (no effect for R = 1)
+**   22   a_f                -          0.0 (constant softening parameter)
 **
-** NOTE: Marmot/modules/materials/GCDP/src/GCDP.cpp's own GCDPModel::getDensity() hard-indexes
-** materialProperties[18] as density, which is the SAME slot computeStress reads as "viscosity"
-** above (looks like an off-by-one left over from adding the viscosity parameter -- getDensity
-** documents idx 18, but computeStress's own index arithmetic lands viscosity there too). We never
-** call getDensity() here (static solver, no mass matrix), so this is harmless for this analysis,
-** but flag it upstream if you rely on GCDP density/dynamics elsewhere.
+** The density follows at idx 23; a static solve builds no mass matrix and does not use it.
 *material, name=gcdp, id=gcdp
 ****E         nu      fcy    fcu    fbu   ftu   Df      Ah
 **30600.0,    0.2,    9.3,   32.3,  36.0, 2.7,  0.85,   0.08,
@@ -173,10 +173,10 @@
 ****1****,  ****2****,  ****3****,  ****4****,  ****5****,  ****6****,  ****7****,  ****8****,
 **E         nu          fcy         fcu         fbu         ftu         Df          Ah
 30000.0,    0.2,        9.3,        28,         33,         2.2,      0.85,       0.08,
-**Bh        Ch          Dh          As          epsF,       lDamage     m           maxDmg
-0.003,      2.0,        0.000001,   1,         0.0130,     2,          1.00,       0.99,
-**drvdvMthd dTThrshHold viscosity   density
-0,          1e-12,      1e-6,       3e-9,
+**Bh    Ch    Dh         Hp    As  epsF     lDamage  m      maxDmg
+0.003,  2.0,  0.000001,  0.0,  1,  0.0130,  2,       1.00,  0.99,
+**drvdvMthd  dTThrshHold  viscosity  R     eta   a_f   density
+0,           1e-12,       1e-6,      1.0,  0.0,  0.0,  3e-9,
 
 *material, name=LinearElastic, id=steelAnchor
 200000.0, 0.3

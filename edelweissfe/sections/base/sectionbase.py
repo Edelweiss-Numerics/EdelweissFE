@@ -69,6 +69,16 @@ class WriteMaterialPropertiesToFileSchema:
 
 
 class Section(OptionSchemaProvider, ABC):
+    #: Whether the elements of the section follow a refinement (``hAdaptivity``) of other elements whose nodes they
+    #: share. False for sections of elements coupled to the nodes of host elements (e.g., embedded bond elements):
+    #: hAdaptivity then rejects refining those hosts.
+    supportsHostRefinement = True
+
+    #: The thickness of a plane section, by which its elements multiply what they integrate over their areas: a plane
+    #: model is a slice of the body of this thickness (see :meth:`~edelweissfe.models.femodel.FEModel.thicknessOf`).
+    #: None for a section without one (solid, truss).
+    thickness: float | None = None
+
     def __init__(
         self,
         name,
@@ -134,6 +144,27 @@ class Section(OptionSchemaProvider, ABC):
             The model, which holds the analytical fields used by ``materialParameterFromField``.
         """
         self.assignSectionPropertiesToElement(element, material=self.materialAtElement(element, model))
+
+    def assignMaterialToElement(self, element, material):
+        """Assign a material to an element, for every element provider: a material object (EdelweissFE materials) or
+        a Marmot material definition ``{"name": ..., "properties": ...}``.
+
+        The steps of a section, in this order: set the element properties, ``element.initializeElement()``, then this.
+
+        Parameters
+        ----------
+        element
+            The element.
+        material
+            The material, as returned by :meth:`materialAtElement`.
+        """
+        if not isinstance(material, dict):
+            element.setMaterial(material)
+            return
+        try:  # Marmot
+            element.setMaterial(material["name"], material["properties"])
+        except TypeError:
+            raise Exception("Material provider and element are not compatible!")
 
     def materialAtElement(self, element, model):
         """The material of this section at an element, including ``materialParameterFromField``.

@@ -34,6 +34,9 @@ import numpy as np
 class BaseHyperElasticMaterial(ABC):
     """Base material class for a hyper elastic material.
 
+    The Kirchhoff stress is a 6 component Voigt vector in Marmot's order ``(11, 22, 33, 12, 13, 23)`` (see
+    :mod:`edelweissfe.utils.voigtnotation`).
+
     Parameters
     ----------
     materialProperties

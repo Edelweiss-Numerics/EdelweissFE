@@ -71,12 +71,17 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
 
     @classmethod
     def fromConstraintDefinition(
-        cls, name: str, definition: dict, model: FEModel, journal: "Journal" = None
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal" = None,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
     ) -> "MultiPointConstraintBase":
         """Create this constraint from a parsed ``.inp`` constraint definition.
 
         See :meth:`edelweissfe.constraints.base.constraintbase.ConstraintBase.fromConstraintDefinition`
-        for the rationale; this is the same seam for the multi-point-constraint hierarchy.
+        for the rationale and the ``>>`` blocks; this is the same seam for the multi-point-constraint hierarchy.
 
         Parameters
         ----------
@@ -86,6 +91,10 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
             The parsed option mapping for this constraint (the datalines-derived ``kwargs``).
         model
             The model tree.
+        journal
+            The journal instance.
+        subKeywordOptions
+            The ``>>`` blocks of the definition, by sub-keyword name.
 
         Returns
         -------
@@ -126,6 +135,36 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
             ``(slaveDofIndex, [(masterDofIndex, coefficient), ...])``.
         """
 
+    @staticmethod
+    def nodalDofRecords(fieldVariableIndices, field: str, slaveNode, masters: list) -> list:
+        """The degree-of-freedom records of one nodal dependency :math:`\\boldsymbol{u}_s = \\sum_a w_a
+        \\boldsymbol{u}_a`, component by component: each record becomes one row :math:`s` of the transformation
+        :math:`\\mathbf{T}` of :class:`~edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation`,
+        which condenses the system matrix to :math:`\\mathbf{T}^\\mathsf{T} \\mathbf{K} \\mathbf{T}`.
+
+        Parameters
+        ----------
+        fieldVariableIndices
+            The global indices of the field variables, ``numbering.idcsOfFieldVariablesInDofVector``.
+        field
+            The field of the slave and the masters.
+        slaveNode
+            The slave node.
+        masters
+            ``[(masterNode, weight), ...]``.
+
+        Returns
+        -------
+        list[tuple[int, list[tuple[int, float]]]]
+            One record per component of the field.
+        """
+        slaveDofs = fieldVariableIndices[slaveNode.fields[field]]
+        masterDofs = [(fieldVariableIndices[mNode.fields[field]], w) for mNode, w in masters]
+        return [
+            (slaveDofs[component], [(mDofs[component], w) for mDofs, w in masterDofs if w != 0.0])
+            for component in range(len(slaveDofs))
+        ]
+
     def claimedSlaveNodes(self) -> set:
         """Return the nodes this constraint claims as multi-point-constraint slaves.
 
@@ -142,7 +181,7 @@ class MultiPointConstraintBase(OptionSchemaProvider, ABC):
         return {record[0] for record in self._records}
 
     def acceptLastState(self):
-        """Called by :meth:`~edelweissfe.models.femodel.FEModel.advanceToTime` when an increment
+        """Called by :meth:`~edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints` when an increment
         is accepted, so a stateful multi-point constraint can promote the state of the last
         (converged) iterate to its history.
 

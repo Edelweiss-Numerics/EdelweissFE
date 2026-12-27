@@ -3,8 +3,8 @@
 # re-lock (see doc/source/installation.rst) and commit both files together.
 name: edelweissfe
 channels:
-  # Only for what conda-forge lacks: vtk built for free-threaded Python (cp314t), autodiff with Eigen 5
-  # support, fastor and amgcl. Recipes: https://github.com/matthiasneuner/edelweiss-conda-channel
+  # Only for what conda-forge lacks: vtk built for free-threaded Python (cp314t), fastor and amgcl.
+  # Recipes: https://github.com/matthiasneuner/edelweiss-conda-channel
   - https://repo.prefix.dev/matthiasneuner/edelweiss
   - conda-forge
 platforms:
@@ -36,7 +36,6 @@ dependencies:
   - amgcl
   # Build dependencies of Marmot; Eigen is also one of the AMGCL extension (amgcl-spectral-radius.hpp).
   - eigen
-  - autodiff=1.1.2
   - fastor
   # Tests and documentation.
   - pytest

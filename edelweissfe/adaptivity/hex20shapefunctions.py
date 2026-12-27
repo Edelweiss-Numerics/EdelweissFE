@@ -118,28 +118,12 @@ def hex20_from_corners(corners8):
     return out
 
 
-# QUAD8 serendipity reference nodes: 4 corners then 4 edge midsides (matches a FACES entry).
-_QUAD8_NODES = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1), (0, -1), (1, 0), (0, 1), (-1, 0)], dtype=float)
-
-
-def quad8_shape(xi, eta):
-    """Evaluate the 8 QUAD8 serendipity shape functions at (xi, eta), in FACES node order."""
-    N = np.zeros(8)
-    for a, (xi_a, eta_a) in enumerate(_QUAD8_NODES):
-        if xi_a != 0 and eta_a != 0:  # corner
-            N[a] = 0.25 * (1 + xi * xi_a) * (1 + eta * eta_a) * (xi * xi_a + eta * eta_a - 1)
-        elif xi_a == 0:  # midside on eta = +-1
-            N[a] = 0.5 * (1 - xi**2) * (1 + eta * eta_a)
-        else:  # midside on xi = +-1
-            N[a] = 0.5 * (1 + xi * xi_a) * (1 - eta**2)
-    return N
-
-
 def _partition_local_coords():
     """Group node indices by shape-function family (corner / midside-x / midside-y / midside-z),
-    each entry ``(local index, reference coordinates)`` as plain-Python integers, so that one formula
-    (:func:`_hex20_shape`) evaluates in floating point and, at a rational point, exactly. Evaluated
-    once at import time."""
+    each entry pre-flattened to plain-Python scalars. Evaluated once at import time so
+    :func:`hex20_shape` -- called ~10^5-10^6 times per refinement event via the Newton-Raphson
+    inverse map (:meth:`~edelweissfe.adaptivity.topologybase.TopologyBase.inverse_map`) -- never
+    pays per-call numpy-array-indexing/branching overhead for a fixed, tiny (20-entry) topology."""
     # integers (the reference coordinates are exactly -1, 0, 1): identical in floating point, and they
     # keep an evaluation at a rational point exact (see hex20_shape_exact)
     coords = [tuple(int(v) for v in row) for row in LOCAL_COORDS.tolist()]
@@ -151,12 +135,6 @@ def _partition_local_coords():
 
 
 _CORNER_NODES, _MIDX_NODES, _MIDY_NODES, _MIDZ_NODES = _partition_local_coords()
-#: The same families as arrays, one per column (local index, then the reference coordinates): the
-#: operands of :func:`hex20_shape_grad`, which evaluates a whole family at many points at once.
-_CORNER_NODES_AS_ARRAYS, _MIDX_NODES_AS_ARRAYS, _MIDY_NODES_AS_ARRAYS, _MIDZ_NODES_AS_ARRAYS = (
-    tuple(np.array(column) for column in zip(*family))
-    for family in (_CORNER_NODES, _MIDX_NODES, _MIDY_NODES, _MIDZ_NODES)
-)
 
 
 def _hex20_shape(xi, eta, zeta, eighth, quarter) -> list:
@@ -189,59 +167,52 @@ def hex20_shape_exact(xi, eta, zeta) -> list:
 
 def hex20_shape_grad(xi, eta, zeta):
     """Evaluate the 20 serendipity shape functions together with their analytic gradient w.r.t.
-    (xi, eta, zeta), at one point or at many at once (arrays of equal shape). Used by the
-    Newton-Raphson inverse map (:meth:`~edelweissfe.adaptivity.hex20topology.Hex20Topology.inverse_map`),
-    whose iterations need one evaluation each, for all the points they map.
+    (xi, eta, zeta) at that point. Used by the Newton-Raphson inverse map
+    (:meth:`~edelweissfe.adaptivity.topologybase.TopologyBase.inverse_map`) so each iteration needs
+    one evaluation instead of a value call plus a 3-point finite-difference Jacobian.
 
     Returns
     -------
     tuple[np.ndarray, np.ndarray]
-        ``(N, dN)`` with ``N`` of shape ``(..., 20)`` and ``dN`` of shape ``(..., 20, 3)``, where
-        ``dN[..., a, k] = dN_a / d(xi, eta, zeta)[k]`` and ``...`` is the shape of the coordinates
-        (empty for one point).
+        ``(N, dN)`` with ``N`` of shape ``(20,)`` and ``dN`` of shape ``(20, 3)``, where
+        ``dN[a, k] = dN_a / d(xi, eta, zeta)[k]``.
     """
-    # one column per node of a family (corners, midside nodes on edges along x, y, z), one row per point
-    xi, eta, zeta = (c[..., None] for c in np.broadcast_arrays(*(np.asarray(c, dtype=float) for c in (xi, eta, zeta))))
-    N = np.empty(xi.shape[:-1] + (N_NODES,))
-    dN = np.empty(xi.shape[:-1] + (N_NODES, 3))
-
-    i, xa, ya, za = _CORNER_NODES_AS_ARRAYS
-    A = 1 + xi * xa
-    B = 1 + eta * ya
-    C = 1 + zeta * za
-    S = xi * xa + eta * ya + zeta * za - 2
-    N[..., i] = 0.125 * A * B * C * S
-    dN[..., i, 0] = 0.125 * xa * B * C * (S + A)
-    dN[..., i, 1] = 0.125 * ya * A * C * (S + B)
-    dN[..., i, 2] = 0.125 * za * A * B * (S + C)
-
-    i, ya, za = _MIDX_NODES_AS_ARRAYS
+    N = [0.0] * N_NODES
+    dN = [[0.0, 0.0, 0.0] for _ in range(N_NODES)]
+    for i, xa, ya, za in _CORNER_NODES:
+        A = 1 + xi * xa
+        B = 1 + eta * ya
+        C = 1 + zeta * za
+        S = xi * xa + eta * ya + zeta * za - 2
+        N[i] = 0.125 * A * B * C * S
+        dN[i][0] = 0.125 * xa * B * C * (S + A)
+        dN[i][1] = 0.125 * ya * A * C * (S + B)
+        dN[i][2] = 0.125 * za * A * B * (S + C)
     xi2 = 1 - xi**2
-    B = 1 + eta * ya
-    C = 1 + zeta * za
-    N[..., i] = 0.25 * xi2 * B * C
-    dN[..., i, 0] = -0.5 * xi * B * C
-    dN[..., i, 1] = 0.25 * xi2 * ya * C
-    dN[..., i, 2] = 0.25 * xi2 * B * za
-
-    i, xa, za = _MIDY_NODES_AS_ARRAYS
+    for i, ya, za in _MIDX_NODES:
+        B = 1 + eta * ya
+        C = 1 + zeta * za
+        N[i] = 0.25 * xi2 * B * C
+        dN[i][0] = -0.5 * xi * B * C
+        dN[i][1] = 0.25 * xi2 * ya * C
+        dN[i][2] = 0.25 * xi2 * B * za
     eta2 = 1 - eta**2
-    A = 1 + xi * xa
-    C = 1 + zeta * za
-    N[..., i] = 0.25 * eta2 * A * C
-    dN[..., i, 0] = 0.25 * eta2 * xa * C
-    dN[..., i, 1] = -0.5 * eta * A * C
-    dN[..., i, 2] = 0.25 * eta2 * A * za
-
-    i, xa, ya = _MIDZ_NODES_AS_ARRAYS
+    for i, xa, za in _MIDY_NODES:
+        A = 1 + xi * xa
+        C = 1 + zeta * za
+        N[i] = 0.25 * eta2 * A * C
+        dN[i][0] = 0.25 * eta2 * xa * C
+        dN[i][1] = -0.5 * eta * A * C
+        dN[i][2] = 0.25 * eta2 * A * za
     zeta2 = 1 - zeta**2
-    A = 1 + xi * xa
-    B = 1 + eta * ya
-    N[..., i] = 0.25 * zeta2 * A * B
-    dN[..., i, 0] = 0.25 * zeta2 * xa * B
-    dN[..., i, 1] = 0.25 * zeta2 * A * ya
-    dN[..., i, 2] = -0.5 * zeta * A * B
-    return N, dN
+    for i, xa, ya in _MIDZ_NODES:
+        A = 1 + xi * xa
+        B = 1 + eta * ya
+        N[i] = 0.25 * zeta2 * A * B
+        dN[i][0] = 0.25 * zeta2 * xa * B
+        dN[i][1] = 0.25 * zeta2 * A * ya
+        dN[i][2] = -0.5 * zeta * A * B
+    return np.array(N), np.array(dN)
 
 
 def _corner_indices():
@@ -292,28 +263,6 @@ def _build_edges():
     return edges
 
 
-def subdivision_children_param(n: int = 2):
-    """Parametric coordinates (in the parent cube [-1, 1]^3) of the 20 nodes of each of the ``n**3``
-    children produced by subdividing a HEX20 into ``n`` equal parts per axis.
-
-    ``n = 2`` is octree bisection (8 children); ``n = 3`` gives a 3x3x3 split (27 children), etc.
-    Children are ordered ``index = ix*n*n + iy*n + iz`` with ``ix, iy, iz`` in ``0..n-1`` (x outer,
-    z inner) -- the ordering assumed by :func:`face_child_octants` and the warm-start interpolation.
-    """
-    slabs = [(-1.0 + 2.0 * i / n, -1.0 + 2.0 * (i + 1) / n) for i in range(n)]
-    children = []
-    for sx in slabs:
-        for sy in slabs:
-            for sz in slabs:
-                children.append(hex20_box_coords(sx[0], sx[1], sy[0], sy[1], sz[0], sz[1]))
-    return children
-
-
-def octant_children_param():
-    """Octree (2x2x2) children -- backward-compatible alias for ``subdivision_children_param(2)``."""
-    return subdivision_children_param(2)
-
-
 FACES = _build_faces()  # 6 x 8
 EDGES = _build_edges()  # 12 x 3
 
@@ -341,23 +290,6 @@ def _faceid_to_face():
 
 FACEID_TO_FACE = _faceid_to_face()  # faceID (1-6) -> FACES index (0-5)
 FACE_TO_FACEID = {v: k for k, v in FACEID_TO_FACE.items()}
-
-
-def face_child_octants(face_index, n: int = 2):
-    """The ``n**2`` child indices (in :func:`subdivision_children_param` order) that tile a given face
-    of an ``n``-per-axis subdivision.
-
-    A child tiles a parent face iff it is on that face's side of the split; the child covers it with
-    its SAME local face (and hence the SAME faceID)."""
-    axis = face_index // 2
-    side = n - 1 if (face_index % 2 == 1) else 0  # even index = minus side, odd = plus side
-    out = []
-    for ix in range(n):
-        for iy in range(n):
-            for iz in range(n):
-                if (ix, iy, iz)[axis] == side:
-                    out.append(ix * n * n + iy * n + iz)
-    return out
 
 
 # Which FACES entry is the +xi face (all corners at xi=+1): used a lot.

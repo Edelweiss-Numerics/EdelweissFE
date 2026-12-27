@@ -66,6 +66,9 @@ cdef extern from "Marmot/MarmotElement.h" namespace "Marmot::Discretizations::El
         Pressure
         SurfaceTraction
         SurfaceTorsion
+        HeatFlux
+        HeatFilm
+        HeatRadiation
 
 cdef extern from "Marmot/MarmotElementFactory.h" nogil:
     cdef cppclass MarmotElementFactory "Marmot::Registry::ElementFactory":
@@ -86,13 +89,15 @@ cdef extern from "Marmot/MarmotUtils.h":
 
 
 cdef extern from "Marmot/MarmotElement.h":
+    # Every call that may throw is declared `except +`: an untranslated C++ exception reaches
+    # std::terminate and aborts the Python process (e.g. a misspelled result name in getStateView).
     cdef cppclass MarmotElement "Marmot::Discretizations::Elements::Element" nogil:
 
         int getNumberOfRequiredStateVars()
 
         void assignStateVars(double *_stateVars, int nStateVars)
 
-        void assignProperty(const ElementProperties& property)
+        void assignProperty(const ElementProperties& property) except +ValueError
 
         void assignProperty(const MarmotMaterialSection& property) except +ValueError
 
@@ -100,9 +105,9 @@ cdef extern from "Marmot/MarmotElement.h":
 
         vector[string] getPropertyNames() const
 
-        void assignNodeCoordinates(const double* elementCoordinates)
+        void assignNodeCoordinates(const double* elementCoordinates) except +ValueError
 
-        void initializeYourself()
+        void initializeYourself() except +ValueError
 
         void computeKernels(const double* QTotal,
                             const double* dQ,
@@ -118,7 +123,7 @@ cdef extern from "Marmot/MarmotElement.h":
                                     double dT) except +
 
         void setInitialConditions(StateTypes state,
-                                  const double* values)
+                                  const double* values) except +ValueError
 
         void computeDistributedLoad(
                                 DistributedLoadTypes loadType,
@@ -128,7 +133,7 @@ cdef extern from "Marmot/MarmotElement.h":
                                 const double* load,
                                 const double* QTotal,
                                 double time,
-                                double dT)
+                                double dT) except +ValueError
 
         void computeBodyForce(
                         double* P,
@@ -136,7 +141,7 @@ cdef extern from "Marmot/MarmotElement.h":
                         const double* load,
                         const double* QTotal,
                         double time,
-                        double dT)
+                        double dT) except +ValueError
 
         # `except +`: the material may throw when asked for its coefficients (too few properties, or a
         # micro-inertia above the eta^2/4 its viscosity admits); unhandled, that would reach std::terminate.
@@ -150,9 +155,10 @@ cdef extern from "Marmot/MarmotElement.h":
                         double& criticalTimeStep,
                         const double* QTotal) except +ValueError
 
-        void computeInternalEnergy(double& internalEnergy)
+        # Marmot's default throws: an element without an internal energy -> ValueError
+        void computeInternalEnergy(double& internalEnergy) except +ValueError
 
-        StateView getStateView(const string& stateName, int gaussPt)
+        StateView getStateView(const string& stateName, int gaussPt) except +ValueError
 
         vector[vector[string]] getNodeFields()
 
@@ -172,9 +178,21 @@ cdef extern from "Marmot/MarmotElement.h":
 
         int getNumberOfQuadraturePoints()
 
+# Optional capability of a Marmot element: the gradients of its elastic energy and dissipation, written in every
+# computeKernels call to the assigned arrays.
+cdef extern from "Marmot/MarmotEnergyGradientProvider.h":
+    cdef cppclass MarmotEnergyGradientProvider "Marmot::Discretizations::Elements::EnergyGradientProvider" nogil:
+        # invalid_argument if the section or the material cannot provide them -> ValueError
+        void assignEnergyGradientOutput(double* dElasticEnergy_dQ, double* dDissipation_dQ) except +ValueError
+
+ctypedef MarmotEnergyGradientProvider* MarmotEnergyGradientProviderPtr
+
 cdef class MarmotElementWrapper:
 
     cdef MarmotElement* marmotElement
+    # the element's energy gradient capability (NULL if it has none), and the arrays it writes to
+    cdef MarmotEnergyGradientProvider* energyGradientProvider
+    cdef object _energyGradientOutput
     cdef list _nodes,
     cdef int _elNumber,
     cdef str _elType,
