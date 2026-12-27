@@ -180,15 +180,12 @@ def finiteDifferenceTangent(constraint, U: np.ndarray, dU: np.ndarray, timeStep=
         The dense ``nDof x nDof`` matrix ``dP/dU``.
     """
 
-    # Only P is differentiated: the tangent the constraint computes along goes to a scratch block, which is not read.
-    # It is zeroed before every call, as an assembly hands a block over.
-    scratch = np.zeros(countEntriesOfBlock(constraint))
-    discardedTangent = constraint.shapeBlock(scratch)
+    nEntries = countEntriesOfBlock(constraint)
 
     def residualContribution(perturbation):
         P = np.zeros(constraint.nDof)
-        scratch[:] = 0.0
-        constraint.computeKernels(U + perturbation, dU + perturbation, P, discardedTangent, timeStep)
+        tangent = constraint.shapeBlock(np.zeros(nEntries))  # the constraint computes it along with P; it is not read
+        constraint.computeKernels(U + perturbation, dU + perturbation, P, tangent, timeStep)
         return P
 
     return centralDifferences(residualContribution, np.zeros(constraint.nDof), h)
