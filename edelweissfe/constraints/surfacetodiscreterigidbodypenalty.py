@@ -252,10 +252,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.nDim = 3
         self.rpDofCount = 6
 
-        self.penalty = configuration.penalty
-        if self.penalty <= 0.0:
+        if configuration.penalty <= 0.0:
             raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-        self.law = penaltyLaw(configuration.contactType)
+        self.law = penaltyLaw(configuration.contactType, configuration.penalty)
         if configuration.sliding.lower() != "small":
             raise ValueError(
                 f"Constraint sliding '{configuration.sliding}' is not supported by "
@@ -581,10 +580,10 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     def _springsOfClosedPoints(self, gaps: np.ndarray, normals: np.ndarray) -> PenaltySprings | None:
         """The penalty springs of the contact law (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`):
-        one along the current normal at every closed point, with the force and the stiffness the law gives it for
-        :math:`k\\, A_p`, with :math:`k` the ``penalty``. The force (:meth:`computeKernels`) and the bound of the
-        stiffness (:meth:`addBoundOfAbsoluteStiffnessTimes`) go through these springs. The constraint measures gaps
-        only and takes contact laws only, whose springs are these, if any.
+        one along the current normal at every closed point, with the force and the stiffness the law gives it for its
+        area. The force (:meth:`computeKernels`) and the bound of the stiffness
+        (:meth:`addBoundOfAbsoluteStiffnessTimes`) go through these springs. The constraint measures gaps only and takes
+        contact laws only, whose springs are these, if any.
 
         Parameters
         ----------
@@ -599,7 +598,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The springs; None if no point is closed.
         """
 
-        springs = self.law.springs(self.penalty * self._areasOfLocated, gaps, normals)
+        springs = self.law.springs(self._areasOfLocated, gaps, normals)
         return springs[0] if springs else None
 
     def addBoundOfAbsoluteStiffnessTimes(

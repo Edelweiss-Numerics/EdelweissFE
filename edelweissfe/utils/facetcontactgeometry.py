@@ -734,6 +734,35 @@ def facetNormalAndMeasure(coords: np.ndarray) -> tuple[np.ndarray, float | np.nd
     raise ValueError(f"facetNormalAndMeasure: unsupported facet shape {coords.shape}.")
 
 
+def carriedWithTheFacets(vectors: np.ndarray, facetsBefore: np.ndarray, facetsNow: np.ndarray) -> np.ndarray:
+    """Vectors drawn on facets, after the facets have moved: :math:`\\boldsymbol{F} \\boldsymbol{v}`, with the linear
+    map :math:`\\boldsymbol{F}` that takes the edges of a facet before to its edges now, and its unit normal before to
+    its unit normal now. A vector in the plane of the facet turns and stretches with it as a line of its material does.
+
+    Parameters
+    ----------
+    vectors
+        One vector per facet, (nFacets, nDim).
+    facetsBefore
+        The node coordinates of the facets when the vectors were drawn, (nFacets, nDim, nDim).
+    facetsNow
+        Those of now, likewise.
+
+    Returns
+    -------
+    numpy.ndarray
+        The vectors now, (nFacets, nDim); exactly those before for a facet that has not moved.
+    """
+
+    def edgesAndNormals(facets: np.ndarray) -> np.ndarray:
+        normals, _ = facetNormalAndMeasure(facets)
+        return np.concatenate((facets[:, 1:] - facets[:, :1], normals[:, None, :]), axis=1)
+
+    before, now = edgesAndNormals(facetsBefore), edgesAndNormals(facetsNow)
+    components = np.linalg.solve(before.transpose((0, 2, 1)), vectors[:, :, None])[:, :, 0]
+    return vectors + np.einsum("ai,aij->aj", components, now - before)
+
+
 def tangentDirections(normal: np.ndarray, first: np.ndarray | None = None) -> np.ndarray:
     """An orthonormal basis of the plane normal to a unit normal: one direction in 2D, two in 3D.
 

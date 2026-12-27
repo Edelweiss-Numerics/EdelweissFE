@@ -63,6 +63,12 @@ functions of a master face) times the component :math:`j` of its direction. It c
 * :class:`SpringGradientOnOwnNodes`: every spring has nodes of its own in the block -- the parent face nodes of the
   master facet of a contact point, a slave node and its facet, the reference point of a rigid body.
 
+**Friction.** The force of a friction spring that slips depends on the gap of its point, a coupling :math:`k^c_p\\,
+\\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p` that is not symmetric (:func:`addBoundOfAbsoluteCouplingOfSprings`). And
+a point may switch between stick and slip within the next increment: the bound takes the stiffness of sticking and the
+coupling of slipping, whatever the point does now (:attr:`PenaltySprings.largestStiffness`,
+:attr:`PenaltySprings.largestCouplingStiffness`).
+
 **Over the next increment.** With ``follow-critical-time-step``, ``NED`` asks for the bound over the states the next
 increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`). A spring that switches on
 where its stretch turns negative -- a contact point that closes -- is in that bound if it is closed at its smallest
@@ -87,7 +93,8 @@ from edelweissfe.utils.facetcontactgeometry import rowDot
 @dataclass(frozen=True)
 class PenaltySprings:
     """Penalty springs at located contact points, at most one per point, each along a unit direction: the spring of a
-    contact along the normal at a closed point, or the spring of a tie along one axis. A law makes them
+    contact along the normal at a closed point, the spring of a tie along one axis, or a tangential spring of friction
+    at a closed point, along the direction of its stretch from its stick point or normal to it. A law makes them
     (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`); the constraint takes from them its force,
     its tangent, the bound of its stiffness and its outputs."""
 
@@ -101,6 +108,44 @@ class PenaltySprings:
     stiffness: np.ndarray
     #: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.
     energies: np.ndarray
+    #: The unit direction of a second stretch :math:`g^c` of the point on which the force of each spring depends,
+    #: (len(points), nDim): the normal for a friction spring, whose force :math:`\mu |f_n|` depends on the gap. None if
+    #: the force depends on the own stretch alone.
+    coupledDirections: np.ndarray | None = None
+    #: The coupling stiffness :math:`k^c = \partial f/\partial g^c` of each spring. The tangent is then
+    #: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not symmetric.
+    #: None if no spring is coupled now.
+    couplingStiffness: np.ndarray | None = None
+    #: The largest stiffness each spring can switch to within an increment, for the bound of the critical time step:
+    #: that of sticking for a friction spring. None: :attr:`stiffness`.
+    largestStiffness: np.ndarray | None = None
+    #: The largest coupling stiffness, likewise: that of slipping for a friction spring. None:
+    #: :attr:`couplingStiffness`.
+    largestCouplingStiffness: np.ndarray | None = None
+
+    @property
+    def stiffnessOfTheBound(self) -> np.ndarray:
+        """The stiffness of each spring in the bound of the critical time step, see :attr:`largestStiffness`.
+
+        Returns
+        -------
+        numpy.ndarray
+            The stiffness.
+        """
+
+        return self.stiffness if self.largestStiffness is None else self.largestStiffness
+
+    @property
+    def couplingStiffnessOfTheBound(self) -> np.ndarray | None:
+        """The coupling stiffness of each spring in that bound, see :attr:`largestCouplingStiffness`.
+
+        Returns
+        -------
+        numpy.ndarray or None
+            The coupling stiffness; None for springs without a coupling.
+        """
+
+        return self.couplingStiffness if self.largestCouplingStiffness is None else self.largestCouplingStiffness
 
     @classmethod
     def linear(
@@ -245,6 +290,50 @@ def addBoundOfAbsoluteStiffnessOfSprings(
     stiffnessTimesWeighted = np.abs(stiffness) * weighted
     for part in gradient:
         part.addAbsoluteTransposeTimes(stiffnessTimesWeighted, bound)
+
+
+def addBoundOfAbsoluteCouplingOfSprings(
+    bound: np.ndarray,
+    weights: np.ndarray,
+    couplingStiffness: np.ndarray,
+    gradient: list[SpringGradientOnSharedNodes | SpringGradientOnOwnNodes],
+    coupledGradient: list[SpringGradientOnSharedNodes | SpringGradientOnOwnNodes],
+):
+    """Add the bound of the part of the stiffness of springs that couples their force to another stretch of their
+    point, :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p`
+    (:attr:`PenaltySprings.couplingStiffness`). It is not symmetric, so, as the default bound of a tangent
+    (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`), every row
+    takes the larger of its absolute row sum and of the mean of that with its absolute column sum,
+
+    .. math::
+
+        r_i = \\sum_p |k^c_p|\\, |a_{p,i}|\\, \\big(|\\boldsymbol{a}^c_p| \\cdot \\boldsymbol{w}\\big), \\quad
+        c_i = \\sum_p |k^c_p|\\, |a^c_{p,i}|\\, \\big(|\\boldsymbol{a}_p| \\cdot \\boldsymbol{w}\\big), \\quad
+        b_i \\mathrel{+}= \\max\\big(r_i, \\tfrac{1}{2}(r_i + c_i)\\big) .
+
+    Parameters
+    ----------
+    bound
+        The row sums, one per degree of freedom of the block of the constraint; augmented.
+    weights
+        The weight of each column, one per degree of freedom of the block.
+    couplingStiffness
+        The coupling stiffness :math:`k^c_p` of each spring.
+    gradient
+        The parts of the gradients of the springs, each over all springs.
+    coupledGradient
+        The parts of the gradients of the stretches they are coupled to, :math:`\\boldsymbol{a}^c_p`, likewise.
+    """
+
+    absoluteCoupling = np.abs(couplingStiffness)
+    rows, columns = np.zeros_like(bound), np.zeros_like(bound)
+    couplingTimesWeightedCoupled = absoluteCoupling * sum(part.absoluteTimes(weights) for part in coupledGradient)
+    couplingTimesWeighted = absoluteCoupling * sum(part.absoluteTimes(weights) for part in gradient)
+    for part in gradient:
+        part.addAbsoluteTransposeTimes(couplingTimesWeightedCoupled, rows)
+    for part in coupledGradient:
+        part.addAbsoluteTransposeTimes(couplingTimesWeighted, columns)
+    bound += np.maximum(rows, 0.5 * (rows + columns))
 
 
 def smallestGapsWithin(
