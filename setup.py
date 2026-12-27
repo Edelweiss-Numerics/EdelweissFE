@@ -29,8 +29,6 @@ Created on Thu May 21 14:23:14 2015
 
 @author: c8441141
 """
-
-import concurrent.futures
 import os
 import pathlib
 import shutil
@@ -261,7 +259,9 @@ print("Gather the AMGCL interface")
 # No arch flags by default: -march=native measured ~40% SLOWER here on Skylake-SP, where AMGCL's
 # sustained 512-bit inner loops trigger that generation's package-wide AVX-512 downclock. Set
 # EDELWEISSFE_ARCH_FLAGS explicitly to opt in.
-extensions += [
+# First in the list, since the extensions start to compile in this order and AMGCL's takes the longest: the others are
+# compiled next to it, not before it.
+extensions = [
     Extension(
         "*",
         sources=["edelweissfe/linsolve/amgcl/amgcl.pyx"],
@@ -283,7 +283,7 @@ extensions += [
         extra_compile_args=([] if is_windows else ["-std=c++14"]) + compile_flags(openmp=True, arch=amgcl_arch_flags),
         extra_link_args=link_flags(openmp=True),
     )
-]
+] + extensions
 
 print("Gather the KLU interface")
 extensions += [
@@ -320,37 +320,35 @@ print("Now compile!")
 
 
 class optional_build_ext(build_ext):
-    def build_extensions(self):
-        # The extensions are independent of each other: they are compiled side by side (the compilers run as
-        # subprocesses; as many at once as there are cores, or as EDELWEISSFE_BUILD_JOBS or ``-j N`` say), and each
-        # may fail on its own.
-        def build(ext):
-            try:
-                self.build_extension(ext)
-            except Exception as e:
-                return e
-            return None
+    """Compiles the extensions side by side, as many at once as EDELWEISSFE_BUILD_JOBS or ``-j N`` say. Each of them
+    may fail on its own: the package then lacks what it provides."""
 
-        # AMGCL's extension takes longer than all others together: it starts first, and the others share the
-        # remaining workers, instead of the build waiting for it at the end.
-        slowestFirst = sorted(self.extensions, key=lambda ext: ext.name != "edelweissfe.linsolve.amgcl.amgcl")
-        workers = self.parallel if type(self.parallel) is int and self.parallel > 0 else build_jobs
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-            errors = dict(zip((ext.name for ext in slowestFirst), executor.map(build, slowestFirst)))
+    def finalize_options(self):
+        super().finalize_options()
+        self.parallel = self.parallel or build_jobs
+
+    def build_extensions(self):
+        self.errors = {}
+        super().build_extensions()
 
         self.successful_extensions = []
         for ext in self.extensions:
-            error = errors[ext.name]
-            if error is None:
+            if ext.name in self.errors:
+                print(f"[FAIL] Could not build {ext.name}: {self.errors[ext.name]}")
+            else:
                 self.successful_extensions.append(ext.name)
                 print(f"[OK] Built extension: {ext.name}")
-            else:
-                print(f"[FAIL] Could not build {ext.name}: {error}")
 
         self.write_package_file("built_extensions.log", "\n".join(self.successful_extensions) + "\n")
         # The Marmot installation the extensions were built against. On Windows, edelweissfe/__init__.py adds its
         # bin directory to the DLL search path, the counterpart of the runtime library path baked in elsewhere.
         self.write_package_file(marmot_install_dir_file, os.path.abspath(marmot_dir) + "\n")
+
+    def build_extension(self, ext):
+        try:
+            super().build_extension(ext)
+        except Exception as e:
+            self.errors[ext.name] = e
 
     def write_package_file(self, name, content):
         """Write a generated file into the package, both in the source tree and in the build directory."""
