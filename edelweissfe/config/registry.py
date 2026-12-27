@@ -172,7 +172,7 @@ _addBuiltins(
 _addBuiltins(
     "section",
     "Section",
-    ["plane", "planerandomthickness", "solid", "truss"],
+    ["beam", "plane", "planerandomthickness", "solid", "truss"],
     "edelweissfe.sections",
 )
 
@@ -182,13 +182,14 @@ _addBuiltins(
     [
         "amrtransparencyprobe",
         "directionalspringpenalty",
+        "elasticbedding",
+        "embeddedregion",
         "equalvaluelagrangian",
         "equalvaluepenalty",
         "hangingnode",
         "linearizedrigidbody",
         "linearizedrigidbodympc",
         "nodetodeformablesurfacepenalty",
-        "nodetodiscreterigidbodypenalty",
         "nodetorigidsurfacepenalty",
         "penaltyindirectcontrol",
         "rigidbody",
@@ -230,6 +231,7 @@ _addBuiltins(
         "cuboidlatticegenerator",
         "cylindergenerator",
         "discreterigidbodygenerator",
+        "embeddedbond",
         "executepythoncode",
         "findclosestnode",
         "microstructuregenerator",

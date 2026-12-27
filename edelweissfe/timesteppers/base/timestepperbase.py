@@ -67,6 +67,13 @@ class TimeStepperBase(ABC):
     #: from its own input file.
     checkpointedState: dict | None = None
 
+    #: Whether the stepper can run on a time increment the solver enforces (:meth:`enforceTimeIncrement`), as an
+    #: explicit solver needs.
+    canEnforceTimeIncrement = False
+
+    #: The time increment the solver enforces, or None; set only by a stepper that :attr:`canEnforceTimeIncrement`.
+    enforcedTimeIncrement: float | None = None
+
     @abstractmethod
     def isFinished(self) -> bool:
         """Whether the step has reached its end.
@@ -150,8 +157,9 @@ class TimeStepperBase(ABC):
     def enforceTimeIncrement(self, timeIncrement: float):
         """Use ``timeIncrement`` for every following increment, instead of adapting it.
 
-        The caller is an explicit solver, whose stable time increment is a property of the mesh: set
-        at the start of the step, and lowered when a refinement shrinks the smallest element.
+        The caller is an explicit solver, whose critical time step is a property of the model: set at the start of
+        the step, and set anew each time the solver takes the critical time step again, e.g. after a refinement or as
+        entities that carry their own inertia deform; lowered only, or also raised, as the solver chooses.
 
         Parameters
         ----------

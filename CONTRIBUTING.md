@@ -37,7 +37,7 @@ PYTHON_GIL=0 run_tests_edelweissfe ./testfiles/edelweiss-only/
 
 ### 2. With Marmot (Native C++ Element & Material Formulations)
 Build [Marmot](https://github.com/MAteRialMOdelingToolbox/Marmot/) (branch `master`) into `$CONDA_PREFIX` first;
-its dependencies (Eigen, autodiff, Fastor) and AMGCL are already in the environment:
+its dependencies (Eigen, Fastor) and AMGCL are already in the environment:
 ```bash
 pip install -v -e .
 ```

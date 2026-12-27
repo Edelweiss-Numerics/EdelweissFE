@@ -113,12 +113,17 @@ class Constraint(MultiPointConstraintBase):
 
     @classmethod
     def fromConstraintDefinition(
-        cls, name: str, definition: dict, model: FEModel, journal: "Journal" = None
+        cls,
+        name: str,
+        definition: dict,
+        model: FEModel,
+        journal: "Journal" = None,
+        subKeywordOptions: dict[str, list[dict]] | None = None,
     ) -> "Constraint":
         """Build this constraint from a parsed ``*constraint`` definition. See
         :class:`~edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase`
         for why this is separate from ``__init__``."""
-        configuration = buildSchemaFromOptions(cls.schema, definition)
+        configuration = buildSchemaFromOptions(cls.schema, definition, subKeywordOptions)
         return cls(name, model, configuration=configuration)
 
     def updateRecords(self, records: dict):
@@ -143,13 +148,5 @@ class Constraint(MultiPointConstraintBase):
             # equal-order elements)
             fields = [f for f in slaveNode.fields if all(f in mNode.fields for mNode, _ in masters)]
             for field in fields:
-                slaveDofs = fieldVariableIndices[slaveNode.fields[field]]
-                masterDofs = [(fieldVariableIndices[mNode.fields[field]], w) for mNode, w in masters]
-                for component in range(len(slaveDofs)):
-                    records.append(
-                        (
-                            slaveDofs[component],
-                            [(mDofs[component], w) for mDofs, w in masterDofs if w != 0.0],
-                        )
-                    )
+                records += self.nodalDofRecords(fieldVariableIndices, field, slaveNode, masters)
         return records

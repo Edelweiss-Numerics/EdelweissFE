@@ -12,8 +12,9 @@ nX=2
 nY=3
 nZ=1
 elType=C3D8UL,
-*material, name=COMPRESSIBLENEOHOOKE, id=myMaterial
-10, 0.47
+*material, name=COMPRESSIBLEHYPERELASTICITY, id=myMaterial
+** isochoric part (0: NeoHooke), volumetric part (6: DollSchweizerhof), G, K, alpha, beta
+0, 6, 0.47, 10, 1, 3
 
 *section, name=section1, material=myMaterial, type=solid
 all

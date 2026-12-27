@@ -646,7 +646,7 @@ def test_node_results_of_a_node_set_stay_off_the_sub_element_part(tmp_path, monk
     "ensight, message",
     [
         (">>perQuadraturePoint, fieldOutput=stress\n>>perQuadraturePoint, fieldOutput=stress", "more than once"),
-        (">>perElement, fieldOutput=stress\n>>perQuadraturePoint, fieldOutput=stress", "more than once"),
+        (">>perElement, fieldOutput=stress\n>>perQuadraturePoint, fieldOutput=stress", "has 6 component"),
         (">>perQuadraturePoint, fieldOutput=displacement", "requires an element field output"),
     ],
 )

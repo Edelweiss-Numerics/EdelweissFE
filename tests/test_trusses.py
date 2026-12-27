@@ -82,7 +82,8 @@ maxInc=1.0, minInc=1e-8, maxNumInc=10, maxIter=10, stepLength=1
 
 
 def _neoHookeUniaxialNominalStress(stretch: float, K: float, G: float) -> float:
-    """the uniaxial nominal (first Piola-Kirchhoff) stress of Marmot's CompressibleNeoHooke (Pence-Gou potential B),
+    """the uniaxial nominal (first Piola-Kirchhoff) stress of Marmot's CompressibleHyperelasticity with the
+    properties 0, 6, G, K, 1, 3 (Neo-Hooke with the volumetric part of Pence-Gou potential B),
     psi = G/2 (I1 J^(-2/3) - 3) + K/8 (J - 1/J)^2, for F = diag(stretch, mu, mu) with the lateral stretch mu from
     dpsi/dmu = 0 (bisection): P = dpsi/dstretch, independent of Marmot's implementation"""
 
@@ -105,8 +106,8 @@ def test_truss_finite_strain_frame_invariance(tmp_path):
     axis"""
 
     def deck(u):
-        return f"""*material, name=compressibleneohooke, id=rubber, provider=marmot
-3000.0, 1000.0, 1e-9
+        return f"""*material, name=compressiblehyperelasticity, id=rubber, provider=marmot
+0, 6, 1000.0, 3000.0, 1, 3, 1e-9
 
 *node
 1, 0.0, 0.0, 0.0

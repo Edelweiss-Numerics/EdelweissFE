@@ -61,6 +61,8 @@ class SimpleTimeStepper(TimeStepperBase):
 
     identification = "SimpleTimeStepper"
 
+    canEnforceTimeIncrement = True
+
     checkpointedState = {
         "currentTime": float,
         "zeroIncrementDone": bool,

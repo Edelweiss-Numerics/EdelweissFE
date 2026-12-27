@@ -106,7 +106,7 @@ This material needs the following material properties in the correct order
 For the 2D plane strain and 3D material the following law in voigt notation is used
 
 .. math::
-   \begin{bmatrix}\sigma_{11}\\ \sigma_{22} \\ \sigma_{33}\\ \sigma_{12}\\ \sigma_{23}\\ \sigma_{13}\end{bmatrix} =
+   \begin{bmatrix}\sigma_{11}\\ \sigma_{22} \\ \sigma_{33}\\ \sigma_{12}\\ \sigma_{13}\\ \sigma_{23}\end{bmatrix} =
    \frac{E}{(1+\nu)(1-2\nu)}
    \begin{bmatrix}(1-\nu) & \nu & \nu & 0 & 0 & 0 \\
                   & (1-\nu) & \nu & 0 & 0 & 0\\
@@ -114,7 +114,7 @@ For the 2D plane strain and 3D material the following law in voigt notation is u
                   & & & \frac{1-2\nu}{2} & 0 & 0\\
                   & & & & \frac{1-2\nu}{2} & 0\\
                   \text{symm.}& & & & & \frac{1-2\nu}{2}\end{bmatrix}
-   \begin{bmatrix}\varepsilon_{11}\\ \varepsilon_{22} \\ \varepsilon_{33}\\ \gamma_{12}\\ \gamma_{23}\\ \gamma_{13}\end{bmatrix}
+   \begin{bmatrix}\varepsilon_{11}\\ \varepsilon_{22} \\ \varepsilon_{33}\\ \gamma_{12}\\ \gamma_{13}\\ \gamma_{23}\end{bmatrix}
 
 and for the 2D plane stress material the following law is used
 

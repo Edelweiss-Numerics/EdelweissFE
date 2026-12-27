@@ -276,6 +276,13 @@ Notice the split of responsibility: ``fromStepActionDefinition`` pops exactly th
 ``structuralOnly`` on the schema in the first place: it documents that they're resolved here, not
 validated as plain strings.
 
+``fromConstraintDefinition`` also receives the ``>>`` blocks of the ``*constraint``, by sub-keyword
+name (``subKeywordOptions``), and hands both to ``buildSchemaFromOptions(cls.schema, definition,
+subKeywordOptions)``. So any constraint can declare a repeatable block as a
+:func:`~edelweissfe.utils.schema.subKeywordField` of its schema, with no path of its own in the
+parser or the model constructor -- e.g. ``surfaceToDeformableSurfacePenalty``'s
+``>>tiedField``.
+
 This is also the seam that lets EdelweissMeshfree (or a script) construct a
 :class:`~edelweissfe.stepactions.dirichlet.StepAction` directly, in Python, with a real
 :class:`~edelweissfe.sets.nodeset.NodeSet` -- with no ``.inp`` file, parser, or dict in sight. The

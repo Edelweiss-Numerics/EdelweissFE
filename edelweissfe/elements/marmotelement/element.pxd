@@ -66,6 +66,9 @@ cdef extern from "Marmot/MarmotElement.h" namespace "Marmot::Discretizations::El
         Pressure
         SurfaceTraction
         SurfaceTorsion
+        HeatFlux
+        HeatFilm
+        HeatRadiation
 
 cdef extern from "Marmot/MarmotElementFactory.h" nogil:
     cdef cppclass MarmotElementFactory "Marmot::Registry::ElementFactory":
@@ -152,7 +155,8 @@ cdef extern from "Marmot/MarmotElement.h":
                         double& criticalTimeStep,
                         const double* QTotal) except +ValueError
 
-        void computeInternalEnergy(double& internalEnergy)
+        # Marmot's default throws: an element without an internal energy -> ValueError
+        void computeInternalEnergy(double& internalEnergy) except +ValueError
 
         StateView getStateView(const string& stateName, int gaussPt) except +ValueError
 

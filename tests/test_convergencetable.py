@@ -42,3 +42,13 @@ def test_a_detail_line_ends_where_a_row_ends_and_is_separated_from_the_sender():
     detail = table.linearSolveDetailLine("rebuilt(first)")
     assert len(detail) == len(row)
     assert detail.endswith("rebuilt(first) ")
+
+
+def test_a_correction_that_was_not_checked_is_marked_apart_from_a_converged_one():
+    table = ConvergenceTable(["displacement"], showLinearSolve=False)
+    checked = table.row([FieldConvergence(1e-8, True, 1e-9, True, 0)], None)
+    byResidualAlone = table.row([FieldConvergence(1e-8, True, 1e-9, True, 0, correctionChecked=False)], None)
+    notConverged = table.row([FieldConvergence(1e-8, True, 1e-9, False, 0)], None)
+    assert checked.rstrip().endswith("✓")
+    assert byResidualAlone.rstrip().endswith("-")
+    assert not notConverged.rstrip().endswith(("✓", "-"))

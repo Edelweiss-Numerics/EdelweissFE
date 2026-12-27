@@ -90,20 +90,20 @@ _FACE_TABLES = {
         4: ((3, 0),),
     },
     "hexa8": {
-        1: ((3, 2, 1), (3, 1, 0)),  # Ymin
-        2: ((4, 5, 6), (4, 6, 7)),  # Ymax
-        3: ((0, 1, 5), (0, 5, 4)),  # Xmin
-        4: ((6, 5, 1), (6, 1, 2)),  # Zmax
-        5: ((7, 6, 2), (7, 2, 3)),  # Xmax
-        6: ((4, 7, 3), (4, 3, 0)),  # Zmin
+        1: ((3, 2, 1), (3, 1, 0)),  # zeta = -1
+        2: ((4, 5, 6), (4, 6, 7)),  # zeta = +1
+        3: ((0, 1, 5), (0, 5, 4)),  # eta = -1
+        4: ((6, 5, 1), (6, 1, 2)),  # xi = +1
+        5: ((7, 6, 2), (7, 2, 3)),  # eta = +1
+        6: ((4, 7, 3), (4, 3, 0)),  # xi = -1
     },
     "hexa20": {
-        1: ((3, 2, 1), (3, 1, 0)),  # Ymin
-        2: ((4, 5, 6), (4, 6, 7)),  # Ymax
-        3: ((0, 1, 5), (0, 5, 4)),  # Xmin
-        4: ((6, 5, 1), (6, 1, 2)),  # Zmax
-        5: ((7, 6, 2), (7, 2, 3)),  # Xmax
-        6: ((4, 7, 3), (4, 3, 0)),  # Zmin
+        1: ((3, 2, 1), (3, 1, 0)),  # zeta = -1
+        2: ((4, 5, 6), (4, 6, 7)),  # zeta = +1
+        3: ((0, 1, 5), (0, 5, 4)),  # eta = -1
+        4: ((6, 5, 1), (6, 1, 2)),  # xi = +1
+        5: ((7, 6, 2), (7, 2, 3)),  # eta = +1
+        6: ((4, 7, 3), (4, 3, 0)),  # xi = -1
     },
 }
 
@@ -131,12 +131,12 @@ _MIDSIDE_FACE_TABLES = {
         4: ((3, 7), (7, 0)),
     },
     "hexa20": {
-        1: ((11, 3, 10), (10, 2, 9), (9, 1, 8), (8, 0, 11), (10, 9, 8), (10, 8, 11)),  # Ymin
-        2: ((15, 4, 12), (12, 5, 13), (13, 6, 14), (14, 7, 15), (12, 13, 14), (12, 14, 15)),  # Ymax
-        3: ((16, 0, 8), (8, 1, 17), (17, 5, 12), (12, 4, 16), (8, 17, 12), (8, 12, 16)),  # Xmin
-        4: ((18, 6, 13), (13, 5, 17), (17, 1, 9), (9, 2, 18), (13, 17, 9), (13, 9, 18)),  # Zmax
-        5: ((19, 7, 14), (14, 6, 18), (18, 2, 10), (10, 3, 19), (14, 18, 10), (14, 10, 19)),  # Xmax
-        6: ((16, 4, 15), (15, 7, 19), (19, 3, 11), (11, 0, 16), (15, 19, 11), (15, 11, 16)),  # Zmin
+        1: ((11, 3, 10), (10, 2, 9), (9, 1, 8), (8, 0, 11), (10, 9, 8), (10, 8, 11)),  # zeta = -1
+        2: ((15, 4, 12), (12, 5, 13), (13, 6, 14), (14, 7, 15), (12, 13, 14), (12, 14, 15)),  # zeta = +1
+        3: ((16, 0, 8), (8, 1, 17), (17, 5, 12), (12, 4, 16), (8, 17, 12), (8, 12, 16)),  # eta = -1
+        4: ((18, 6, 13), (13, 5, 17), (17, 1, 9), (9, 2, 18), (13, 17, 9), (13, 9, 18)),  # xi = +1
+        5: ((19, 7, 14), (14, 6, 18), (18, 2, 10), (10, 3, 19), (14, 18, 10), (14, 10, 19)),  # eta = +1
+        6: ((16, 4, 15), (15, 7, 19), (19, 3, 11), (11, 0, 16), (15, 19, 11), (15, 11, 16)),  # xi = -1
     },
 }
 
@@ -224,7 +224,9 @@ def _stampParentFace(facet, sourceElement, faceType: str, canonicalIndices: tupl
             "face tables and the canonical parent-face derivation disagree."
         ) from exception
 
-    facet.setParentFace(faceType, [sourceElement.nodes[i] for i in canonicalIndices], vertexParametricCoords)
+    facet.setParentFace(
+        faceType, sourceElement, [sourceElement.nodes[i] for i in canonicalIndices], vertexParametricCoords
+    )
 
 
 def _assignQuadConsistentShares(quadFacets: list):
@@ -269,7 +271,7 @@ def _applyModifiedSerendipityShares(cornerTriangles: list):
     the transmitted traction).
 
     Among all resultant-exact, non-negative weightings the mismatch per node is
-    :math:`w_{\text{corner}} + A/12`, monotone in the corner share, so a *vanishing* corner share
+    :math:`w_{\\text{corner}} + A/12`, monotone in the corner share, so a *vanishing* corner share
     is the optimum. That is this weighting: it reduces the mismatch from :math:`A/8` per node (the
     default ``facetConsistent`` shares of the midside triangulation) to :math:`A/12`, i.e. by a
     third, and it is provably the best a per-node weighting can do. Removing the remaining

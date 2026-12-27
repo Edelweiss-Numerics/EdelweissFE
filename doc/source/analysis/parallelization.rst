@@ -22,15 +22,17 @@ Array operations on the thread pool
 The same thread pool also runs the simple array operations on arrays as long as the system matrix
 (zeroing it before the element loop, adding the scaled mass matrix to it), which numpy alone runs
 on a single thread. :func:`~edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel`
-splits such an operation into slices of the arrays, one call per slice; the result is bitwise the
-serial one.
+splits such an operation into slices of the arrays, which the threads take one by one from a queue
+they share (:func:`~edelweissfe.numerics.parallelizationutilities.mapTasksInParallel`); the result
+is bitwise the serial one.
 
 A loop over independent entities, such as the elements that assemble the mass and the damping of the implicit
 dynamic solvers, the entities whose degrees of freedom the :class:`~edelweissfe.numerics.doflocations.DofLocations`
 locate in the DOF vector, the entities that fill their parts of the VIJ pattern of the system matrix when the discrete
 system is rebuilt, or the elements whose result arrays a field output gathers, runs in chunks of consecutive entities,
-:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel`: each call handles a whole chunk, several
-chunks per thread let the pool balance chunks of unequal cost, and the results come back in the order of the entities,
+:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel`: each call handles a whole chunk, there are
+several chunks per thread, which the threads take one by one from a queue they share, so that they balance chunks of
+unequal cost among them, and the results come back in the order of the entities,
 so what is assembled from them is what the serial loop assembles. The three passes over the entries of the mass
 (which of them couple only time-integrated dofs, the warning about the inertia that is discarded, zeroing it) are
 array operations in slices, as above.
@@ -105,7 +107,10 @@ one-chunk-per-thread split makes the whole loop wait for whichever thread happen
 front.
 
 The element loop therefore cuts substantially more chunks than there are threads
-(:data:`~edelweissfe.solvers.base.parallelelementcomputation._chunksPerThread`) and lets the thread
-pool hand them out on demand: a thread that drew cheap elements comes back for more work rather
-than idling while a neighbour finishes. This costs one plan entry per chunk and nothing per
-element.
+(:data:`~edelweissfe.solvers.base.parallelelementcomputation._chunksPerThread`) and lets the threads
+take them on demand: each thread takes the next chunk that is left, from a queue all threads share
+(:func:`~edelweissfe.numerics.parallelizationutilities.mapTasksInParallel`), so a thread that drew
+cheap elements comes back for more work rather than idling while a neighbour finishes. The pool is
+handed one call per thread, not one per chunk: handing a call to the pool is serial work in the
+calling thread, and with one call per chunk, on many threads, the threads would wait for it. This
+costs one plan entry per chunk and nothing per element.

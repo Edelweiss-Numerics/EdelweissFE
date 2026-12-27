@@ -306,6 +306,9 @@ On a path-independent material this is non-destructive (it changes only the incr
 the converged root); for a history-dependent material it yields a physically distinct, relaxed path,
 which is the intended effect. The equilibration solve integrates materials with ``dT = 0``, so it
 suits rate-independent models; rate-dependent materials see no time advance during it by design.
+A refinement before the zero increment that opens a step (e.g., by the last increment of the step
+before) adds no increment: the zero increment holds every load already and is itself the
+re-equilibration.
 Under arc length control (``NISTPArcLength``), the re-equilibration holds the controlled quantity
 instead of the load, and solves for the load parameter (see :ref:`arc-length-control`).
 
@@ -379,11 +382,13 @@ by name::
     :caption: Example (the master surface's solid block is refined mid-run while already tied):
               ``testfiles/marmot/AMR_TieRefine/test.inp``
 
-The rigid-body contact constraints (:mod:`~edelweissfe.constraints.nodetorigidsurfacepenalty`,
-:mod:`~edelweissfe.constraints.nodetodiscreterigidbodypenalty`) are likewise ``MeshDependent``, but
-lighter still: their master geometry is rigid (an analytic plane, or a triangulated rigid body), so
-refinement only ever grows their watched slave ``nSet`` -- no facet regeneration, no per-slave
-history, just a node list refreshed by the topology pipeline after the refinement, as above.
+The contact against an analytic rigid wall (:mod:`~edelweissfe.constraints.nodetorigidsurfacepenalty`) is
+likewise ``MeshDependent``, but lighter still: its master is rigid, so refinement only ever grows its watched slave
+``nSet`` -- no facet regeneration, no per-slave history, just a node list refreshed by the topology pipeline after
+the refinement, as above. The contact against a discrete rigid body
+(:mod:`~edelweissfe.constraints.surfacetodiscreterigidbodypenalty`) regenerates the contact points of its refined
+slave surface and searches their triangles anew
+(``testfiles/marmot/AMR_SurfaceToDiscreteRigidBodyContact/test.inp``).
 
 .. literalinclude:: ../../../testfiles/marmot/AMR_RigidContactRefine/test.inp
     :language: edelweiss
