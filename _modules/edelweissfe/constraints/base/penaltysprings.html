@@ -201,6 +201,12 @@
 <span class="sd">* :class:`SpringGradientOnOwnNodes`: every spring has nodes of its own in the block -- the parent face nodes of the</span>
 <span class="sd">  master facet of a contact point, a slave node and its facet, the reference point of a rigid body.</span>
 
+<span class="sd">**Friction.** The force of a friction spring that slips depends on the gap of its point, a coupling :math:`k^c_p\\,</span>
+<span class="sd">\\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p` that is not symmetric (:func:`addBoundOfAbsoluteCouplingOfSprings`). And</span>
+<span class="sd">a point may switch between stick and slip within the next increment: the bound takes the stiffness of sticking and the</span>
+<span class="sd">coupling of slipping, whatever the point does now (:attr:`PenaltySprings.largestStiffness`,</span>
+<span class="sd">:attr:`PenaltySprings.largestCouplingStiffness`).</span>
+
 <span class="sd">**Over the next increment.** With ``follow-critical-time-step``, ``NED`` asks for the bound over the states the next</span>
 <span class="sd">increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`). A spring that switches on</span>
 <span class="sd">where its stretch turns negative -- a contact point that closes -- is in that bound if it is closed at its smallest</span>
@@ -227,7 +233,8 @@
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">PenaltySprings</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Penalty springs at located contact points, at most one per point, each along a unit direction: the spring of a</span>
-<span class="sd">    contact along the normal at a closed point, or the spring of a tie along one axis. A law makes them</span>
+<span class="sd">    contact along the normal at a closed point, the spring of a tie along one axis, or a tangential spring of friction</span>
+<span class="sd">    at a closed point, along the direction of its stretch from its stick point or normal to it. A law makes them</span>
 <span class="sd">    (:meth:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs`); the constraint takes from them its force,</span>
 <span class="sd">    its tangent, the bound of its stiffness and its outputs."""</span>
 
@@ -241,6 +248,44 @@
     <span class="n">stiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
     <span class="c1">#: The energy stored in each spring, :math:`\Pi` with :math:`\mathrm{d}\Pi/\mathrm{d}g = f`.</span>
     <span class="n">energies</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="c1">#: The unit direction of a second stretch :math:`g^c` of the point on which the force of each spring depends,</span>
+    <span class="c1">#: (len(points), nDim): the normal for a friction spring, whose force :math:`\mu |f_n|` depends on the gap. None if</span>
+    <span class="c1">#: the force depends on the own stretch alone.</span>
+    <span class="n">coupledDirections</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: The coupling stiffness :math:`k^c = \partial f/\partial g^c` of each spring. The tangent is then</span>
+    <span class="c1">#: :math:`k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c`, not symmetric.</span>
+    <span class="c1">#: None if no spring is coupled now.</span>
+    <span class="n">couplingStiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: The largest stiffness each spring can switch to within an increment, for the bound of the critical time step:</span>
+    <span class="c1">#: that of sticking for a friction spring. None: :attr:`stiffness`.</span>
+    <span class="n">largestStiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: The largest coupling stiffness, likewise: that of slipping for a friction spring. None:</span>
+    <span class="c1">#: :attr:`couplingStiffness`.</span>
+    <span class="n">largestCouplingStiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">stiffnessOfTheBound</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The stiffness of each spring in the bound of the critical time step, see :attr:`largestStiffness`.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The stiffness.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">stiffness</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">largestStiffness</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">largestStiffness</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">couplingStiffnessOfTheBound</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The coupling stiffness of each spring in that bound, see :attr:`largestCouplingStiffness`.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray or None</span>
+<span class="sd">            The coupling stiffness; None for springs without a coupling.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">couplingStiffness</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">largestCouplingStiffness</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">largestCouplingStiffness</span>
 
 <div class="viewcode-block" id="PenaltySprings.linear">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.linear">[docs]</a>
@@ -409,6 +454,53 @@
     <span class="n">stiffnessTimesWeighted</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">stiffness</span><span class="p">)</span> <span class="o">*</span> <span class="n">weighted</span>
     <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">gradient</span><span class="p">:</span>
         <span class="n">part</span><span class="o">.</span><span class="n">addAbsoluteTransposeTimes</span><span class="p">(</span><span class="n">stiffnessTimesWeighted</span><span class="p">,</span> <span class="n">bound</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="addBoundOfAbsoluteCouplingOfSprings">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">addBoundOfAbsoluteCouplingOfSprings</span><span class="p">(</span>
+    <span class="n">bound</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="n">weights</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="n">couplingStiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="n">gradient</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">SpringGradientOnSharedNodes</span> <span class="o">|</span> <span class="n">SpringGradientOnOwnNodes</span><span class="p">],</span>
+    <span class="n">coupledGradient</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">SpringGradientOnSharedNodes</span> <span class="o">|</span> <span class="n">SpringGradientOnOwnNodes</span><span class="p">],</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Add the bound of the part of the stiffness of springs that couples their force to another stretch of their</span>
+<span class="sd">    point, :math:`k^c_p\\, \\boldsymbol{a}_p \\otimes \\boldsymbol{a}^c_p`</span>
+<span class="sd">    (:attr:`PenaltySprings.couplingStiffness`). It is not symmetric, so, as the default bound of a tangent</span>
+<span class="sd">    (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`), every row</span>
+<span class="sd">    takes the larger of its absolute row sum and of the mean of that with its absolute column sum,</span>
+
+<span class="sd">    .. math::</span>
+
+<span class="sd">        r_i = \\sum_p |k^c_p|\\, |a_{p,i}|\\, \\big(|\\boldsymbol{a}^c_p| \\cdot \\boldsymbol{w}\\big), \\quad</span>
+<span class="sd">        c_i = \\sum_p |k^c_p|\\, |a^c_{p,i}|\\, \\big(|\\boldsymbol{a}_p| \\cdot \\boldsymbol{w}\\big), \\quad</span>
+<span class="sd">        b_i \\mathrel{+}= \\max\\big(r_i, \\tfrac{1}{2}(r_i + c_i)\\big) .</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    bound</span>
+<span class="sd">        The row sums, one per degree of freedom of the block of the constraint; augmented.</span>
+<span class="sd">    weights</span>
+<span class="sd">        The weight of each column, one per degree of freedom of the block.</span>
+<span class="sd">    couplingStiffness</span>
+<span class="sd">        The coupling stiffness :math:`k^c_p` of each spring.</span>
+<span class="sd">    gradient</span>
+<span class="sd">        The parts of the gradients of the springs, each over all springs.</span>
+<span class="sd">    coupledGradient</span>
+<span class="sd">        The parts of the gradients of the stretches they are coupled to, :math:`\\boldsymbol{a}^c_p`, likewise.</span>
+<span class="sd">    """</span>
+
+    <span class="n">absoluteCoupling</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">couplingStiffness</span><span class="p">)</span>
+    <span class="n">rows</span><span class="p">,</span> <span class="n">columns</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">bound</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">bound</span><span class="p">)</span>
+    <span class="n">couplingTimesWeightedCoupled</span> <span class="o">=</span> <span class="n">absoluteCoupling</span> <span class="o">*</span> <span class="nb">sum</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">absoluteTimes</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">coupledGradient</span><span class="p">)</span>
+    <span class="n">couplingTimesWeighted</span> <span class="o">=</span> <span class="n">absoluteCoupling</span> <span class="o">*</span> <span class="nb">sum</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">absoluteTimes</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">gradient</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">gradient</span><span class="p">:</span>
+        <span class="n">part</span><span class="o">.</span><span class="n">addAbsoluteTransposeTimes</span><span class="p">(</span><span class="n">couplingTimesWeightedCoupled</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">coupledGradient</span><span class="p">:</span>
+        <span class="n">part</span><span class="o">.</span><span class="n">addAbsoluteTransposeTimes</span><span class="p">(</span><span class="n">couplingTimesWeighted</span><span class="p">,</span> <span class="n">columns</span><span class="p">)</span>
+    <span class="n">bound</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">rows</span> <span class="o">+</span> <span class="n">columns</span><span class="p">))</span></div>
 
 
 

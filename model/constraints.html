@@ -110,11 +110,17 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings"><code class="docutils literal notranslate"><span class="pre">PenaltySprings</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.linear"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.linear()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.coupledDirections"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.coupledDirections</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.couplingStiffness</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.couplingStiffnessOfTheBound</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.directions"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.directions</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.energies"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.energies</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.forces"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.forces</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.largestCouplingStiffness</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.largestStiffness</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.points"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.points</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.stiffness</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound"><code class="docutils literal notranslate"><span class="pre">PenaltySprings.stiffnessOfTheBound</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes"><code class="docutils literal notranslate"><span class="pre">SpringGradientOnOwnNodes</span></code></a><ul>
@@ -127,6 +133,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes.addAbsoluteTransposeTimes"><code class="docutils literal notranslate"><span class="pre">SpringGradientOnSharedNodes.addAbsoluteTransposeTimes()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings"><code class="docutils literal notranslate"><span class="pre">addBoundOfAbsoluteCouplingOfSprings()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings"><code class="docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessOfSprings()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.smallestGapsWithin"><code class="docutils literal notranslate"><span class="pre">smallestGapsWithin()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.contactpoints.ContactPoints"><code class="docutils literal notranslate"><span class="pre">ContactPoints</span></code></a><ul>
@@ -216,6 +223,13 @@
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy"><code class="docutils literal notranslate"><span class="pre">ContactPenaltyLaw.storedEnergy()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw"><code class="docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs"><code class="docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw.springs()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips"><code class="docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw.springsAndSlips()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw.tangentialSprings()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.keepsStickPoints"><code class="docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw.keepsStickPoints</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw"><code class="docutils literal notranslate"><span class="pre">LinearPenaltyLaw</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce"><code class="docutils literal notranslate"><span class="pre">LinearPenaltyLaw.normalForce()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy"><code class="docutils literal notranslate"><span class="pre">LinearPenaltyLaw.storedEnergy()</span></code></a></li>
@@ -224,6 +238,8 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw.springsAndSlips()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw.keepsStickPoints</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.name"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw.name</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pairsOnce"><code class="docutils literal notranslate"><span class="pre">PenaltyLaw.pairsOnce</span></code></a></li>
 </ul>
@@ -1610,7 +1626,7 @@ starts at rest.</p>
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code></td>
 <td><p>float, default=None</p></td>
-<td><p>The tangential penalty stiffness per unit slave surface area for frictional stick. Defaults to the normal penalty.</p></td>
+<td><p>The tangential penalty stiffness per unit slave surface area for frictional stick. Defaults to the normal penalty, which has the unit of a tangential one with type=linear only: give it with type=quadratic.</p></td>
 </tr>
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">augmentedLagrange</span></code></td>
 <td><p>bool, default=False</p></td>
@@ -1832,9 +1848,16 @@ ending at it (<a class="reference internal" href="../theory/contact.html#contact
 </div>
 <p>The displacement is always tied, so the nodes of both sides must carry it: the temperature of heat-transfer elements,
 whose nodes carry no displacement, cannot be tied.</p>
-<p>Scope: frictionless normal penalty contact, or a tie, under <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>, on both the implicit and the explicit
-solver path, in 3D, plane and axisymmetric models. Coulomb friction and augmented Lagrange are <strong>not</strong> implemented here
-(the node-based constraint has both), and <code class="docutils literal notranslate"><span class="pre">sliding=finite</span></code> is rejected rather than approximated. The master
+<p>With <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> the contact has Coulomb friction (<a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>): a point in contact sticks where it is, held
+by tangential springs of <code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code> per unit area (<code class="docutils literal notranslate"><span class="pre">penalty</span></code> if not given), until their force reaches <code class="docutils literal notranslate"><span class="pre">mu</span></code>
+times its normal force, and slips on that cone. Where it sticks is its history: a point of the master, which moves with
+it, also while the contact point is paired anew with other master points. It is in the checkpoint; a new mesh of either
+side does not hand it on. The tangential springs enter the critical time step of <code class="docutils literal notranslate"><span class="pre">NED</span></code>, and the work of friction is
+<code class="docutils literal notranslate"><span class="pre">dissipatedEnergy</span></code>. Give <code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code> with <code class="docutils literal notranslate"><span class="pre">type=quadratic</span></code>: the <code class="docutils literal notranslate"><span class="pre">penalty</span></code> of that law is a traction per
+penetration squared, not a stiffness per unit area.</p>
+<p>Scope: normal penalty contact, frictionless or with Coulomb friction, or a tie, under <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>, on both the
+implicit and the explicit solver path, in 3D, plane and axisymmetric models. Augmented Lagrange is <strong>not</strong> implemented
+here (the node-based constraint has it), and <code class="docutils literal notranslate"><span class="pre">sliding=finite</span></code> is rejected rather than approximated. The master
 surface must consist of a single element type, and so must a slave surface whose contact points are its quadrature
 points.</p>
 <p>In 2D every contact point stands for its length times the out-of-plane extent of the body, as the elements integrate
@@ -1868,15 +1891,14 @@ the parent face’s own shape functions, so the nodal force at node <span class=
 alone would achieve nothing: the flat facets’ own linear shape functions are non-negative, so
 distributing with those would leave the corners lifting off exactly as before. The parent-face
 basis (<a class="reference internal" href="../developer/utils.html#module-edelweissfe.utils.parentfacegeometry" title="edelweissfe.utils.parentfacegeometry"><code class="xref py py-mod docutils literal notranslate"><span class="pre">parentfacegeometry</span></code></a>) is the load-bearing half of the formulation.</p>
-<p>Scope of this implementation: frictionless normal penalty contact under <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>, for both the implicit
-and the explicit solver path. The springs come from an exchangeable law
-(<a class="reference internal" href="#module-edelweissfe.constraints.base.penaltylaw" title="edelweissfe.constraints.base.penaltylaw"><code class="xref py py-mod docutils literal notranslate"><span class="pre">penaltylaw</span></code></a>), which owns what differs between laws – its springs, and whether it
-pairs the points once or anew in every search; the constraint owns everything the laws share. Coulomb friction and
-augmented Lagrange are <em>not</em> implemented (the node-based constraint has both); friction enters as a law with a
-per-point history (the module documentation of <a class="reference internal" href="#module-edelweissfe.constraints.base.penaltylaw" title="edelweissfe.constraints.base.penaltylaw"><code class="xref py py-mod docutils literal notranslate"><span class="pre">penaltylaw</span></code></a> says what it
-implements). With the law <code class="docutils literal notranslate"><span class="pre">type=tied</span></code> the same constraint <em>ties</em> its points to the master surface instead, in every
-direction, with the gap or overlap at the pairing as the state at rest – e.g. two independently meshed bodies, see
-<a class="reference internal" href="../theory/contact.html#contact-tie"><span class="std std-ref">A tie: contact that never opens and never slides</span></a>. <code class="docutils literal notranslate"><span class="pre">sliding=finite</span></code> is rejected rather than approximated, see <code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code>.</p>
+<p>Scope of this implementation: normal penalty contact under <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>, frictionless or with Coulomb friction
+(<code class="docutils literal notranslate"><span class="pre">mu</span></code>), for both the implicit and the explicit solver path. The springs come from an exchangeable law
+(<a class="reference internal" href="#module-edelweissfe.constraints.base.penaltylaw" title="edelweissfe.constraints.base.penaltylaw"><code class="xref py py-mod docutils literal notranslate"><span class="pre">penaltylaw</span></code></a>), which owns what differs between laws; the constraint owns
+everything the laws share, also the stick points of friction (<a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>). Augmented Lagrange is <em>not</em>
+implemented (the node-based constraint has it). With the law <code class="docutils literal notranslate"><span class="pre">type=tied</span></code> the same constraint <em>ties</em> its points to the
+master surface instead, in every direction, with the gap or overlap at the pairing as the state at rest – e.g. two
+independently meshed bodies, see <a class="reference internal" href="../theory/contact.html#contact-tie"><span class="std std-ref">A tie: contact that never opens and never slides</span></a>. <code class="docutils literal notranslate"><span class="pre">sliding=finite</span></code> is rejected rather than approximated, see
+<code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code>.</p>
 <p>What this formulation does <em>not</em> fix: pointwise enforcement at quadrature points still
 over-constrains a non-matching interface, and the integrand is discontinuous inside a slave facet
 wherever the assigned master facet changes, so that quadrature error does not vanish under
@@ -1935,6 +1957,14 @@ member of that family, and it is what the corner-liftoff defect actually calls f
 <tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">tiedField</span></code></td>
 <td><p>tuple, default=()</p></td>
 <td><p>With type=tied: a scalar field the tie holds equal across the interface besides the displacement, which it always ties; one block per field. The nodes of both sides must carry the displacement as well: the temperature of heat-transfer elements, whose nodes carry no displacement, cannot be tied.</p></td>
+</tr>
+<tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">mu</span></code></td>
+<td><p>float, default=0.0</p></td>
+<td><p>The Coulomb friction coefficient: a point in contact is held by tangential springs until their force reaches mu times its normal force, and slips from there on (see the theory, Coulomb friction with large sliding). 0: frictionless. Not with type=tied, which never slides.</p></td>
+</tr>
+<tr class="row-even"><td><code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code></td>
+<td><p>float, default=None</p></td>
+<td><p>With mu &gt; 0: the penalty stiffness per unit area of the tangential springs, positive. Defaults to the normal penalty, which has the unit of a tangential one with type=linear only: give it with type=quadratic. Refused without mu &gt; 0.</p></td>
 </tr>
 </tbody>
 </table>
@@ -3804,6 +3834,11 @@ interpolation vectors of the points of a particle;</p></li>
 <li><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes" title="edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpringGradientOnOwnNodes</span></code></a>: every spring has nodes of its own in the block – the parent face nodes of the
 master facet of a contact point, a slave node and its facet, the reference point of a rigid body.</p></li>
 </ul>
+<p><strong>Friction.</strong> The force of a friction spring that slips depends on the gap of its point, a coupling <span class="math notranslate nohighlight">\(k^c_p\,
+\boldsymbol{a}_p \otimes \boldsymbol{a}^c_p\)</span> that is not symmetric (<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings" title="edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings"><code class="xref py py-func docutils literal notranslate"><span class="pre">addBoundOfAbsoluteCouplingOfSprings()</span></code></a>). And
+a point may switch between stick and slip within the next increment: the bound takes the stiffness of sticking and the
+coupling of slipping, whatever the point does now (<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">PenaltySprings.largestStiffness</span></code></a>,
+<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">PenaltySprings.largestCouplingStiffness</span></code></a>).</p>
 <p><strong>Over the next increment.</strong> With <code class="docutils literal notranslate"><span class="pre">follow-critical-time-step</span></code>, <code class="docutils literal notranslate"><span class="pre">NED</span></code> asks for the bound over the states the next
 increment can reach (<a class="reference internal" href="../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.NextIncrement" title="edelweissfe.solvers.base.criticaltimestep.NextIncrement"><code class="xref py py-class docutils literal notranslate"><span class="pre">NextIncrement</span></code></a>). A spring that switches on
 where its stretch turns negative – a contact point that closes – is in that bound if it is closed at its smallest
@@ -3816,11 +3851,39 @@ spring in the bound before it closes, whichever degrees of freedom the springs s
 with the depth is stiffest there.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltysprings.</span></span><span class="sig-name descname"><span class="pre">PenaltySprings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energies</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltysprings.html#PenaltySprings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltysprings.</span></span><span class="sig-name descname"><span class="pre">PenaltySprings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energies</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coupledDirections</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">couplingStiffness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">largestStiffness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">largestCouplingStiffness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltysprings.html#PenaltySprings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="Link to this definition"></a></dt>
 <dd><p>Penalty springs at located contact points, at most one per point, each along a unit direction: the spring of a
-contact along the normal at a closed point, or the spring of a tie along one axis. A law makes them
+contact along the normal at a closed point, the spring of a tie along one axis, or a tangential spring of friction
+at a closed point, along the direction of its stretch from its stick point or normal to it. A law makes them
 (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>); the constraint takes from them its force,
 its tangent, the bound of its stiffness and its outputs.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Attributes<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>coupledDirections</strong></dt><dd></dd>
+<dt><strong>couplingStiffness</strong></dt><dd></dd>
+<dt><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">couplingStiffnessOfTheBound</span></code></a></dt><dd><p>The coupling stiffness of each spring in that bound, see <a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">largestCouplingStiffness</span></code></a>.</p>
+</dd>
+<dt><strong>largestCouplingStiffness</strong></dt><dd></dd>
+<dt><strong>largestStiffness</strong></dt><dd></dd>
+<dt><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stiffnessOfTheBound</span></code></a></dt><dd><p>The stiffness of each spring in the bound of the critical time step, see <a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">largestStiffness</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Parameters<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>points</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>directions</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>forces</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>stiffness</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>energies</strong> (<em>ndarray</em>)</p></li>
+<li><p><strong>coupledDirections</strong> (<em>ndarray</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>couplingStiffness</strong> (<em>ndarray</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>largestStiffness</strong> (<em>ndarray</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>largestCouplingStiffness</strong> (<em>ndarray</em><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -3829,17 +3892,6 @@ its tangent, the bound of its stiffness and its outputs.</p>
 </tr>
 </tbody>
 </table>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>points</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>directions</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>forces</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>stiffness</strong> (<em>ndarray</em>)</p></li>
-<li><p><strong>energies</strong> (<em>ndarray</em>)</p></li>
-</ul>
-</dd>
-</dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.linear">
 <span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">linear</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stretches</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltysprings.html#PenaltySprings.linear"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.linear" title="Link to this definition"></a></dt>
@@ -3864,6 +3916,36 @@ its tangent, the bound of its stiffness and its outputs.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.coupledDirections">
+<span class="sig-name descname"><span class="pre">coupledDirections</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.coupledDirections" title="Link to this definition"></a></dt>
+<dd><p>The unit direction of a second stretch <span class="math notranslate nohighlight">\(g^c\)</span> of the point on which the force of each spring depends,
+(len(points), nDim): the normal for a friction spring, whose force <span class="math notranslate nohighlight">\(\mu |f_n|\)</span> depends on the gap. None if
+the force depends on the own stretch alone.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness">
+<span class="sig-name descname"><span class="pre">couplingStiffness</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness" title="Link to this definition"></a></dt>
+<dd><p>The coupling stiffness <span class="math notranslate nohighlight">\(k^c = \partial f/\partial g^c\)</span> of each spring. The tangent is then
+<span class="math notranslate nohighlight">\(k\, \boldsymbol{w} \otimes \boldsymbol{w} + k^c\, \boldsymbol{w} \otimes \boldsymbol{w}^c\)</span>, not symmetric.
+None if no spring is coupled now.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">couplingStiffnessOfTheBound</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound" title="Link to this definition"></a></dt>
+<dd><p>The coupling stiffness of each spring in that bound, see <a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">largestCouplingStiffness</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The coupling stiffness; None for springs without a coupling.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>numpy.ndarray or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.directions">
 <span class="sig-name descname"><span class="pre">directions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.directions" title="Link to this definition"></a></dt>
 <dd><p>The direction of each spring, (len(points), nDim).</p>
@@ -3882,6 +3964,25 @@ its tangent, the bound of its stiffness and its outputs.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness">
+<span class="sig-name descname"><span class="pre">largestCouplingStiffness</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness" title="Link to this definition"></a></dt>
+<dd><p>that of slipping for a friction spring. None:
+<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">couplingStiffness</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The largest coupling stiffness, likewise</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness">
+<span class="sig-name descname"><span class="pre">largestStiffness</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness" title="Link to this definition"></a></dt>
+<dd><p>The largest stiffness each spring can switch to within an increment, for the bound of the critical time step:
+that of sticking for a friction spring. None: <a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">stiffness</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.points">
 <span class="sig-name descname"><span class="pre">points</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.points" title="Link to this definition"></a></dt>
 <dd><p>The located points with a spring (indices into the located points).</p>
@@ -3891,6 +3992,20 @@ its tangent, the bound of its stiffness and its outputs.</p>
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness">
 <span class="sig-name descname"><span class="pre">stiffness</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness" title="Link to this definition"></a></dt>
 <dd><p>The stiffness of each spring, <span class="math notranslate nohighlight">\(k = \mathrm{d}f/\mathrm{d}g\)</span>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">stiffnessOfTheBound</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound" title="Link to this definition"></a></dt>
+<dd><p>The stiffness of each spring in the bound of the critical time step, see <a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">largestStiffness</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The stiffness.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>numpy.ndarray</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -4016,6 +4131,31 @@ contribution (it keeps one of repeated indices). Not checked, since it is built 
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltysprings.</span></span><span class="sig-name descname"><span class="pre">addBoundOfAbsoluteCouplingOfSprings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bound</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">couplingStiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coupledGradient</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltysprings.html#addBoundOfAbsoluteCouplingOfSprings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings" title="Link to this definition"></a></dt>
+<dd><p>Add the bound of the part of the stiffness of springs that couples their force to another stretch of their
+point, <span class="math notranslate nohighlight">\(k^c_p\, \boldsymbol{a}_p \otimes \boldsymbol{a}^c_p\)</span>
+(<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">PenaltySprings.couplingStiffness</span></code></a>). It is not symmetric, so, as the default bound of a tangent
+(<a class="reference internal" href="#edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes" title="edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">addBoundOfAbsoluteStiffnessTimes()</span></code></a>), every row
+takes the larger of its absolute row sum and of the mean of that with its absolute column sum,</p>
+<div class="math notranslate nohighlight">
+\[r_i = \sum_p |k^c_p|\, |a_{p,i}|\, \big(|\boldsymbol{a}^c_p| \cdot \boldsymbol{w}\big), \quad
+c_i = \sum_p |k^c_p|\, |a^c_{p,i}|\, \big(|\boldsymbol{a}_p| \cdot \boldsymbol{w}\big), \quad
+b_i \mathrel{+}= \max\big(r_i, \tfrac{1}{2}(r_i + c_i)\big) .\]</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>bound</strong> (<em>ndarray</em>) – The row sums, one per degree of freedom of the block of the constraint; augmented.</p></li>
+<li><p><strong>weights</strong> (<em>ndarray</em>) – The weight of each column, one per degree of freedom of the block.</p></li>
+<li><p><strong>couplingStiffness</strong> (<em>ndarray</em>) – The coupling stiffness <span class="math notranslate nohighlight">\(k^c_p\)</span> of each spring.</p></li>
+<li><p><strong>gradient</strong> (<em>list</em><em>[</em><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes" title="edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes"><em>SpringGradientOnSharedNodes</em></a><em> | </em><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes" title="edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes"><em>SpringGradientOnOwnNodes</em></a><em>]</em>) – The parts of the gradients of the springs, each over all springs.</p></li>
+<li><p><strong>coupledGradient</strong> (<em>list</em><em>[</em><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes" title="edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes"><em>SpringGradientOnSharedNodes</em></a><em> | </em><a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes" title="edelweissfe.constraints.base.penaltysprings.SpringGradientOnOwnNodes"><em>SpringGradientOnOwnNodes</em></a><em>]</em>) – The parts of the gradients of the stretches they are coupled to, <span class="math notranslate nohighlight">\(\boldsymbol{a}^c_p\)</span>, likewise.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings">
 <span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltysprings.</span></span><span class="sig-name descname"><span class="pre">addBoundOfAbsoluteStiffnessOfSprings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bound</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltysprings.html#addBoundOfAbsoluteStiffnessOfSprings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings" title="Link to this definition"></a></dt>
 <dd><p>Add the row sums of the absolute value of the stiffness of penalty springs, weighted by column,
@@ -4065,7 +4205,7 @@ is at least <span class="math notranslate nohighlight">\(g + \min(0, \Delta g_v)
 </dd></dl>
 
 <p>The penalty contacts are assembled from two pieces of their own: the <em>contact points</em> of the slave side
-(<a class="reference internal" href="../theory/contact.html#contact-points"><span class="std std-ref">Contact points: the slave side as points</span></a>) and the <em>law</em> that puts penalty springs at the paired points (<a class="reference internal" href="../theory/contact.html#contact-law"><span class="std std-ref">The law: what differs, and the place of friction</span></a>). A contact
+(<a class="reference internal" href="../theory/contact.html#contact-points"><span class="std std-ref">Contact points: the slave side as points</span></a>) and the <em>law</em> that puts penalty springs at the paired points (<a class="reference internal" href="../theory/contact.html#contact-law"><span class="std std-ref">The law: what differs</span></a>). A contact
 constraint takes its slave side as contact points: points that move with an interpolation vector over the nodes they
 act on and stand for an area. The interface says what a constraint needs from them; the two kinds are the nodes of a
 slave surface and the quadrature points of its faces. A new kind of contact point implements
@@ -5626,9 +5766,9 @@ for its ‘&lt;prefix&gt;_nodes’ node set – so a fromExpression field output
 </dl>
 </dd></dl>
 
-<p>A new law derives from <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltyLaw</span></code></a> (its springs, and whether it
-pairs once), a new normal contact law from <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactPenaltyLaw</span></code></a> (its
-normal force and energy):</p>
+<p>A new law derives from <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltyLaw</span></code></a> (its moduli, its springs, and
+whether it pairs once), a new normal contact law from
+<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactPenaltyLaw</span></code></a> (its normal force and energy):</p>
 <p id="module-edelweissfe.constraints.base.penaltylaw">The laws of the penalty springs of the contact constraints: which springs a contact point gets, and how hard they pull.</p>
 <p>A contact constraint is made of three pieces: its <em>contact points</em> (where the slave surface is, see
 <a class="reference internal" href="#module-edelweissfe.constraints.base.contactpoints" title="edelweissfe.constraints.base.contactpoints"><code class="xref py py-mod docutils literal notranslate"><span class="pre">contactpoints</span></code></a>), the <em>geometry</em> that pairs each of them with a point of the master
@@ -5636,9 +5776,11 @@ surface and measures where it is relative to that point, and the <em>law</em> th
 (<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltySprings</span></code></a>). The law is a separate object, held by the
 constraint. It owns what differs from one law to the next, and nothing else:</p>
 <ul class="simple">
-<li><p><strong>its springs</strong> (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>): given, for the paired points, their gaps along the frozen normals, the
-normals, the penalty times the area of each point and the displacement of each point from where it rests, the
-springs the law puts there – their points, directions, forces, stiffnesses and stored energies;</p></li>
+<li><p><strong>its springs</strong> (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>): given, for the paired points, the area of each point, their gaps along
+the frozen normals, the normals and the displacement of each point from where it rests, the springs the law puts
+there – their points, directions, forces, stiffnesses and stored energies;</p></li>
+<li><p><strong>how stiff they are</strong>: its moduli, per unit area, such as the penalty modulus <span class="math notranslate nohighlight">\(k\)</span> of the linear law, which the
+law is made with;</p></li>
 <li><p><strong>how it pairs</strong> (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pairsOnce" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pairsOnce"><code class="xref py py-attr docutils literal notranslate"><span class="pre">PenaltyLaw.pairsOnce</span></code></a>): anew in every search of the connectivity, or once, for good.</p></li>
 </ul>
 <p>The constraint owns what every law shares: the contact points and where they are, the search and the pairing, the
@@ -5646,21 +5788,22 @@ relative position and the gap, the force and the tangent of the springs on the n
 the critical time step (<a class="reference internal" href="#module-edelweissfe.constraints.base.penaltysprings" title="edelweissfe.constraints.base.penaltysprings"><code class="xref py py-mod docutils literal notranslate"><span class="pre">penaltysprings</span></code></a>), the state of the points in a checkpoint,
 and the outputs, which it derives from the springs alone. So a new law takes its place without touching the
 constraint.</p>
-<p>Two kinds of law exist:</p>
+<p>Three kinds of law exist:</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactPenaltyLaw</span></code></a>: <em>contact</em>, a unilateral normal spring at every point whose gap is closed. Its normal
 force follows from the gap alone (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ContactPenaltyLaw.normalForce()</span></code></a>), which is also what the node-based contacts
 (one gap per slave node) ask of it. <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">LinearPenaltyLaw</span></code></a> and <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticPenaltyLaw</span></code></a>.</p></li>
 <li><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedPenaltyLaw</span></code></a>: a <em>tie</em>, paired once and held in every direction by a linear spring along every axis.</p></li>
+<li><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw</span></code></a>: contact with <em>Coulomb friction</em>, the normal spring of a contact law and, at the
+closed points, tangential springs that stick up to the friction cone and slip on it. It has a history, the <em>stick
+point</em> of every point, which the constraint keeps for it (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints"><code class="xref py py-attr docutils literal notranslate"><span class="pre">PenaltyLaw.keepsStickPoints</span></code></a>).</p></li>
 </ul>
-<p>A friction law (not implemented) would be a <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltyLaw</span></code></a> that pairs anew and adds tangential springs whose
-resting offsets, the stick points, are its history; its design is in the theory, <a class="reference internal" href="../theory/contact.html#contact-law"><span class="std std-ref">The law: what differs, and the place of friction</span></a>.</p>
 <p>Sign convention: the gap <span class="math notranslate nohighlight">\(g\)</span> is negative when the surfaces penetrate, and the force <span class="math notranslate nohighlight">\(f\)</span> of a spring
 carries the sign of its stretch, i.e. <span class="math notranslate nohighlight">\(f_n \le 0\)</span> in contact. The stiffness <span class="math notranslate nohighlight">\(\mathrm{d}f/\mathrm{d}g\)</span> is
-then positive for <span class="math notranslate nohighlight">\(g &lt; 0\)</span>. <code class="docutils literal notranslate"><span class="pre">penaltyTimesArea</span></code> is the penalty modulus times the area the contact point
-represents: a nodal tributary area in node-based formulations, a quadrature weight times the facet measure in integrated
-ones, each times the out-of-plane extent <span class="math notranslate nohighlight">\(b\)</span> (1 in 3D, the thickness of a plane model, <span class="math notranslate nohighlight">\(2 \pi r\)</span> in an
-axisymmetric one; <a class="reference internal" href="../theory/contact.html#contact-out-of-plane"><span class="std std-ref">Plane and axisymmetric models: one rule for the area of a point</span></a>).</p>
+then positive for <span class="math notranslate nohighlight">\(g &lt; 0\)</span>. The area <span class="math notranslate nohighlight">\(A\)</span> is the one the contact point represents: a nodal tributary area in
+node-based formulations, a quadrature weight times the facet measure in integrated ones, each times the out-of-plane
+extent <span class="math notranslate nohighlight">\(b\)</span> (1 in 3D, the thickness of a plane model, <span class="math notranslate nohighlight">\(2 \pi r\)</span> in an axisymmetric one;
+<a class="reference internal" href="../theory/contact.html#contact-out-of-plane"><span class="std std-ref">Plane and axisymmetric models: one rule for the area of a point</span></a>).</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">ContactPenaltyLaw</span></span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw" title="Link to this definition"></a></dt>
@@ -5673,13 +5816,16 @@ well as on single points.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.isClosed" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.isClosed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">isClosed</span></code></a>(gap)</p></td>
 <td><p>Whether the contact points with these gaps transmit a force: while they penetrate.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(area, gap)</p></td>
 <td><p>The normal force at closed contact points and its derivative with respect to the gap.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(penaltyTimesArea, gaps, normals[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(areas, gaps, normals[, ...])</p></td>
 <td><p>One spring along the normal at every closed point, its force and stiffness <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce"><code class="xref py py-meth docutils literal notranslate"><span class="pre">normalForce()</span></code></a>, its energy <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">storedEnergy()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>) and the slips, how far the stick point of each point moves at this state: one rule gives both for a law that keeps stick points.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(area, gap)</p></td>
 <td><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p></td>
 </tr>
 </tbody>
@@ -5703,12 +5849,12 @@ well as on single points.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
 <dd><p>The normal force at closed contact points and its derivative with respect to the gap.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5723,7 +5869,7 @@ well as on single points.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs">
-<span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs" title="Link to this definition"></a></dt>
 <dd><p>One spring along the normal at every closed point, its force and stiffness <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce"><code class="xref py py-meth docutils literal notranslate"><span class="pre">normalForce()</span></code></a>, its
 energy <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">storedEnergy()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>. The displacements from rest are not needed: a
 contact point rests on its master point.</p>
@@ -5731,13 +5877,13 @@ contact point rests on its master point.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#ContactPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
 <dd><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with
 <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> (<em>float</em><em> | </em><em>ndarray</em>) – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5753,35 +5899,139 @@ contact point rests on its master point.</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">CoulombFrictionPenaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">contactLaw</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frictionCoefficient</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tangentPenalty</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#CoulombFrictionPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw" title="Link to this definition"></a></dt>
+<dd><p>Contact with Coulomb friction (<a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>): at every closed point the normal spring of a contact
+law, and tangential springs of the penalty <span class="math notranslate nohighlight">\(k_t\)</span> per unit area that hold the point at its stick point. The
+point sticks while their force is within the friction cone <span class="math notranslate nohighlight">\(\mu |f_n|\)</span>. Beyond it, the point slips: the force
+returns to the cone, and the stick point follows the point by the slip (the radial return).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>contactLaw</strong> (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw"><em>ContactPenaltyLaw</em></a>) – The law of the normal springs.</p></li>
+<li><p><strong>frictionCoefficient</strong> (<em>float</em>) – The Coulomb coefficient <span class="math notranslate nohighlight">\(\mu\)</span>, positive.</p></li>
+<li><p><strong>tangentPenalty</strong> (<em>float</em>) – The tangential penalty <span class="math notranslate nohighlight">\(k_t\)</span> per unit area, positive.</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Methods</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs of <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springsAndSlips()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code></a>(areas, gaps, normals, ...)</p></td>
+<td><p>The normal spring of the contact law at every closed point, with the tangential springs and the slip of Coulomb's rule (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="xref py py-meth docutils literal notranslate"><span class="pre">tangentialSprings()</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tangentialSprings</span></code></a>(points, areas, ...)</p></td>
+<td><p>Coulomb's rule at closed points: their tangential springs, and their slips (<a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>).</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs">
+<span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#CoulombFrictionPenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs" title="Link to this definition"></a></dt>
+<dd><p>The springs of <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springsAndSlips()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>. The displacements from rest are
+needed here.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips">
+<span class="sig-name descname"><span class="pre">springsAndSlips</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#CoulombFrictionPenaltyLaw.springsAndSlips"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips" title="Link to this definition"></a></dt>
+<dd><p>The normal spring of the contact law at every closed point, with the tangential springs and the slip of
+Coulomb’s rule (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="xref py py-meth docutils literal notranslate"><span class="pre">tangentialSprings()</span></code></a>). The stick point of an open point follows it: its slip is the whole
+tangential part of its displacement from rest. See <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springsAndSlips()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings">
+<span class="sig-name descname"><span class="pre">tangentialSprings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normalForces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normalStiffness</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#CoulombFrictionPenaltyLaw.tangentialSprings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="Link to this definition"></a></dt>
+<dd><p>Coulomb’s rule at closed points: their tangential springs, and their slips (<a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>).</p>
+<p>With the length <span class="math notranslate nohighlight">\(d\)</span> and the direction <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span> of the tangential part of the displacement
+from rest, each point gets</p>
+<ul class="simple">
+<li><p>a spring along <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span>: sticking, of the force <span class="math notranslate nohighlight">\(k_t A\, d\)</span> and the stiffness
+<span class="math notranslate nohighlight">\(k_t A\)</span>; slipping, of the force <span class="math notranslate nohighlight">\(\mu |f_n|\)</span>, no stiffness, and the coupling <span class="math notranslate nohighlight">\(-\mu\,
+\mathrm{d}f_n/\mathrm{d}g\)</span> to the gap;</p></li>
+<li><p>in 3D, a spring along <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}} \times \boldsymbol{s}\)</span> without force: of the stiffness
+<span class="math notranslate nohighlight">\(k_t A\)</span> sticking, <span class="math notranslate nohighlight">\(\mu |f_n| / d\)</span> slipping, as the direction of the force turns with the stretch.</p></li>
+</ul>
+<p>Together they are the consistent tangent of the radial return. The slip is <span class="math notranslate nohighlight">\((d - \mu |f_n| / (k_t A))\,
+\boldsymbol{s}\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> (<em>ndarray</em>) – The points the springs are at (indices the springs carry).</p></li>
+<li><p><strong>areas</strong> (<em>ndarray</em>) – The area of each point.</p></li>
+<li><p><strong>normalForces</strong> (<em>ndarray</em>) – The normal force <span class="math notranslate nohighlight">\(f_n\)</span> of each point, negative in contact.</p></li>
+<li><p><strong>normalStiffness</strong> (<em>ndarray</em>) – Its stiffness <span class="math notranslate nohighlight">\(\mathrm{d}f_n/\mathrm{d}g\)</span>.</p></li>
+<li><p><strong>normals</strong> (<em>ndarray</em>) – The unit normal of each point, (nPoints, nDim).</p></li>
+<li><p><strong>displacementsFromRest</strong> (<em>ndarray</em>) – The displacement of each point from its stick point, (nPoints, nDim).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The springs, and the slip of each point, (nPoints, nDim).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[list[<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings">PenaltySprings</a>], numpy.ndarray]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.keepsStickPoints">
+<span class="sig-name descname"><span class="pre">keepsStickPoints</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.keepsStickPoints" title="Link to this definition"></a></dt>
+<dd><p>the resting
+offset <span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span> of a point then leads to where it sticks. The constraint moves the stick point by
+the slip of the law (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springsAndSlips()</span></code></a>) when an increment is accepted, and keeps it when it pairs the point
+anew.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Whether every contact point has a <em>stick point</em>, a history (friction, <a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">LinearPenaltyLaw</span></span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">LinearPenaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penalty</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw" title="Link to this definition"></a></dt>
 <dd><p><span class="math notranslate nohighlight">\(f_n = k A \, g\)</span>: a linear spring with the constant stiffness <span class="math notranslate nohighlight">\(k A\)</span>, which jumps from zero when the
 gap closes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>penalty</strong> (<em>float</em>) – The penalty modulus <span class="math notranslate nohighlight">\(k\)</span>: traction per penetration.</p>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isClosed</span></code>(gap)</p></td>
 <td><p>Whether the contact points with these gaps transmit a force: while they penetrate.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(area, gap)</p></td>
 <td><p>The normal force at closed contact points and its derivative with respect to the gap.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code>(penaltyTimesArea, gaps, normals[, ...])</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code>(areas, gaps, normals[, ...])</p></td>
 <td><p>One spring along the normal at every closed point, its force and stiffness <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce"><code class="xref py py-meth docutils literal notranslate"><span class="pre">normalForce()</span></code></a>, its energy <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">storedEnergy()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs (<code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code>) and the slips, how far the stick point of each point moves at this state: one rule gives both for a law that keeps stick points.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(area, gap)</p></td>
 <td><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p></td>
 </tr>
 </tbody>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce">
-<span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
 <dd><p>The normal force at closed contact points and its derivative with respect to the gap.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5796,13 +6046,13 @@ gap closes.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy">
-<span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#LinearPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
 <dd><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with
 <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5832,19 +6082,22 @@ constraint owns.</p>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(penaltyTimesArea, gaps, normals[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(areas, gaps, normals[, ...])</p></td>
 <td><p>The penalty springs at the paired contact points.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code></a>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>) and the slips, how far the stick point of each point moves at this state: one rule gives both for a law that keeps stick points.</p></td>
 </tr>
 </tbody>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#PenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#PenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="Link to this definition"></a></dt>
 <dd><p>The penalty springs at the paired contact points.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> (<em>ndarray</em>) – The penalty modulus times the area of each point.</p></li>
+<li><p><strong>areas</strong> (<em>ndarray</em>) – The area of each point.</p></li>
 <li><p><strong>gaps</strong> (<em>ndarray</em>) – The gap of each point along its normal, negative in contact, as the law sees it (beyond an initial overlap
 the constraint does not count).</p></li>
 <li><p><strong>normals</strong> (<em>ndarray</em>) – The unit normal of the master at each point, frozen at the pairing, (nPoints, nDim).</p></li>
@@ -5858,6 +6111,43 @@ rigid body), which takes contact laws only.</p></li>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list[<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings">PenaltySprings</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips">
+<span class="sig-name descname"><span class="pre">springsAndSlips</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#PenaltyLaw.springsAndSlips"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips" title="Link to this definition"></a></dt>
+<dd><p>The springs (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>) and the slips, how far the stick point of each point moves at this state: one
+rule gives both for a law that keeps stick points. Without stick points, the slips are zero.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>areas</strong> (<em>ndarray</em>) – The area of each point.</p></li>
+<li><p><strong>gaps</strong> (<em>ndarray</em>) – The gap of each point along its normal, as the law sees it.</p></li>
+<li><p><strong>normals</strong> (<em>ndarray</em>) – The unit normal of the master at each point, (nPoints, nDim).</p></li>
+<li><p><strong>displacementsFromRest</strong> (<em>ndarray</em>) – The vector from where each point rests to where it is, (nPoints, nDim).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The springs, and the slip of each point, (nPoints, nDim).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[list[<a class="reference internal" href="#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings">PenaltySprings</a>], numpy.ndarray]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints">
+<span class="sig-name descname"><span class="pre">keepsStickPoints</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints" title="Link to this definition"></a></dt>
+<dd><p>the resting
+offset <span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span> of a point then leads to where it sticks. The constraint moves the stick point by
+the slip of the law (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springsAndSlips()</span></code></a>) when an increment is accepted, and keeps it when it pairs the point
+anew.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Whether every contact point has a <em>stick point</em>, a history (friction, <a class="reference internal" href="../theory/contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>)</p>
 </dd>
 </dl>
 </dd></dl>
@@ -5886,34 +6176,42 @@ once, at the first search, with the closest point of its closest facet, mapped o
 
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">QuadraticPenaltyLaw</span></span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">QuadraticPenaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penalty</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw" title="Link to this definition"></a></dt>
 <dd><p><span class="math notranslate nohighlight">\(f_n = -\tfrac{1}{2} k A \, g^2\)</span>: a spring that stiffens with the penetration, its stiffness
 <span class="math notranslate nohighlight">\(-k A \, g\)</span> rising continuously from zero when the gap closes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>penalty</strong> (<em>float</em>) – The penalty modulus <span class="math notranslate nohighlight">\(k\)</span>: traction per penetration squared.</p>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">isClosed</span></code>(gap)</p></td>
 <td><p>Whether the contact points with these gaps transmit a force: while they penetrate.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalForce</span></code></a>(area, gap)</p></td>
 <td><p>The normal force at closed contact points and its derivative with respect to the gap.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code>(penaltyTimesArea, gaps, normals[, ...])</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code>(areas, gaps, normals[, ...])</p></td>
 <td><p>One spring along the normal at every closed point, its force and stiffness <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce"><code class="xref py py-meth docutils literal notranslate"><span class="pre">normalForce()</span></code></a>, its energy <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">storedEnergy()</span></code></a>; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(penaltyTimesArea, gap)</p></td>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs (<code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code>) and the slips, how far the stick point of each point moves at this state: one rule gives both for a law that keeps stick points.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy" title="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">storedEnergy</span></code></a>(area, gap)</p></td>
 <td><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p></td>
 </tr>
 </tbody>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce">
-<span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">normalForce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw.normalForce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce" title="Link to this definition"></a></dt>
 <dd><p>The normal force at closed contact points and its derivative with respect to the gap.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5928,13 +6226,13 @@ once, at the first search, with the closest point of its closest facet, mapped o
 
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy">
-<span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">storedEnergy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#QuadraticPenaltyLaw.storedEnergy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy" title="Link to this definition"></a></dt>
 <dd><p>The energy stored in the penalty springs of closed contact points, <span class="math notranslate nohighlight">\(\Pi(g)\)</span> with
 <span class="math notranslate nohighlight">\(\mathrm{d}\Pi/\mathrm{d}g = f_n\)</span>: the potential whose gradient is the contact force.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>penaltyTimesArea</strong> – The penalty modulus times the area of the contact point(s).</p></li>
+<li><p><strong>area</strong> – The area of the contact point(s).</p></li>
 <li><p><strong>gap</strong> – The gap(s), negative in contact.</p></li>
 </ul>
 </dd>
@@ -5957,7 +6255,7 @@ once, at the first search, with the closest point of its closest facet, mapped o
 
 <dl class="py class">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">TiedPenaltyLaw</span></span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#TiedPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">TiedPenaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penalty</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#TiedPenaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw" title="Link to this definition"></a></dt>
 <dd><p>A tie: each point is paired once, and held where it rests by a linear spring along every axis, in tension and
 in compression.</p>
 <p>The constraint pairs each point once, and the vector from its master point to it at the pairing is where it rests
@@ -5967,20 +6265,25 @@ stretch of the spring is the displacement of the point from rest in that directi
 springs pull the point back along its whole displacement from rest with the stiffness <span class="math notranslate nohighlight">\(k A\)</span>, whichever way it
 moves.</p>
 <p>It is a contact that never opens and never slides, the stick of a friction law that never slips.</p>
-<p>A tie of a scalar field (the nonlocal field of gradient-enhanced bodies) takes the same springs, with the jump of
-the field across the tie as the one component of the displacement from rest: one spring at every point, of the
-stiffness <span class="math notranslate nohighlight">\(\kappa A\)</span>, that holds the two sides at the same value (see <a class="reference internal" href="../theory/contact.html#contact-tie-fields"><span class="std std-ref">a nonlocal field across the tie</span></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>penalty</strong> (<em>float</em>) – The penalty modulus <span class="math notranslate nohighlight">\(k\)</span> along every axis, per unit area.</p>
+</dd>
+</dl>
 <p class="rubric">Methods</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(penaltyTimesArea, gaps, normals[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">springs</span></code></a>(areas, gaps, normals[, ...])</p></td>
 <td><p>One spring along every axis at every point; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">springsAndSlips</span></code>(areas, gaps, normals, ...)</p></td>
+<td><p>The springs (<a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>) and the slips, how far the stick point of each point moves at this state: one rule gives both for a law that keeps stick points.</p></td>
 </tr>
 </tbody>
 </table>
 <dl class="py method">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs">
-<span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penaltyTimesArea</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#TiedPenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">springs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">areas</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gaps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">displacementsFromRest</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#TiedPenaltyLaw.springs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs" title="Link to this definition"></a></dt>
 <dd><p>One spring along every axis at every point; see <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PenaltyLaw.springs()</span></code></a>.</p>
 </dd></dl>
 
@@ -6008,12 +6311,13 @@ once, at the first search, with the closest point of its closest facet, mapped o
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissfe.constraints.base.penaltylaw.penaltyLaw">
-<span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">penaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">contactType</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">laws</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{'linear':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'quadratic'</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">&lt;class</span> <span class="pre">'edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw'&gt;}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#penaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.penaltyLaw" title="Link to this definition"></a></dt>
-<dd><p>The penalty law an input file names, case-insensitively.</p>
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.constraints.base.penaltylaw.</span></span><span class="sig-name descname"><span class="pre">penaltyLaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">contactType</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penalty</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">laws</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{'linear':</span> <span class="pre">&lt;class</span> <span class="pre">'edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'quadratic'</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">&lt;class</span> <span class="pre">'edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw'&gt;}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/constraints/base/penaltylaw.html#penaltyLaw"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.constraints.base.penaltylaw.penaltyLaw" title="Link to this definition"></a></dt>
+<dd><p>The penalty law an input file names, case-insensitively, with its penalty modulus.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>contactType</strong> (<em>str</em>) – The <code class="docutils literal notranslate"><span class="pre">type</span></code> option of a contact constraint: ‘linear’ or ‘quadratic’, or ‘tied’ where a constraint can tie.</p></li>
+<li><p><strong>penalty</strong> (<em>float</em>) – The <code class="docutils literal notranslate"><span class="pre">penalty</span></code> option, the modulus of the law.</p></li>
 <li><p><strong>laws</strong> (<em>dict</em>) – The laws the constraint accepts, by name: <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.penaltyLaws" title="edelweissfe.constraints.base.penaltylaw.penaltyLaws"><code class="xref py py-data docutils literal notranslate"><span class="pre">penaltyLaws</span></code></a>, or <a class="reference internal" href="#edelweissfe.constraints.base.penaltylaw.penaltyLawsAndTheTie" title="edelweissfe.constraints.base.penaltylaw.penaltyLawsAndTheTie"><code class="xref py py-data docutils literal notranslate"><span class="pre">penaltyLawsAndTheTie</span></code></a>.</p></li>
 </ul>
 </dd>

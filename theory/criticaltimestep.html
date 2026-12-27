@@ -287,7 +287,9 @@ spring <span class="math notranslate nohighlight">\(p\)</span> measures a stretc
 degrees of freedom is the gradient of the stretch, <span class="math notranslate nohighlight">\(\boldsymbol{a}_p = \partial g_p / \partial \boldsymbol{u}\)</span>,
 and a spring of stiffness <span class="math notranslate nohighlight">\(k_p\)</span> adds <span class="math notranslate nohighlight">\(k_p\,\boldsymbol{a}_p\boldsymbol{a}_p^T\)</span> to the stiffness of the
 nodes it couples. For a contact point, <span class="math notranslate nohighlight">\(k_p\)</span> is what the contact law gives the point at its gap: the penalty
-times the area <span class="math notranslate nohighlight">\(A_p\)</span> of the point for the linear law, zero while the gap is open.</p>
+times the area <span class="math notranslate nohighlight">\(A_p\)</span> of the point for the linear law, zero while the gap is open. With Coulomb friction
+(<a class="reference internal" href="contact.html#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>) a closed point has tangential springs too, taken with the stiffness of sticking and the
+coupling of slipping, since it may switch between the two within the next increment.</p>
 <p>Such a constraint owns no degrees of freedom: it couples those of the parts, and has no critical time step of its own
 to take the minimum with – the spring <em>adds</em> to the frequencies of the nodes it couples. A mass <span class="math notranslate nohighlight">\(m\)</span> on a spring
 <span class="math notranslate nohighlight">\(k_1\)</span> (an element) and held by a penalty <span class="math notranslate nohighlight">\(k_2\)</span> oscillates with <span class="math notranslate nohighlight">\(\omega^2 = (k_1 + k_2)/m\)</span>, not with
@@ -395,9 +397,9 @@ holds. The row sums are then, with the weights <span class="math notranslate noh
 one formula for every such constraint, and the constraint takes the springs for its bound from the same code it takes
 them for its force, so that a change of the force cannot leave the bound behind. What of its tangent is not a spring, it
 adds by the absolute row sums of what its force computes: <code class="docutils literal notranslate"><span class="pre">nodeToDeformableSurfacePenalty</span></code> the geometric stiffness of
-finite sliding, the normal force times the second derivative of the gap, and, while a node slips, the coupling of the
-tangential to the normal force, each by its own absolute value (the unsymmetric coupling, as the default does, with the
-mean of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
+finite sliding, the normal force times the second derivative of the gap, and the coupling of the tangential to the
+normal force of slipping, each by its own absolute value (the unsymmetric coupling, as the default does, with the mean
+of its rows and columns where that is larger): at least the default bound of the tangent, above it where the parts
 cancel.
 Where springs share a degree of freedom, the bound of the springs is at least the row sums of the springs’ tangent,
 and above them where the springs cancel in the tangent: at the reference point of a rigid body every spring adds its

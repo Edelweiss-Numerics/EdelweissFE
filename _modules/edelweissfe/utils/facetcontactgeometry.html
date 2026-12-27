@@ -890,6 +890,35 @@
     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"facetNormalAndMeasure: unsupported facet shape </span><span class="si">{</span><span class="n">coords</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">carriedWithTheFacets</span><span class="p">(</span><span class="n">vectors</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">facetsBefore</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">facetsNow</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Vectors drawn on facets, after the facets have moved: :math:`\\boldsymbol{F} \\boldsymbol{v}`, with the linear</span>
+<span class="sd">    map :math:`\\boldsymbol{F}` that takes the edges of a facet before to its edges now, and its unit normal before to</span>
+<span class="sd">    its unit normal now. A vector in the plane of the facet turns and stretches with it as a line of its material does.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    vectors</span>
+<span class="sd">        One vector per facet, (nFacets, nDim).</span>
+<span class="sd">    facetsBefore</span>
+<span class="sd">        The node coordinates of the facets when the vectors were drawn, (nFacets, nDim, nDim).</span>
+<span class="sd">    facetsNow</span>
+<span class="sd">        Those of now, likewise.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        The vectors now, (nFacets, nDim); exactly those before for a facet that has not moved.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">edgesAndNormals</span><span class="p">(</span><span class="n">facets</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+        <span class="n">normals</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">facetNormalAndMeasure</span><span class="p">(</span><span class="n">facets</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">facets</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]</span> <span class="o">-</span> <span class="n">facets</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">1</span><span class="p">],</span> <span class="n">normals</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="n">before</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="n">edgesAndNormals</span><span class="p">(</span><span class="n">facetsBefore</span><span class="p">),</span> <span class="n">edgesAndNormals</span><span class="p">(</span><span class="n">facetsNow</span><span class="p">)</span>
+    <span class="n">components</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">before</span><span class="o">.</span><span class="n">transpose</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">vectors</span><span class="p">[:,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">])[:,</span> <span class="p">:,</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">vectors</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ai,aij-&gt;aj"</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="n">now</span> <span class="o">-</span> <span class="n">before</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">tangentDirections</span><span class="p">(</span><span class="n">normal</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">first</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""An orthonormal basis of the plane normal to a unit normal: one direction in 2D, two in 3D.</span>
 

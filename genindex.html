@@ -274,6 +274,8 @@
         <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes.addAbsoluteTransposeTimes">(edelweissfe.constraints.base.penaltysprings.SpringGradientOnSharedNodes method)</a>
 </li>
       </ul></li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings">addBoundOfAbsoluteCouplingOfSprings() (in module edelweissfe.constraints.base.penaltysprings)</a>
+</li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteStiffnessOfSprings">addBoundOfAbsoluteStiffnessOfSprings() (in module edelweissfe.constraints.base.penaltysprings)</a>
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes">addBoundOfAbsoluteStiffnessTimes() (edelweissfe.constraints.base.constraintbase.ConstraintBase method)</a>
@@ -1100,7 +1102,11 @@
 </li>
       <li><a href="developer/utils.html#edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit">cosOfSmoothNormalChangeLimit (in module edelweissfe.utils.facetcontactgeometry)</a>
 </li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw">CoulombFrictionPenaltyLaw (class in edelweissfe.constraints.base.penaltylaw)</a>
+</li>
       <li><a href="developer/dofnumbering.html#edelweissfe.numerics.systemmatrixcontributor.countEntriesOfBlock">countEntriesOfBlock() (in module edelweissfe.numerics.systemmatrixcontributor)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.coupledDirections">coupledDirections (edelweissfe.constraints.base.penaltysprings.PenaltySprings attribute)</a>
 </li>
       <li><a href="model/elements.html#edelweissfe.elements.marmotelement.element.MarmotElementWrapper.couplesAllItsDofs">couplesAllItsDofs (edelweissfe.elements.marmotelement.element.MarmotElementWrapper attribute)</a>
 
@@ -1110,6 +1116,10 @@
         <li><a href="developer/dofnumbering.html#edelweissfe.numerics.systemmatrixcontributor.SystemMatrixEntities.couplesAllItsDofs">(edelweissfe.numerics.systemmatrixcontributor.SystemMatrixEntities attribute)</a>
 </li>
       </ul></li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness">couplingStiffness (edelweissfe.constraints.base.penaltysprings.PenaltySprings attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffnessOfTheBound">couplingStiffnessOfTheBound (edelweissfe.constraints.base.penaltysprings.PenaltySprings property)</a>
+</li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.systemmatrix.FieldSplitBlocks.couplingTimes">couplingTimes() (edelweissfe.linsolve.composition.systemmatrix.FieldSplitBlocks method)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.types.Custom.create">create() (edelweissfe.linsolve.types.Custom class method)</a>
@@ -3369,16 +3379,22 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.solvedumps.SolveDumps.keepContextSolves">keepContextSolves() (edelweissfe.linsolve.composition.solvedumps.SolveDumps method)</a>
 </li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.keepsStickPoints">keepsStickPoints (edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw attribute)</a>
+
+      <ul>
+        <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.keepsStickPoints">(edelweissfe.constraints.base.penaltylaw.PenaltyLaw attribute)</a>
+</li>
+      </ul></li>
       <li><a href="analysis/modelmodifiers.html#edelweissfe.adaptivity.rootentities.RootEntityTable.key">key() (edelweissfe.adaptivity.rootentities.RootEntityTable method)</a>
 </li>
       <li><a href="developer/inputsystem.html#edelweissfe.keywords.base.keywordbase.KeywordBase">KeywordBase (class in edelweissfe.keywords.base.keywordbase)</a>
 </li>
       <li><a href="developer/inputsystem.html#edelweissfe.keywords.base.keywordbase.KeywordBase.keywordDescription">keywordDescription (edelweissfe.keywords.base.keywordbase.KeywordBase attribute)</a>
 </li>
-      <li><a href="syntax.html#edelweissfe.utils.inputfileparser.keywordIdentifier">keywordIdentifier (in module edelweissfe.utils.inputfileparser)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="syntax.html#edelweissfe.utils.inputfileparser.keywordIdentifier">keywordIdentifier (in module edelweissfe.utils.inputfileparser)</a>
+</li>
       <li><a href="developer/inputsystem.html#edelweissfe.keywords.base.keywordbase.KeywordBase.keywordName">keywordName (edelweissfe.keywords.base.keywordbase.KeywordBase attribute)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearexplicitdynamic.NED.kineticEnergy">kineticEnergy() (edelweissfe.solvers.nonlinearexplicitdynamic.NED method)</a>
@@ -3396,6 +3412,10 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength.Lambda">Lambda (edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestCouplingStiffness">largestCouplingStiffness (edelweissfe.constraints.base.penaltysprings.PenaltySprings attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.largestStiffness">largestStiffness (edelweissfe.constraints.base.penaltysprings.PenaltySprings attribute)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.krylov.KrylovSolver.lastIterations">lastIterations (edelweissfe.linsolve.composition.krylov.KrylovSolver attribute)</a>
 </li>
@@ -3455,10 +3475,10 @@
 </li>
       <li><a href="model/sections.html#edelweissfe.utils.beamsections.lineRule">lineRule() (in module edelweissfe.utils.beamsections)</a>
 </li>
-      <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.lineSearchIsDue">lineSearchIsDue() (edelweissfe.solvers.nonlinearimplicitstatic.NIST method)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.lineSearchIsDue">lineSearchIsDue() (edelweissfe.solvers.nonlinearimplicitstatic.NIST method)</a>
+</li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.lineSearchStepLengthRange">lineSearchStepLengthRange (edelweissfe.solvers.nonlinearimplicitstatic.NIST attribute)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.lineSearchStepLengths">lineSearchStepLengths() (edelweissfe.solvers.nonlinearimplicitstatic.NIST method)</a>
@@ -4952,12 +4972,12 @@
       </ul></li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.Preconditioner.setUp">setUp() (edelweissfe.linsolve.composition.base.Preconditioner method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.SetUpContext">SetUpContext (class in edelweissfe.linsolve.composition.base)</a>
 </li>
       <li><a href="developer/models.html#edelweissfe.models.topologypipeline.TopologyPipeline.setupFingerprint">setupFingerprint() (edelweissfe.models.topologypipeline.TopologyPipeline method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.Preconditioner.setUpNotes">setUpNotes() (edelweissfe.linsolve.composition.base.Preconditioner method)</a>
 
       <ul>
@@ -5041,9 +5061,17 @@
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs">springs() (edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw method)</a>
 
       <ul>
+        <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs">(edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw method)</a>
+</li>
         <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs">(edelweissfe.constraints.base.penaltylaw.PenaltyLaw method)</a>
 </li>
         <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs">(edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw method)</a>
+</li>
+      </ul></li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips">springsAndSlips() (edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw method)</a>
+
+      <ul>
+        <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips">(edelweissfe.constraints.base.penaltylaw.PenaltyLaw method)</a>
 </li>
       </ul></li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.views.spy">spy() (in module edelweissfe.linsolve.composition.views)</a>
@@ -5081,6 +5109,8 @@
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.Description.steps">steps (edelweissfe.linsolve.composition.base.Description attribute)</a>
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffness">stiffness (edelweissfe.constraints.base.penaltysprings.PenaltySprings attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.stiffnessOfTheBound">stiffnessOfTheBound (edelweissfe.constraints.base.penaltysprings.PenaltySprings property)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength.stopConditionOfSolverDefinition">stopConditionOfSolverDefinition (edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength attribute)</a>
 </li>
@@ -5177,6 +5207,8 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.tableHeaderWritten">tableHeaderWritten (edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings">tangentialSprings() (edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw method)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback.tangentOfFirstIteration">tangentOfFirstIteration (edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback attribute)</a>
 </li>

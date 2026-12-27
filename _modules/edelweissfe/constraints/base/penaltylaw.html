@@ -172,9 +172,11 @@
 <span class="sd">(:class:`~edelweissfe.constraints.base.penaltysprings.PenaltySprings`). The law is a separate object, held by the</span>
 <span class="sd">constraint. It owns what differs from one law to the next, and nothing else:</span>
 
-<span class="sd">- **its springs** (:meth:`PenaltyLaw.springs`): given, for the paired points, their gaps along the frozen normals, the</span>
-<span class="sd">  normals, the penalty times the area of each point and the displacement of each point from where it rests, the</span>
-<span class="sd">  springs the law puts there -- their points, directions, forces, stiffnesses and stored energies;</span>
+<span class="sd">- **its springs** (:meth:`PenaltyLaw.springs`): given, for the paired points, the area of each point, their gaps along</span>
+<span class="sd">  the frozen normals, the normals and the displacement of each point from where it rests, the springs the law puts</span>
+<span class="sd">  there -- their points, directions, forces, stiffnesses and stored energies;</span>
+<span class="sd">- **how stiff they are**: its moduli, per unit area, such as the penalty modulus :math:`k` of the linear law, which the</span>
+<span class="sd">  law is made with;</span>
 <span class="sd">- **how it pairs** (:attr:`PenaltyLaw.pairsOnce`): anew in every search of the connectivity, or once, for good.</span>
 
 <span class="sd">The constraint owns what every law shares: the contact points and where they are, the search and the pairing, the</span>
@@ -183,22 +185,22 @@
 <span class="sd">and the outputs, which it derives from the springs alone. So a new law takes its place without touching the</span>
 <span class="sd">constraint.</span>
 
-<span class="sd">Two kinds of law exist:</span>
+<span class="sd">Three kinds of law exist:</span>
 
 <span class="sd">- :class:`ContactPenaltyLaw`: *contact*, a unilateral normal spring at every point whose gap is closed. Its normal</span>
 <span class="sd">  force follows from the gap alone (:meth:`ContactPenaltyLaw.normalForce`), which is also what the node-based contacts</span>
 <span class="sd">  (one gap per slave node) ask of it. :class:`LinearPenaltyLaw` and :class:`QuadraticPenaltyLaw`.</span>
 <span class="sd">- :class:`TiedPenaltyLaw`: a *tie*, paired once and held in every direction by a linear spring along every axis.</span>
-
-<span class="sd">A friction law (not implemented) would be a :class:`PenaltyLaw` that pairs anew and adds tangential springs whose</span>
-<span class="sd">resting offsets, the stick points, are its history; its design is in the theory, :ref:`contact-law`.</span>
+<span class="sd">- :class:`CoulombFrictionPenaltyLaw`: contact with *Coulomb friction*, the normal spring of a contact law and, at the</span>
+<span class="sd">  closed points, tangential springs that stick up to the friction cone and slip on it. It has a history, the *stick</span>
+<span class="sd">  point* of every point, which the constraint keeps for it (:attr:`PenaltyLaw.keepsStickPoints`).</span>
 
 <span class="sd">Sign convention: the gap :math:`g` is negative when the surfaces penetrate, and the force :math:`f` of a spring</span>
 <span class="sd">carries the sign of its stretch, i.e. :math:`f_n \\le 0` in contact. The stiffness :math:`\\mathrm{d}f/\\mathrm{d}g` is</span>
-<span class="sd">then positive for :math:`g &lt; 0`. ``penaltyTimesArea`` is the penalty modulus times the area the contact point</span>
-<span class="sd">represents: a nodal tributary area in node-based formulations, a quadrature weight times the facet measure in integrated</span>
-<span class="sd">ones, each times the out-of-plane extent :math:`b` (1 in 3D, the thickness of a plane model, :math:`2 \\pi r` in an</span>
-<span class="sd">axisymmetric one; :ref:`contact-out-of-plane`).</span>
+<span class="sd">then positive for :math:`g &lt; 0`. The area :math:`A` is the one the contact point represents: a nodal tributary area in</span>
+<span class="sd">node-based formulations, a quadrature weight times the facet measure in integrated ones, each times the out-of-plane</span>
+<span class="sd">extent :math:`b` (1 in 3D, the thickness of a plane model, :math:`2 \\pi r` in an axisymmetric one;</span>
+<span class="sd">:ref:`contact-out-of-plane`).</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABC</span><span class="p">,</span> <span class="n">abstractmethod</span>
@@ -206,6 +208,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.constraints.base.penaltysprings</span><span class="w"> </span><span class="kn">import</span> <span class="n">PenaltySprings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.utils.facetcontactgeometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">rowDot</span><span class="p">,</span> <span class="n">tangentDirections</span>
 
 
 <div class="viewcode-block" id="PenaltyLaw">
@@ -224,12 +227,18 @@
     <span class="c1">#: *material* point of the master, for good, and the gap or overlap it has then is where it rests (a tie).</span>
     <span class="n">pairsOnce</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
+    <span class="c1">#: Whether every contact point has a *stick point*, a history (friction, :ref:`contact-friction`): the resting</span>
+    <span class="c1">#: offset :math:`\boldsymbol{r}_0` of a point then leads to where it sticks. The constraint moves the stick point by</span>
+    <span class="c1">#: the slip of the law (:meth:`springsAndSlips`) when an increment is accepted, and keeps it when it pairs the point</span>
+    <span class="c1">#: anew.</span>
+    <span class="n">keepsStickPoints</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+
 <div class="viewcode-block" id="PenaltyLaw.springs">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs">[docs]</a>
     <span class="nd">@abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">penaltyTimesArea</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">areas</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">gaps</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">normals</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
         <span class="n">displacementsFromRest</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -238,8 +247,8 @@
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        penaltyTimesArea</span>
-<span class="sd">            The penalty modulus times the area of each point.</span>
+<span class="sd">        areas</span>
+<span class="sd">            The area of each point.</span>
 <span class="sd">        gaps</span>
 <span class="sd">            The gap of each point along its normal, negative in contact, as the law sees it (beyond an initial overlap</span>
 <span class="sd">            the constraint does not count).</span>
@@ -255,6 +264,35 @@
 <span class="sd">        list[PenaltySprings]</span>
 <span class="sd">            The springs, each set along one direction per point; empty if there is none.</span>
 <span class="sd">        """</span></div>
+
+
+<div class="viewcode-block" id="PenaltyLaw.springsAndSlips">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">springsAndSlips</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">areas</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">gaps</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">normals</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">PenaltySprings</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The springs (:meth:`springs`) and the slips, how far the stick point of each point moves at this state: one</span>
+<span class="sd">        rule gives both for a law that keeps stick points. Without stick points, the slips are zero.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        areas</span>
+<span class="sd">            The area of each point.</span>
+<span class="sd">        gaps</span>
+<span class="sd">            The gap of each point along its normal, as the law sees it.</span>
+<span class="sd">        normals</span>
+<span class="sd">            The unit normal of the master at each point, (nPoints, nDim).</span>
+<span class="sd">        displacementsFromRest</span>
+<span class="sd">            The vector from where each point rests to where it is, (nPoints, nDim).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        tuple[list[PenaltySprings], numpy.ndarray]</span>
+<span class="sd">            The springs, and the slip of each point, (nPoints, nDim).</span>
+<span class="sd">        """</span>
+
+        <span class="n">springs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">springs</span><span class="p">(</span><span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">springs</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">displacementsFromRest</span><span class="p">)</span></div>
 </div>
 
 
@@ -289,14 +327,14 @@
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.normalForce">[docs]</a>
     <span class="nd">@abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">normalForce</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The normal force at closed contact points and its derivative with respect to the gap.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        penaltyTimesArea</span>
-<span class="sd">            The penalty modulus times the area of the contact point(s).</span>
+<span class="sd">        area</span>
+<span class="sd">            The area of the contact point(s).</span>
 <span class="sd">        gap</span>
 <span class="sd">            The gap(s), negative in contact.</span>
 
@@ -310,14 +348,14 @@
 <div class="viewcode-block" id="ContactPenaltyLaw.storedEnergy">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.storedEnergy">[docs]</a>
     <span class="nd">@abstractmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The energy stored in the penalty springs of closed contact points, :math:`\\Pi(g)` with</span>
 <span class="sd">        :math:`\\mathrm{d}\\Pi/\\mathrm{d}g = f_n`: the potential whose gradient is the contact force.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        penaltyTimesArea</span>
-<span class="sd">            The penalty modulus times the area of the contact point(s).</span>
+<span class="sd">        area</span>
+<span class="sd">            The area of the contact point(s).</span>
 <span class="sd">        gap</span>
 <span class="sd">            The gap(s), negative in contact.</span>
 
@@ -330,7 +368,7 @@
 
 <div class="viewcode-block" id="ContactPenaltyLaw.springs">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.ContactPenaltyLaw.springs">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""One spring along the normal at every closed point, its force and stiffness :meth:`normalForce`, its</span>
 <span class="sd">        energy :meth:`storedEnergy`; see :meth:`PenaltyLaw.springs`. The displacements from rest are not needed: a</span>
 <span class="sd">        contact point rests on its master point."""</span>
@@ -338,12 +376,10 @@
         <span class="n">closed</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">isClosed</span><span class="p">(</span><span class="n">gaps</span><span class="p">))</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">closed</span><span class="p">):</span>
             <span class="k">return</span> <span class="p">[]</span>
-        <span class="n">penaltyTimesAreaOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span> <span class="o">=</span> <span class="n">penaltyTimesArea</span><span class="p">[</span><span class="n">closed</span><span class="p">],</span> <span class="n">gaps</span><span class="p">[</span><span class="n">closed</span><span class="p">]</span>
-        <span class="n">forces</span><span class="p">,</span> <span class="n">stiffness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">normalForce</span><span class="p">(</span><span class="n">penaltyTimesAreaOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span><span class="p">)</span>
+        <span class="n">areasOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span> <span class="o">=</span> <span class="n">areas</span><span class="p">[</span><span class="n">closed</span><span class="p">],</span> <span class="n">gaps</span><span class="p">[</span><span class="n">closed</span><span class="p">]</span>
+        <span class="n">forces</span><span class="p">,</span> <span class="n">stiffness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">normalForce</span><span class="p">(</span><span class="n">areasOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">[</span>
-            <span class="n">PenaltySprings</span><span class="p">(</span>
-                <span class="n">closed</span><span class="p">,</span> <span class="n">normals</span><span class="p">[</span><span class="n">closed</span><span class="p">],</span> <span class="n">forces</span><span class="p">,</span> <span class="n">stiffness</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">storedEnergy</span><span class="p">(</span><span class="n">penaltyTimesAreaOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span><span class="p">)</span>
-            <span class="p">)</span>
+            <span class="n">PenaltySprings</span><span class="p">(</span><span class="n">closed</span><span class="p">,</span> <span class="n">normals</span><span class="p">[</span><span class="n">closed</span><span class="p">],</span> <span class="n">forces</span><span class="p">,</span> <span class="n">stiffness</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">storedEnergy</span><span class="p">(</span><span class="n">areasOfClosed</span><span class="p">,</span> <span class="n">gapsOfClosed</span><span class="p">))</span>
         <span class="p">]</span></div>
 </div>
 
@@ -353,20 +389,30 @@
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LinearPenaltyLaw</span><span class="p">(</span><span class="n">ContactPenaltyLaw</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">""":math:`f_n = k A \\, g`: a linear spring with the constant stiffness :math:`k A`, which jumps from zero when the</span>
-<span class="sd">    gap closes."""</span>
+<span class="sd">    gap closes.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    penalty</span>
+<span class="sd">        The penalty modulus :math:`k`: traction per penetration.</span>
+<span class="sd">    """</span>
 
     <span class="n">name</span> <span class="o">=</span> <span class="s2">"linear"</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penalty</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">=</span> <span class="n">penalty</span>
+
 <div class="viewcode-block" id="LinearPenaltyLaw.normalForce">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.normalForce">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">normalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">gap</span><span class="p">,</span> <span class="n">penaltyTimesArea</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">normalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
+        <span class="n">stiffness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">area</span>
+        <span class="k">return</span> <span class="n">stiffness</span> <span class="o">*</span> <span class="n">gap</span><span class="p">,</span> <span class="n">stiffness</span></div>
 
 
 <div class="viewcode-block" id="LinearPenaltyLaw.storedEnergy">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.LinearPenaltyLaw.storedEnergy">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
-        <span class="k">return</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">2</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
+        <span class="k">return</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">area</span><span class="p">)</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">2</span></div>
 </div>
 
 
@@ -375,20 +421,29 @@
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">QuadraticPenaltyLaw</span><span class="p">(</span><span class="n">ContactPenaltyLaw</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">""":math:`f_n = -\\tfrac{1}{2} k A \\, g^2`: a spring that stiffens with the penetration, its stiffness</span>
-<span class="sd">    :math:`-k A \\, g` rising continuously from zero when the gap closes."""</span>
+<span class="sd">    :math:`-k A \\, g` rising continuously from zero when the gap closes.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    penalty</span>
+<span class="sd">        The penalty modulus :math:`k`: traction per penetration squared.</span>
+<span class="sd">    """</span>
 
     <span class="n">name</span> <span class="o">=</span> <span class="s2">"quadratic"</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penalty</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">=</span> <span class="n">penalty</span>
+
 <div class="viewcode-block" id="QuadraticPenaltyLaw.normalForce">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.normalForce">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">normalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
-        <span class="k">return</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">gap</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">normalForce</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
+        <span class="k">return</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">area</span><span class="p">)</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">area</span><span class="p">)</span> <span class="o">*</span> <span class="n">gap</span></div>
 
 
 <div class="viewcode-block" id="QuadraticPenaltyLaw.storedEnergy">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.QuadraticPenaltyLaw.storedEnergy">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
-        <span class="k">return</span> <span class="o">-</span><span class="n">penaltyTimesArea</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">3</span> <span class="o">/</span> <span class="mf">6.0</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">storedEnergy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">area</span><span class="p">,</span> <span class="n">gap</span><span class="p">):</span>
+        <span class="k">return</span> <span class="o">-</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">area</span><span class="p">)</span> <span class="o">*</span> <span class="n">gap</span><span class="o">**</span><span class="mi">3</span> <span class="o">/</span> <span class="mf">6.0</span></div>
 </div>
 
 
@@ -408,19 +463,22 @@
 
 <span class="sd">    It is a contact that never opens and never slides, the stick of a friction law that never slips.</span>
 
-<span class="sd">    A tie of a scalar field (the nonlocal field of gradient-enhanced bodies) takes the same springs, with the jump of</span>
-<span class="sd">    the field across the tie as the one component of the displacement from rest: one spring at every point, of the</span>
-<span class="sd">    stiffness :math:`\\kappa A`, that holds the two sides at the same value (see :ref:`a nonlocal field across the tie</span>
-<span class="sd">    &lt;contact-tie-fields&gt;`).</span>
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    penalty</span>
+<span class="sd">        The penalty modulus :math:`k` along every axis, per unit area.</span>
 <span class="sd">    """</span>
 
     <span class="n">name</span> <span class="o">=</span> <span class="s2">"tied"</span>
 
     <span class="n">pairsOnce</span> <span class="o">=</span> <span class="kc">True</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penalty</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">=</span> <span class="n">penalty</span>
+
 <div class="viewcode-block" id="TiedPenaltyLaw.springs">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.TiedPenaltyLaw.springs">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">penaltyTimesArea</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""One spring along every axis at every point; see :meth:`PenaltyLaw.springs`."""</span>
 
         <span class="n">everyPoint</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">displacementsFromRest</span><span class="p">))</span>
@@ -430,11 +488,170 @@
                 <span class="n">PenaltySprings</span><span class="o">.</span><span class="n">linear</span><span class="p">(</span>
                     <span class="n">everyPoint</span><span class="p">,</span>
                     <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">direction</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="o">.</span><span class="n">shape</span><span class="p">),</span>
-                    <span class="n">penaltyTimesArea</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">penalty</span> <span class="o">*</span> <span class="n">areas</span><span class="p">,</span>
                     <span class="n">displacementsFromRest</span><span class="p">[:,</span> <span class="n">axis</span><span class="p">],</span>
                 <span class="p">)</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">springs</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="CoulombFrictionPenaltyLaw">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">CoulombFrictionPenaltyLaw</span><span class="p">(</span><span class="n">PenaltyLaw</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Contact with Coulomb friction (:ref:`contact-friction`): at every closed point the normal spring of a contact</span>
+<span class="sd">    law, and tangential springs of the penalty :math:`k_t` per unit area that hold the point at its stick point. The</span>
+<span class="sd">    point sticks while their force is within the friction cone :math:`\\mu |f_n|`. Beyond it, the point slips: the force</span>
+<span class="sd">    returns to the cone, and the stick point follows the point by the slip (the radial return).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    contactLaw</span>
+<span class="sd">        The law of the normal springs.</span>
+<span class="sd">    frictionCoefficient</span>
+<span class="sd">        The Coulomb coefficient :math:`\\mu`, positive.</span>
+<span class="sd">    tangentPenalty</span>
+<span class="sd">        The tangential penalty :math:`k_t` per unit area, positive.</span>
+<span class="sd">    """</span>
+
+    <span class="n">keepsStickPoints</span> <span class="o">=</span> <span class="kc">True</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">contactLaw</span><span class="p">:</span> <span class="n">ContactPenaltyLaw</span><span class="p">,</span> <span class="n">frictionCoefficient</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">tangentPenalty</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">frictionCoefficient</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The friction coefficient must be positive; without friction, use the contact law alone."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">tangentPenalty</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The tangential penalty must be positive: without it, nothing holds a point that sticks."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">contactLaw</span> <span class="o">=</span> <span class="n">contactLaw</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">frictionCoefficient</span> <span class="o">=</span> <span class="n">frictionCoefficient</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tangentPenalty</span> <span class="o">=</span> <span class="n">tangentPenalty</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">contactLaw</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">, Coulomb friction mu=</span><span class="si">{</span><span class="n">frictionCoefficient</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
+
+<div class="viewcode-block" id="CoulombFrictionPenaltyLaw.springs">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springs">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">springs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The springs of :meth:`springsAndSlips`; see :meth:`PenaltyLaw.springs`. The displacements from rest are</span>
+<span class="sd">        needed here."""</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">springsAndSlips</span><span class="p">(</span><span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="CoulombFrictionPenaltyLaw.springsAndSlips">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.springsAndSlips">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">springsAndSlips</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The normal spring of the contact law at every closed point, with the tangential springs and the slip of</span>
+<span class="sd">        Coulomb's rule (:meth:`tangentialSprings`). The stick point of an open point follows it: its slip is the whole</span>
+<span class="sd">        tangential part of its displacement from rest. See :meth:`PenaltyLaw.springsAndSlips`."""</span>
+
+        <span class="n">slips</span> <span class="o">=</span> <span class="n">displacementsFromRest</span> <span class="o">-</span> <span class="n">rowDot</span><span class="p">(</span><span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">normals</span>
+        <span class="n">normalSprings</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">contactLaw</span><span class="o">.</span><span class="n">springs</span><span class="p">(</span><span class="n">areas</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">normals</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">normalSprings</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[],</span> <span class="n">slips</span>
+        <span class="p">(</span><span class="n">normal</span><span class="p">,)</span> <span class="o">=</span> <span class="n">normalSprings</span>
+        <span class="n">tangential</span><span class="p">,</span> <span class="n">slips</span><span class="p">[</span><span class="n">normal</span><span class="o">.</span><span class="n">points</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tangentialSprings</span><span class="p">(</span>
+            <span class="n">normal</span><span class="o">.</span><span class="n">points</span><span class="p">,</span>
+            <span class="n">areas</span><span class="p">[</span><span class="n">normal</span><span class="o">.</span><span class="n">points</span><span class="p">],</span>
+            <span class="n">normal</span><span class="o">.</span><span class="n">forces</span><span class="p">,</span>
+            <span class="n">normal</span><span class="o">.</span><span class="n">stiffness</span><span class="p">,</span>
+            <span class="n">normals</span><span class="p">[</span><span class="n">normal</span><span class="o">.</span><span class="n">points</span><span class="p">],</span>
+            <span class="n">displacementsFromRest</span><span class="p">[</span><span class="n">normal</span><span class="o">.</span><span class="n">points</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">normal</span><span class="p">]</span> <span class="o">+</span> <span class="n">tangential</span><span class="p">,</span> <span class="n">slips</span></div>
+
+
+<div class="viewcode-block" id="CoulombFrictionPenaltyLaw.tangentialSprings">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">tangentialSprings</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">areas</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">normalForces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">normalStiffness</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">normals</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">displacementsFromRest</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">PenaltySprings</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Coulomb's rule at closed points: their tangential springs, and their slips (:ref:`contact-friction`).</span>
+
+<span class="sd">        With the length :math:`d` and the direction :math:`\\boldsymbol{s}` of the tangential part of the displacement</span>
+<span class="sd">        from rest, each point gets</span>
+
+<span class="sd">        - a spring along :math:`\\boldsymbol{s}`: sticking, of the force :math:`k_t A\\, d` and the stiffness</span>
+<span class="sd">          :math:`k_t A`; slipping, of the force :math:`\\mu |f_n|`, no stiffness, and the coupling :math:`-\\mu\\,</span>
+<span class="sd">          \\mathrm{d}f_n/\\mathrm{d}g` to the gap;</span>
+<span class="sd">        - in 3D, a spring along :math:`\\bar{\\boldsymbol{n}} \\times \\boldsymbol{s}` without force: of the stiffness</span>
+<span class="sd">          :math:`k_t A` sticking, :math:`\\mu |f_n| / d` slipping, as the direction of the force turns with the stretch.</span>
+
+<span class="sd">        Together they are the consistent tangent of the radial return. The slip is :math:`(d - \\mu |f_n| / (k_t A))\\,</span>
+<span class="sd">        \\boldsymbol{s}`.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        points</span>
+<span class="sd">            The points the springs are at (indices the springs carry).</span>
+<span class="sd">        areas</span>
+<span class="sd">            The area of each point.</span>
+<span class="sd">        normalForces</span>
+<span class="sd">            The normal force :math:`f_n` of each point, negative in contact.</span>
+<span class="sd">        normalStiffness</span>
+<span class="sd">            Its stiffness :math:`\\mathrm{d}f_n/\\mathrm{d}g`.</span>
+<span class="sd">        normals</span>
+<span class="sd">            The unit normal of each point, (nPoints, nDim).</span>
+<span class="sd">        displacementsFromRest</span>
+<span class="sd">            The displacement of each point from its stick point, (nPoints, nDim).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        tuple[list[PenaltySprings], numpy.ndarray]</span>
+<span class="sd">            The springs, and the slip of each point, (nPoints, nDim).</span>
+<span class="sd">        """</span>
+
+        <span class="n">nPoints</span><span class="p">,</span> <span class="n">nDim</span> <span class="o">=</span> <span class="n">displacementsFromRest</span><span class="o">.</span><span class="n">shape</span>
+        <span class="n">tangentialStiffness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tangentPenalty</span> <span class="o">*</span> <span class="n">areas</span>
+        <span class="n">tangentialStretches</span> <span class="o">=</span> <span class="n">displacementsFromRest</span> <span class="o">-</span> <span class="n">rowDot</span><span class="p">(</span><span class="n">normals</span><span class="p">,</span> <span class="n">displacementsFromRest</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">normals</span>
+        <span class="n">lengths</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">tangentialStretches</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">slipLimits</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">frictionCoefficient</span> <span class="o">*</span> <span class="n">normalForces</span>
+        <span class="n">slipping</span> <span class="o">=</span> <span class="n">tangentialStiffness</span> <span class="o">*</span> <span class="n">lengths</span> <span class="o">&gt;</span> <span class="n">slipLimits</span>
+        <span class="n">forces</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">slipping</span><span class="p">,</span> <span class="n">slipLimits</span><span class="p">,</span> <span class="n">tangentialStiffness</span> <span class="o">*</span> <span class="n">lengths</span><span class="p">)</span>
+
+        <span class="n">stretched</span> <span class="o">=</span> <span class="n">lengths</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
+        <span class="n">directions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nPoints</span><span class="p">,</span> <span class="n">nDim</span><span class="p">))</span>
+        <span class="n">directions</span><span class="p">[</span><span class="n">stretched</span><span class="p">]</span> <span class="o">=</span> <span class="n">tangentialStretches</span><span class="p">[</span><span class="n">stretched</span><span class="p">]</span> <span class="o">/</span> <span class="n">lengths</span><span class="p">[</span><span class="n">stretched</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="o">~</span><span class="n">stretched</span><span class="p">):</span>
+            <span class="n">directions</span><span class="p">[</span><span class="n">point</span><span class="p">]</span> <span class="o">=</span> <span class="n">tangentDirections</span><span class="p">(</span><span class="n">normals</span><span class="p">[</span><span class="n">point</span><span class="p">])[</span><span class="mi">0</span><span class="p">]</span>
+
+        <span class="c1"># f^2 / (2 k_t A): sticking, k_t A d^2 / 2; a point without area has neither force nor energy, and never slips</span>
+        <span class="n">energies</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">forces</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="n">forces</span><span class="p">,</span> <span class="n">tangentialStiffness</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nPoints</span><span class="p">),</span> <span class="n">where</span><span class="o">=</span><span class="n">forces</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="n">slipsAlong</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nPoints</span><span class="p">)</span>
+        <span class="n">slipsAlong</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span> <span class="o">=</span> <span class="n">lengths</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span> <span class="o">-</span> <span class="n">slipLimits</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span> <span class="o">/</span> <span class="n">tangentialStiffness</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span>
+
+        <span class="n">couplingOfSlipping</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">frictionCoefficient</span> <span class="o">*</span> <span class="n">normalStiffness</span>
+        <span class="n">springs</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">PenaltySprings</span><span class="p">(</span>
+                <span class="n">points</span><span class="p">,</span>
+                <span class="n">directions</span><span class="p">,</span>
+                <span class="n">forces</span><span class="p">,</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">slipping</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">tangentialStiffness</span><span class="p">),</span>
+                <span class="n">energies</span><span class="p">,</span>
+                <span class="n">coupledDirections</span><span class="o">=</span><span class="n">normals</span><span class="p">,</span>
+                <span class="n">couplingStiffness</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">slipping</span><span class="p">,</span> <span class="n">couplingOfSlipping</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">if</span> <span class="n">slipping</span><span class="o">.</span><span class="n">any</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="n">largestStiffness</span><span class="o">=</span><span class="n">tangentialStiffness</span><span class="p">,</span>
+                <span class="n">largestCouplingStiffness</span><span class="o">=</span><span class="n">couplingOfSlipping</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">]</span>
+        <span class="k">if</span> <span class="n">nDim</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">transverseStiffness</span> <span class="o">=</span> <span class="n">tangentialStiffness</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+            <span class="n">transverseStiffness</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span> <span class="o">=</span> <span class="n">slipLimits</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span> <span class="o">/</span> <span class="n">lengths</span><span class="p">[</span><span class="n">slipping</span><span class="p">]</span>
+            <span class="n">springs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">PenaltySprings</span><span class="p">(</span>
+                    <span class="n">points</span><span class="p">,</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">normals</span><span class="p">,</span> <span class="n">directions</span><span class="p">),</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nPoints</span><span class="p">),</span>
+                    <span class="n">transverseStiffness</span><span class="p">,</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nPoints</span><span class="p">),</span>
+                    <span class="n">largestStiffness</span><span class="o">=</span><span class="n">tangentialStiffness</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">springs</span><span class="p">,</span> <span class="n">slipsAlong</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">directions</span></div>
 </div>
 
 
@@ -449,13 +666,15 @@
 
 <div class="viewcode-block" id="penaltyLaw">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.penaltylaw.penaltyLaw">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">penaltyLaw</span><span class="p">(</span><span class="n">contactType</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">laws</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">penaltyLaws</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PenaltyLaw</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The penalty law an input file names, case-insensitively.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">penaltyLaw</span><span class="p">(</span><span class="n">contactType</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">penalty</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">laws</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">penaltyLaws</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PenaltyLaw</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The penalty law an input file names, case-insensitively, with its penalty modulus.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    contactType</span>
 <span class="sd">        The ``type`` option of a contact constraint: 'linear' or 'quadratic', or 'tied' where a constraint can tie.</span>
+<span class="sd">    penalty</span>
+<span class="sd">        The ``penalty`` option, the modulus of the law.</span>
 <span class="sd">    laws</span>
 <span class="sd">        The laws the constraint accepts, by name: :data:`penaltyLaws`, or :data:`penaltyLawsAndTheTie`.</span>
 
@@ -472,7 +691,7 @@
             <span class="o">+</span> <span class="s2">" or "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">'"</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">laws</span><span class="p">)</span>
             <span class="o">+</span> <span class="s2">"."</span>
         <span class="p">)</span>
-    <span class="k">return</span> <span class="n">law</span><span class="p">()</span></div>
+    <span class="k">return</span> <span class="n">law</span><span class="p">(</span><span class="n">penalty</span><span class="p">)</span></div>
 
 </pre></div>
 

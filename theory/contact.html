@@ -118,7 +118,8 @@
 <li class="toctree-l3"><a class="reference internal" href="#corners-of-the-master-creases-the-signed-distance-and-the-pseudonormal">Corners of the master: creases, the signed distance and the pseudonormal</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#an-initial-overlap">An initial overlap</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#a-tie-contact-that-never-opens-and-never-slides">A tie: contact that never opens and never slides</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#the-law-what-differs-and-the-place-of-friction">The law: what differs, and the place of friction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-law-what-differs">The law: what differs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#coulomb-friction-with-large-sliding">Coulomb friction with large sliding</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#the-integrated-formulation-step-by-step">The integrated formulation, step by step</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#integrated-contact-against-a-discrete-rigid-body">Integrated contact against a discrete rigid body</a></li>
 </ul>
@@ -441,6 +442,12 @@ argument above.</p>
 <a class="reference internal" href="../developer/models.html#edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints" title="edelweissfe.models.femodel.FEModel.acceptTheStateOfTheConstraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptTheStateOfTheConstraints()</span></code></a> after the element state commit),
 the tangential force of the converged iterate is promoted to the history:
 <span class="math notranslate nohighlight">\(\boldsymbol{t}_T^{(n+1)} \leftarrow \boldsymbol{t}_T\)</span>.</p>
+<p>The return is written once, for this contact and for the friction of the surface contact (<a class="reference internal" href="#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>), in
+<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="xref py py-meth docutils literal notranslate"><span class="pre">tangentialSprings()</span></code></a>: the node-based contact
+gives it the displacement of the node from where it sticks, its elastic stretch <span class="math notranslate nohighlight">\(-\boldsymbol{t}_T^{(n)} / k_T\)</span>
+plus <span class="math notranslate nohighlight">\(\Delta \boldsymbol{u}_{rel}\)</span>, and assembles the springs it returns. The work of the tangential force on the
+slips is dissipated
+(<code class="xref py py-attr docutils literal notranslate"><span class="pre">dissipatedEnergy</span></code>).</p>
 </section>
 <section id="consistent-tangent">
 <span id="friction-tangent"></span><h4>Consistent tangent<a class="headerlink" href="#consistent-tangent" title="Link to this heading"></a></h4>
@@ -979,12 +986,12 @@ tangent and the bound of the stiffness are written once. The constraint measures
 origins of the points (<a class="reference internal" href="#contact-origins"><span class="std std-ref">Measured from the origins, not from the coordinates</span></a>). The slave nodes against the parent faces of the master differ from
 <a class="reference internal" href="../model/constraints.html#module-edelweissfe.constraints.nodetodeformablesurfacepenalty" title="edelweissfe.constraints.nodetodeformablesurfacepenalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nodetodeformablesurfacepenalty</span></code></a> with <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code> in the master side (the force
 reaches the master with <span class="math notranslate nohighlight">\(N^m\)</span>, not with the flat facet’s weights) and in the pairing (creases, points found
-inside, the initial overlap; below); the node-based constraint has friction and augmented Lagrange, this one does not
-yet.</p>
+inside, the initial overlap; below); the node-based constraint has augmented Lagrange, this one does not.</p>
 <p>The law is a separate piece as well (<a class="reference internal" href="../model/constraints.html#module-edelweissfe.constraints.base.penaltylaw" title="edelweissfe.constraints.base.penaltylaw"><code class="xref py py-mod docutils literal notranslate"><span class="pre">penaltylaw</span></code></a>), and it owns what differs from
-one law to the next, and nothing else (<a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs, and the place of friction</span></a>): the penalty <em>springs</em> it puts at the paired points, and
-whether it pairs them <em>once</em> or anew in every search. The contact (<code class="docutils literal notranslate"><span class="pre">linear</span></code>, <code class="docutils literal notranslate"><span class="pre">quadratic</span></code>) puts one spring along the
-normal at every closed point; the tie (<a class="reference internal" href="#contact-tie"><span class="std std-ref">A tie: contact that never opens and never slides</span></a>) one along every axis at every point, and pairs once.
+one law to the next, and nothing else (<a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs</span></a>): the penalty <em>springs</em> it puts at the paired points,
+whether it pairs them <em>once</em> or anew in every search, and whether they keep a stick point. The contact (<code class="docutils literal notranslate"><span class="pre">linear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">quadratic</span></code>) puts one spring along the normal at every closed point, friction (<a class="reference internal" href="#contact-friction"><span class="std std-ref">Coulomb friction with large sliding</span></a>) tangential
+ones besides; the tie (<a class="reference internal" href="#contact-tie"><span class="std std-ref">A tie: contact that never opens and never slides</span></a>) one along every axis at every point, and pairs once.
 Everything the laws share is the constraint’s.</p>
 <p><strong>The pairing.</strong> In every update of the connectivity, a point within <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code> of the master surface (every
 point, without a search distance) is paired with its closest facet while it is outside (<em>approaching</em>). A point in
@@ -1439,19 +1446,19 @@ across it. <code class="docutils literal notranslate"><span class="pre">tests/te
 distance stays tied, a point never tied stays untied, a linear displacement from rest is handed onto a refined slave
 side exactly, and a resume or a fall-back hands on the state it goes on from.</p>
 </section>
-<section id="the-law-what-differs-and-the-place-of-friction">
-<span id="contact-law"></span><h3>The law: what differs, and the place of friction<a class="headerlink" href="#the-law-what-differs-and-the-place-of-friction" title="Link to this heading"></a></h3>
-<p>Contact, the tie and, one day, friction are one constraint with three laws. What the constraint does is the same for
+<section id="the-law-what-differs">
+<span id="contact-law"></span><h3>The law: what differs<a class="headerlink" href="#the-law-what-differs" title="Link to this heading"></a></h3>
+<p>Contact, the tie and friction are one constraint with three laws. What the constraint does is the same for
 all of them: it pairs each contact point with a point <span class="math notranslate nohighlight">\(\boldsymbol{x}^m\)</span> of the master’s
 parent face and freezes the normal <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}}\)</span> there; at every evaluation it gives the
-law, for every paired point, the penalty times its area <span class="math notranslate nohighlight">\(k A_p\)</span>, the normal, the displacement of the point from
-where it rests,</p>
+law, for every paired point, its area <span class="math notranslate nohighlight">\(A_p\)</span>, the normal, the displacement of the point from where it rests,</p>
 <div class="math notranslate nohighlight">
 \[\boldsymbol{d} = \boldsymbol{x}_p - \boldsymbol{x}^m - \boldsymbol{r}_0 ,\]</div>
 <p>and the gap <span class="math notranslate nohighlight">\(g = \bar{\boldsymbol{n}} \cdot \boldsymbol{d}\)</span>, less an initial overlap it does not
 count (<a class="reference internal" href="#contact-initial-overlap"><span class="std std-ref">An initial overlap</span></a>). The resting offset <span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span> is a state of the point:
-zero for a point that rests on its master point, the vector at the pairing for a tie. The law answers with
-its <strong>springs</strong> (<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>,
+zero for a point that rests on its master point, the vector at the pairing for a tie, the one to the stick point for
+friction. The law, which is made with its moduli (<code class="docutils literal notranslate"><span class="pre">penalty</span></code>, and <code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code> for friction), answers with its
+<strong>springs</strong> (<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springs()</span></code></a>,
 <a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings"><code class="xref py py-class docutils literal notranslate"><span class="pre">PenaltySprings</span></code></a>): for every spring its point, its unit
 direction <span class="math notranslate nohighlight">\(\boldsymbol{n}_s\)</span>, its force <span class="math notranslate nohighlight">\(f_s\)</span>, its stiffness <span class="math notranslate nohighlight">\(\mathrm{d}f_s/\mathrm{d}g_s\)</span>
 and its stored energy. Each stretch is affine in the displacements with the gradient
@@ -1466,22 +1473,140 @@ energy stored in the springs, the number of points with a spring. The law also s
 the master (contact), or once, for good (the tie). A new law is a class with these two members;
 <code class="docutils literal notranslate"><span class="pre">tests/test_surfacetodeformablesurfacepenalty.py</span></code> plugs one in, defined in the test, without touching the
 constraint.</p>
-<p><strong>A friction law</strong> (not implemented) would be such a class. It pairs anew in every search, and its springs are</p>
+<p><strong>A friction law</strong> is such a class too
+(<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">CoulombFrictionPenaltyLaw</span></code></a>, <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>): it pairs anew, and every
+point has a history, its stick point. The constraint does two more things for such a law: it moves the stick points by
+the slips the law returns, but only when the increment is accepted; and it keeps the stick point of a point it pairs
+anew with another master point. The next section is about both.</p>
+</section>
+<section id="coulomb-friction-with-large-sliding">
+<span id="contact-friction"></span><h3>Coulomb friction with large sliding<a class="headerlink" href="#coulomb-friction-with-large-sliding" title="Link to this heading"></a></h3>
+<p>With <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> the surface contact rubs: a point in contact sticks where it is until the tangential force that holds
+it reaches <span class="math notranslate nohighlight">\(\mu |f_n|\)</span>, and slips on that cone. The node-based contact has Coulomb friction too
+(<a class="reference internal" href="#friction-tangent"><span class="std std-ref">Coulomb friction</span></a> above), in the frozen frame of small sliding: its history is the tangential
+force of a slave node, which it projects onto the new tangent plane when it pairs the node anew. Here the points slide
+far over the master, from facet to facet and from one parent face to the next, and the history is where the point
+sticks. (The option stays <code class="docutils literal notranslate"><span class="pre">sliding=small</span></code>: the geometry is frozen within an increment. The slide becomes large over
+the increments, as every one of them pairs the points anew.) Coulomb’s rule is written once, in the law, for both.</p>
+<p><strong>The stick point.</strong> Every point rests at its stick point: its displacement from rest is</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{d} = \boldsymbol{x}_p - \boldsymbol{x}^m - \boldsymbol{r}_0 ,\]</div>
+<p>as for every law (<a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs</span></a>), with the resting offset <span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span> in the tangent plane of the
+frozen normal, so that the gap <span class="math notranslate nohighlight">\(g = \bar{\boldsymbol{n}} \cdot \boldsymbol{d}\)</span> is the gap of contact. Its
+tangential part, <span class="math notranslate nohighlight">\(\boldsymbol{d}_t = (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\,
+\boldsymbol{d}\)</span>, of length <span class="math notranslate nohighlight">\(d\)</span> and direction <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span>, is how far the point is from where it
+sticks.</p>
+<p><strong>Stick and slip (the radial return).</strong> The tangential penalty <span class="math notranslate nohighlight">\(k_t A\)</span> (<code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code> times the area of the
+point; <code class="docutils literal notranslate"><span class="pre">penalty</span></code> if not given) gives the elastic predictor <span class="math notranslate nohighlight">\(k_t A\, d\)</span>. Within the cone, the point sticks, and
+the force on it is <span class="math notranslate nohighlight">\(-k_t A\, \boldsymbol{d}_t\)</span>. Beyond it, it slips: the force returns to the cone,
+<span class="math notranslate nohighlight">\(-\mu |f_n|\, \boldsymbol{s}\)</span>, and the stick point follows the point by the slip</p>
+<div class="math notranslate nohighlight">
+\[\Delta \boldsymbol{s} = \Big(d - \frac{\mu |f_n|}{k_t A}\Big)\, \boldsymbol{s} ,\]</div>
+<p>so that, measured from the moved stick point, the elastic predictor is on the cone. It is the backward-Euler
+integration of the slip rule, the same return as that of the node-based contact. A point whose gap is open carries no
+force, and its stick point follows it: <span class="math notranslate nohighlight">\(\Delta \boldsymbol{s} = \boldsymbol{d}_t\)</span>, so that a point that
+touches again starts to stick where it touches. The law gives the slips with the springs, from one evaluation of
+Coulomb’s rule (<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips" title="edelweissfe.constraints.base.penaltylaw.PenaltyLaw.springsAndSlips"><code class="xref py py-meth docutils literal notranslate"><span class="pre">springsAndSlips()</span></code></a>).</p>
+<p><strong>Accepted increments only.</strong> An evaluation does not move the stick points: within the Newton iterations of an
+increment, every iterate measures its predictor from the stick points of the last accepted increment, so nothing
+accumulates over the iterations and an increment that is cut back leaves no trace. The constraint keeps the slips of
+the last evaluation and adds them to the stick points in <code class="docutils literal notranslate"><span class="pre">acceptLastState</span></code>, after the evaluation at the accepted
+configuration – in <code class="docutils literal notranslate"><span class="pre">NED</span></code> the evaluation at the end of the increment, in an analysis with particles the one on the
+new connectivity (<a class="reference internal" href="../analysis/solvers.html#module-edelweissfe.solvers.nonlinearexplicitdynamic" title="edelweissfe.solvers.nonlinearexplicitdynamic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nonlinearexplicitdynamic</span></code></a>, <em>Entities that carry their own inertia</em>).</p>
+<p><strong>Paired anew: the stick point is a point of the master.</strong> In every update of the connectivity a point is paired with
+the closest point of the master, which is another master point than before as soon as the point has slid, or is held
+beside its stick point by the tangential spring. The stick point must not move with that: it is a point of the master
+surface, and only the motion of the master moves it. So the update first places the stick point, from the old pairing,
+in the configuration of the model,</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{x}_s = \boldsymbol{x}^m_\mathrm{before} + \boldsymbol{F} \boldsymbol{r}_0 ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(\boldsymbol{F}\)</span> takes the edges and the normal of the master facet at the last update to those of now
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">carriedWithTheFacets()</span></code>), and then rests the point there, seen from its
+new master point and in the tangent plane of its new normal:</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{r}_0 \leftarrow (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\,
+(\boldsymbol{x}_s - \boldsymbol{x}^m) .\]</div>
+<p>Two consequences:</p>
 <ul class="simple">
-<li><p>the normal spring of a contact law at every closed point, from <span class="math notranslate nohighlight">\(g\)</span> as the contact’s;</p></li>
-<li><p>at those points, the tangential springs: the tangential part of the displacement from rest,
-<span class="math notranslate nohighlight">\(\boldsymbol{d}_t = (\boldsymbol{I} - \bar{\boldsymbol{n}} \otimes \bar{\boldsymbol{n}})\,
-\boldsymbol{d}\)</span>, stretches springs of the tangential penalty <span class="math notranslate nohighlight">\(k_t A_p\)</span> along the tangent directions; where
-their force <span class="math notranslate nohighlight">\(k_t A_p |\boldsymbol{d}_t|\)</span> exceeds <span class="math notranslate nohighlight">\(\mu |f_n|\)</span> the point slips: the radial return of
-<em>Coulomb friction</em> above limits the force and moves the point’s rest tangentially, so that <span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span>
-– its stick point – is its history.</p></li>
+<li><p><em>Both bodies turn together:</em> the resting offset turns with the facet, and so does the friction traction. With the
+offset kept as it is in space, the traction would keep its old direction, however far the bodies turn. Within an
+increment, the offset is frozen, as the normal is.</p></li>
+<li><p><em>Nothing moves:</em> <span class="math notranslate nohighlight">\(\boldsymbol{F} = \boldsymbol{I}\)</span>, and the stick point stays where it is, so that a point held
+by a constant tangential load does not creep, however often it is paired anew. Where the new normal is turned by
+<span class="math notranslate nohighlight">\(\theta\)</span> against the old one, from facet to facet of a curved master, the tangential stretch changes by the
+order of <span class="math notranslate nohighlight">\(|g|\, \theta\)</span>, with the penetration <span class="math notranslate nohighlight">\(g\)</span>: the order of the error of the frozen normal.</p></li>
 </ul>
-<p>That history needs two things of the constraint, both the same for every law, neither there yet (no law has a history
-so far): the resting offsets the law returns for the last iterate are kept only when the increment is accepted
-(<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.constraintbase.ConstraintBase.acceptLastState" title="edelweissfe.constraints.base.constraintbase.ConstraintBase.acceptLastState"><code class="xref py py-meth docutils literal notranslate"><span class="pre">acceptLastState()</span></code></a>); and a point paired anew with
-another master point keeps its stick point where it is in space (<span class="math notranslate nohighlight">\(\boldsymbol{r}_0\)</span> shifted by the move of its
-master point), so that the history follows the point as it slides. The search, the gap, the force, the tangent, the
-bound and the outputs stay as they are.</p>
+<p>A point that is paired for the first time, or after it was free, or after a new mesh, has not slid yet: it sticks where
+it is, <span class="math notranslate nohighlight">\(\boldsymbol{x}_s = \boldsymbol{x}_p\)</span>. Its master point may lie beside it, not only below it: on a curved
+parent face, where it is the closest point of the flat facet mapped onto the face, and at the edge of the master, where
+it is a point of the edge. That offset is not a slide, and must not load the tangential springs.</p>
+<p><strong>Springs.</strong> The law gives every closed point the normal spring of its contact law (<code class="docutils literal notranslate"><span class="pre">type</span></code>) and, in the tangent
+plane, a spring along <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span> (any tangent direction where <span class="math notranslate nohighlight">\(d = 0\)</span>) and, in 3D, one along
+<span class="math notranslate nohighlight">\(\boldsymbol{q} = \bar{\boldsymbol{n}} \times \boldsymbol{s}\)</span>
+(<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings" title="edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings"><code class="xref py py-meth docutils literal notranslate"><span class="pre">tangentialSprings()</span></code></a>):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>spring</p></th>
+<th class="head"><p>force (sticking / slipping)</p></th>
+<th class="head"><p>stiffness (sticking / slipping)</p></th>
+<th class="head"><p>energy</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>along <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span>, stretch <span class="math notranslate nohighlight">\(d\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(k_t A\, d\)</span> / <span class="math notranslate nohighlight">\(\mu |f_n|\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(k_t A\)</span> / 0, and the coupling <span class="math notranslate nohighlight">\(-\mu\, \mathrm{d}f_n/\mathrm{d}g\)</span> to the gap</p></td>
+<td><p><span class="math notranslate nohighlight">\(f^2 / (2 k_t A)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>along <span class="math notranslate nohighlight">\(\boldsymbol{q}\)</span>, stretch 0</p></td>
+<td><p>0</p></td>
+<td><p><span class="math notranslate nohighlight">\(k_t A\)</span> / <span class="math notranslate nohighlight">\(\mu |f_n| / d\)</span></p></td>
+<td><p>0</p></td>
+</tr>
+</tbody>
+</table>
+<p>The constraint assembles them as every spring (<a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs</span></a>), so the force and the tangent are those of every
+law; the coupling of the force on the cone to the gap adds <span class="math notranslate nohighlight">\(k^c\, \boldsymbol{w}_s \otimes
+\boldsymbol{w}_n\)</span> (<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness" title="edelweissfe.constraints.base.penaltysprings.PenaltySprings.couplingStiffness"><code class="xref py py-attr docutils literal notranslate"><span class="pre">couplingStiffness</span></code></a>), which is
+not symmetric. Together they are the consistent tangent of the radial return (<a class="reference internal" href="#friction-tangent"><span class="std std-ref">Consistent tangent</span></a>); the spring along
+<span class="math notranslate nohighlight">\(\boldsymbol{q}\)</span> is how the direction of the force turns with the stretch. The linear solvers of the implicit
+solvers take the unsymmetric tangent as it is.</p>
+<p><strong>The critical time step.</strong> Within the next increment, a point that slips may stick again, and one that sticks may slip.
+So the tangential springs enter the bound of the stiffness (<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>) with the stiffness of sticking,
+<span class="math notranslate nohighlight">\(k_t A\)</span> along <span class="math notranslate nohighlight">\(\boldsymbol{s}\)</span> and <span class="math notranslate nohighlight">\(\boldsymbol{q}\)</span>, and with the coupling of slipping, whatever the
+point does now. The coupling is not symmetric, and is bounded as the default bound of a tangent bounds one
+(<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings" title="edelweissfe.constraints.base.penaltysprings.addBoundOfAbsoluteCouplingOfSprings"><code class="xref py py-func docutils literal notranslate"><span class="pre">addBoundOfAbsoluteCouplingOfSprings()</span></code></a>). The critical time step of
+the penalty springs drops with friction; a smaller <code class="docutils literal notranslate"><span class="pre">tangentPenalty</span></code> gives some of it back, at the price of a larger
+elastic stretch <span class="math notranslate nohighlight">\(\mu |f_n| / (k_t A)\)</span> before a point slips.</p>
+<p><strong>Energy.</strong> The work of the springs on the slips is dissipated: <span class="math notranslate nohighlight">\(\sum \mu |f_n|\, |\Delta \boldsymbol{s}|\)</span>
+over the points and the accepted increments,
+<code class="xref py py-attr docutils literal notranslate"><span class="pre">dissipatedEnergy</span></code>. The springs store
+<span class="math notranslate nohighlight">\(f^2/(2 k_t A)\)</span> tangentially, in
+<code class="xref py py-attr docutils literal notranslate"><span class="pre">penaltyEnergy</span></code> with the normal energy, so
+that the work of the contact forces is the stored energy plus the dissipated one.</p>
+<p><strong>State.</strong> The stick points and the dissipated energy are in the checkpoint; a resumed run continues bitwise. A new
+mesh of either side does not hand the stick points on (it is reported): at the next update, every point sticks where it
+is, without a tangential force. A law that pairs once (the tie) never slides, and refuses <code class="docutils literal notranslate"><span class="pre">mu</span></code>.</p>
+<p><strong>Verified</strong> (<code class="docutils literal notranslate"><span class="pre">tests/test_contact_friction.py</span></code>):</p>
+<ul class="simple">
+<li><p><em>The law:</em> the stick, the slip and the force on the cone; the tangent against finite differences, with its
+unsymmetric coupling; the bound above the default bound of the tangent, also over an increment that lets a sticking
+point slip.</p></li>
+<li><p><em>The energy:</em> a slide of <span class="math notranslate nohighlight">\(D\)</span> dissipates <span class="math notranslate nohighlight">\(\mu N (D - \mu p / k_t)\)</span> to round-off, and reversed, the points
+unload through the stick window of twice the elastic stretch.</p></li>
+<li><p><em>The stick point:</em> it stays where it is over the facets of the master and under a constant tangential load, it turns
+with the bodies, a point paired first on a curved face or beside the edge of the master has no friction, an opened
+point forgets its stick point, an iterate moves none, and a checkpoint continues it.</p></li>
+<li><p><em>A block on a plane:</em> implicit, dragged far, every point slips at <span class="math notranslate nohighlight">\(\mu\)</span> times its pressure, and held, it does
+not creep; explicit, pulled by <span class="math notranslate nohighlight">\(T &gt; \mu N\)</span> it slides with the acceleration <span class="math notranslate nohighlight">\((T - \mu N)/m\)</span>, pulled within
+the cone it sticks, and a resumed run ends bitwise where the uninterrupted one ends.</p></li>
+</ul>
 </section>
 <section id="the-integrated-formulation-step-by-step">
 <span id="integrated-contact-algorithm"></span><h3>The integrated formulation, step by step<a class="headerlink" href="#the-integrated-formulation-step-by-step" title="Link to this heading"></a></h3>
@@ -1544,7 +1669,7 @@ from rest at the zero solution of the block, plus the difference of the displace
 point (<code class="docutils literal notranslate"><span class="pre">_displacementsFromRestOfLocatedPoints</span></code>, <a class="reference internal" href="#contact-origins"><span class="std std-ref">Measured from the origins, not from the coordinates</span></a>). Its component along
 <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}}\)</span> is the gap of the expression above (less the part of an initial overlap
 not fed in yet).</p></li>
-<li><p>The law turns this into penalty <strong>springs</strong> (<code class="docutils literal notranslate"><span class="pre">_springsOfLocatedPoints</span></code>, <a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs, and the place of friction</span></a>): for a contact,
+<li><p>The law turns this into penalty <strong>springs</strong> (<code class="docutils literal notranslate"><span class="pre">_springsOfLocatedPoints</span></code>, <a class="reference internal" href="#contact-law"><span class="std std-ref">The law: what differs</span></a>): for a contact,
 one along <span class="math notranslate nohighlight">\(\bar{\boldsymbol{n}}\)</span> at every closed point (<span class="math notranslate nohighlight">\(g &lt; 0\)</span>), its normal force the penalty
 law applied to <span class="math notranslate nohighlight">\(g\)</span>, scaled by that point’s area – so <code class="docutils literal notranslate"><span class="pre">penalty</span></code> is a stiffness per unit <em>area</em>,
 and the force of a point is the pressure it carries times the area it represents; for a tie, one along every
