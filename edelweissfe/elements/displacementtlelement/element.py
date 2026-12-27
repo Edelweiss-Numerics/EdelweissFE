@@ -30,9 +30,6 @@ import numpy as np
 import numpy.linalg as lin
 
 from edelweissfe.elements.base.displacementelementbase import DisplacementElementBase
-from edelweissfe.elements.displacementelement._elementcomputationmatrices import (
-    computeJacobian,
-)
 from edelweissfe.elements.displacementtlelement._elementcomputationmatrices import (
     computeBOperator,
     computeDeformationGradient,
@@ -133,15 +130,10 @@ class DisplacementTLElement(DisplacementElementBase):
         self._E = np.zeros([self._nInt, self.nSpatialDimensions, self.nSpatialDimensions])
         self._F = np.stack(self._nInt * [np.eye(self.nSpatialDimensions)])
 
-    def initializeElement(
-        self,
-    ):
-        """Initalize the element to be ready for computing."""
+    def initializeElement(self):
+        """Compute the Jacobians and the gradients of the shape functions, both in the initial configuration."""
 
-        self.J = computeJacobian(
-            self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self._nNodes, self.nSpatialDimensions
-        )
-        self.detJ = np.array([lin.det(self.J[i]) for i in range(self._nInt)])
+        super().initializeElement()
         self.nablaN = computeNablaN(
             self._xi, self._eta, self._zeta, self.J, self._nInt, self._nNodes, self.nSpatialDimensions
         )

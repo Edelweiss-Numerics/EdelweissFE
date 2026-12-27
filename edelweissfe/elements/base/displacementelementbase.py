@@ -31,6 +31,7 @@ import numpy as np
 from edelweissfe.config import registry
 from edelweissfe.elements.base.baseelement import BaseElement
 from edelweissfe.elements.displacementelement._elementcomputationmatrices import (
+    computeJacobian,
     computeNOperator,
 )
 from edelweissfe.elements.library import elLibrary
@@ -45,7 +46,7 @@ class DisplacementElementBase(BaseElement):
     Everything that does not depend on the kinematics lives here: the element geometry and
     quadrature, the material and quadrature-point state, loads, mass, and result access.
     A subclass adds the kinematics -- how strain and stress follow from the nodal displacements,
-    i.e. :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:
+    i.e. its operators in :meth:`initializeElement`, :meth:`computeKernels` and :meth:`computeKernelsExplicit`:
 
     - :class:`~edelweissfe.elements.displacementelement.element.DisplacementElement`: small strain.
     - :class:`~edelweissfe.elements.displacementtlelement.element.DisplacementTLElement`: finite
@@ -159,6 +160,15 @@ class DisplacementElementBase(BaseElement):
         self._nodes = nodes
         _nodesCoordinates = np.array([n.coordinates for n in nodes])  # get node coordinates
         self._nodesCoordinates = _nodesCoordinates.transpose()  # nodes given column-wise: x-coordinate - y-coordinate
+
+    def initializeElement(self):
+        """Compute the Jacobian of the isoparametric map and its determinant at every quadrature point, from the
+        initial nodal coordinates. A subclass adds the operators of its kinematics."""
+
+        self.J = computeJacobian(
+            self._xi, self._eta, self._zeta, self._nodesCoordinates, self._nInt, self.nNodes, self.nSpatialDimensions
+        )
+        self.detJ = np.linalg.det(self.J)
 
     def setProperties(self, elementProperties: np.ndarray):
         """Assign a set of properties to the element.
