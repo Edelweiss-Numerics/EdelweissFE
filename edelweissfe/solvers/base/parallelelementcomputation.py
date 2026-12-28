@@ -135,15 +135,15 @@ _gatherPlanCache = None
 
 
 def _chunkedGatherPlan(
-    elements: list, locations: DofLocations, nDof: int, chunkSize: int
+    elements: list, locations: DofLocations, chunkSize: int
 ) -> tuple[ScatterDofVectorTemplate, list]:
     """Build, or reuse, the layout of the scatter buffer of the elements and the flat gather index plan for one chunking
     of them.
 
     The layout is that of the elements alone, not the one of all located entities
-    (:attr:`~edelweissfe.numerics.doflocations.DofLocations.scatterTemplate`): in a model with particles, whose locations
-    are new in every increment and hold far more entries than those of the elements, that one would cost more than the
-    elements.
+    (:attr:`~edelweissfe.numerics.doflocations.DofLocations.scatterTemplate`): in a model with particles, whose kernel
+    functions change as they move, that one would have to be made anew in every increment, which costs more than
+    computing the elements.
 
     Each chunk gets the concatenation of its elements' DOF indices, the offsets at which each
     element's slice begins, and the positions its elements occupy in the scatter buffer -- so a
@@ -162,8 +162,6 @@ def _chunkedGatherPlan(
         The elements to compute, in the order they will be chunked.
     locations
         The locations of the entities, the plan is built against.
-    nDof
-        The number of degrees of freedom of the numbering.
     chunkSize
         Number of elements per chunk.
 
@@ -180,17 +178,20 @@ def _chunkedGatherPlan(
     # The tuple is replaced atomically, so one read is a consistent snapshot.
     cached = _gatherPlanCache
 
-    if (
-        cached is not None
-        and cached[0] is locations
-        and cached[1] == chunkSize
-        and cached[2] == len(elements)
-        # The plan stores the chunked elements, so an equal-length different collection must miss.
-        and cached[4] is elements
-    ):
-        return cached[5], cached[3]
+    if cached is not None:
+        cachedLocations, cachedChunkSize, nCachedElements, cachedPlan, cachedElements, cachedTemplate = cached
+        if (
+            cachedLocations is locations
+            and cachedChunkSize == chunkSize
+            and nCachedElements == len(elements)
+            # The plan stores the chunked elements, so an equal-length different collection must miss.
+            and cachedElements is elements
+        ):
+            return cachedTemplate, cachedPlan
 
-    scatterTemplate = ScatterDofVectorTemplate({element: locations[element] for element in elements}, nDof)
+    scatterTemplate = ScatterDofVectorTemplate(
+        {element: locations[element] for element in elements}, locations.numbering.nDof
+    )
     plan = []
     for chunk in chunked_iterable(elements, chunkSize):
         indicesPerElement = [locations[element] for element in chunk]
@@ -250,6 +251,16 @@ def computeElementsInParallelForExplicit(
     Un1_plain = Un1.asPlainArray()
     dU_plain = dU.asPlainArray()
 
+    numThreads = getNumberOfWorkerThreads()
+
+    # Many small chunks per thread for load balancing: inelastic elements (e.g. at a damage front) are
+    # more expensive and adjacent in element order.
+    chunk_size = (
+        max(1, len(elements) // (numThreads * _chunksPerThread)) if numThreads > 1 else min(len(elements), 4000)
+    )
+    scatterTemplate, plan = _chunkedGatherPlan(elements, Un1.locations, chunk_size)
+    scatter_P = ScatterDofVector(scatterTemplate, P.locations)
+
     def compute_chunk(plannedChunk) -> float:
         chunkElements, flatIndices, offsets, scatterIndices = plannedChunk
 
@@ -273,16 +284,6 @@ def computeElementsInParallelForExplicit(
         scatter_P[scatterIndices] = Pe
 
         return chunk_psi
-
-    numThreads = getNumberOfWorkerThreads()
-
-    # Many small chunks per thread for load balancing: inelastic elements (e.g. at a damage front) are
-    # more expensive and adjacent in element order.
-    chunk_size = (
-        max(1, len(elements) // (numThreads * _chunksPerThread)) if numThreads > 1 else min(len(elements), 4000)
-    )
-    scatterTemplate, plan = _chunkedGatherPlan(elements, Un1.locations, len(P), chunk_size)
-    scatter_P = ScatterDofVector(scatterTemplate, P.locations)
 
     if numThreads == 1:
         # avoid ThreadPoolExecutor/task dispatch overhead when there is nothing to parallelize

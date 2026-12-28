@@ -88,6 +88,33 @@ def test_the_vectors_are_the_sums_over_the_entities(nChunks):
         np.testing.assert_allclose(vector.asPlainArray(), expectedVector, rtol=0.0, atol=1e-12)
 
 
+def test_the_last_entity_is_assembled_also_if_the_loop_does_not_ask_for_another_one():
+    """``zip`` with the entities as its last argument stops at the end of the first one."""
+
+    entities = [0, 1, 2]
+    locations = locationsOf(entities, 10, lambda entity: 4, np.random.default_rng(1))
+
+    def contribute(entitiesOfChunk):
+        for _, (_, _, (force,)) in zip(entities, entitiesOfChunk):
+            force += 1.0
+
+    (vector,) = assembleChunkByChunk(entities, locations, 1, contribute, loopOver(1))
+    assert vector.asPlainArray().sum() == 12.0
+
+
+def test_a_loop_that_is_left_before_the_last_entity_is_refused():
+    entities = [0, 1, 2]
+    locations = locationsOf(entities, 10, lambda entity: 4, np.random.default_rng(1))
+
+    def contribute(entitiesOfChunk):
+        for entity, _, _ in entitiesOfChunk:
+            if entity == 1:
+                break
+
+    with pytest.raises(RuntimeError, match="before the last entity"):
+        assembleChunkByChunk(entities, locations, 1, contribute, loopOver(1))
+
+
 def test_the_values_are_added_at_the_degrees_of_freedom_and_their_parts_are_marked():
     vectors, isPartReached = np.zeros((2, 5)), np.zeros(3, dtype=bool)
     addAtDofs(vectors, np.array([4, 0, 4], np.int32), np.array([[1.0, 2.0, 3.0], [10.0, 20.0, 30.0]]), isPartReached, 2)

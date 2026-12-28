@@ -38,8 +38,8 @@ freedom. Two threads must not add to the same vector at the same time. So the en
 consecutive entities one thread handles in one go), and the sum is taken in two steps:
 
 1. Every chunk sums its entities into vectors of its own.
-2. The sums of the chunks are added. Here the threads share the work by parts of the vectors: each thread adds the sums of
-   all chunks for its part.
+2. The sums of the chunks are added. Here the threads share the work by parts of the vectors: each thread adds the sums
+   of all chunks for its part.
 
 This is made for entities that couple many nodes, such as the particles of a meshfree model: in 3D, a particle reaches
 some hundred kernel functions. A :class:`~edelweissfe.numerics.scatterdofvector.ScatterDofVector`, which keeps the
@@ -62,8 +62,8 @@ if TYPE_CHECKING:
     from edelweissfe.numerics.dofvector import DofVector
 
 
-#: The vectors are divided into parts of this many degrees of freedom: a chunk records which parts it has reached, and the
-#: threads share the final sum part by part.
+#: The vectors are divided into parts of this many degrees of freedom: a chunk records which parts it has reached, and
+#: the threads share the final sum part by part.
 DOFS_PER_PART = 1024
 
 
@@ -85,10 +85,10 @@ def assembleChunkByChunk(
     nVectors
         How many vectors the entities contribute to, e.g. two for a force and a momentum.
     computeContributions
-        The loop over the entities of one chunk, called once per chunk. It is given what it loops over: every entity with
-        its degrees of freedom and an array of zeros, one row per vector and one column per degree of freedom of the
-        entity, to which it adds the contributions of the entity. They are assembled when the loop asks for the next
-        entity, so it must run to its end (no ``break``)::
+        The loop over the entities of one chunk, called once per chunk. It is given what it loops over: every entity
+        with its degrees of freedom and an array of zeros, one row per vector and one column per degree of freedom of
+        the entity, to which it adds the contributions of the entity. They are assembled when the loop asks for the next
+        entity; a loop that is left before the last entity (``break``) is refused::
 
             def computeContributions(entitiesOfChunk):
                 for entity, dofs, (force, momentum) in entitiesOfChunk:
@@ -114,14 +114,16 @@ def assembleChunkByChunk(
         # memory of np.zeros where it is first used.
         vectorsOfChunk = np.zeros((nVectors, nDof))
         isPartReached = np.zeros(nParts, dtype=bool)
-        computeContributions(
-            _entitiesWithTheirContributions(entitiesOfChunk, dofsOfEntities, vectorsOfChunk, isPartReached)
+        entitiesWithContributions = _entitiesWithTheirContributions(
+            entitiesOfChunk, dofsOfEntities, vectorsOfChunk, isPartReached
         )
+        computeContributions(entitiesWithContributions)
+        # Ask for the entity after the last one: this assembles the last one, if the loop has not asked itself.
+        if next(entitiesWithContributions, None) is not None:
+            raise RuntimeError("assembleChunkByChunk: computeContributions left its loop before the last entity.")
         return isPartReached, vectorsOfChunk
 
     resultsOfChunks = forEachChunk(entities, assembleChunk)
-    if not isinstance(resultsOfChunks, list):
-        raise TypeError("assembleChunkByChunk: forEachChunk must return the list of what its chunks returned.")
 
     vectors = [locations.constructDofVector() for _ in range(nVectors)]
     # one row per part, one column per chunk (also without any chunk)

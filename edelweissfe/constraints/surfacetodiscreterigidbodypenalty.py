@@ -417,16 +417,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 np.all((bodyFramePoints >= lowest - margin) & (bodyFramePoints <= highest + margin), axis=1)
             )
 
+        def closestTrianglesOfChunk(points):
+            return self._closestRigidTriangles(bodyFramePoints[points], equalDistanceTolerance)
+
         closestTriangle = np.full(len(bodyFramePoints), -1, dtype=np.intp)
         if len(searched):
-            closestTriangle[searched] = np.concatenate(
-                mapChunksInParallel(
-                    searched.tolist(),
-                    lambda points: self._closestRigidTriangles(
-                        bodyFramePoints[np.array(points)], equalDistanceTolerance
-                    ),
-                )
-            )
+            closestTriangle[searched] = np.concatenate(mapChunksInParallel(searched.tolist(), closestTrianglesOfChunk))
         inContactRange = closestTriangle >= 0
 
         self._frozenBodyNormals[:] = 0.0

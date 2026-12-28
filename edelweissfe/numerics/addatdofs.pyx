@@ -34,8 +34,6 @@ from libc.stdint cimport int32_t
 cnp.import_array()
 
 
-@cython.boundscheck(False)
-@cython.wraparound(False)
 @cython.cdivision(True)
 def addAtDofs(
     cnp.ndarray vectors not None,
@@ -50,8 +48,8 @@ def addAtDofs(
         np.add.at(vectors, (slice(None), dofs), values)
         isPartReached[dofs // dofsPerPart] = True
 
-    Compiled because it is called once per entity, from many threads at once: it releases the GIL, and reads the arrays
-    through their pointers, since making a typed memory view of each in every call would take longer than the additions.
+    Compiled because it is called once per entity. It reads the arrays through their pointers, since making a typed
+    memory view of each in every call would take longer than the additions.
 
     Parameters
     ----------
@@ -89,9 +87,8 @@ def addAtDofs(
     cdef cnp.npy_bool* isPartReached_ = <cnp.npy_bool*> cnp.PyArray_DATA(isPartReached)
     cdef Py_ssize_t v, i
 
-    with nogil:
+    for i in range(nDofsOfEntity):
+        isPartReached_[dofs_[i] // dofsPerPart] = 1
+    for v in range(nVectors):
         for i in range(nDofsOfEntity):
-            isPartReached_[dofs_[i] // dofsPerPart] = 1
-        for v in range(nVectors):
-            for i in range(nDofsOfEntity):
-                vectors_[v * nDof + dofs_[i]] += values_[v * nDofsOfEntity + i]
+            vectors_[v * nDof + dofs_[i]] += values_[v * nDofsOfEntity + i]

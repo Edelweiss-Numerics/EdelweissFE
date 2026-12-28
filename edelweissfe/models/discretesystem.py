@@ -305,8 +305,7 @@ class DiscreteSystem:
 
     def _writeEntriesOfNodeFields(self, vectorOfEntry: dict[str, DofVector | None]):
         """Write vectors of the discrete system to entries of all node fields of the model
-        (:meth:`writeEntryOfNodeField`). Every entry of every field is an array of its own, so they are written in
-        parallel.
+        (:meth:`writeEntryOfNodeField`). Every field has arrays of its own, so the fields are written in parallel.
 
         Parameters
         ----------
@@ -314,13 +313,12 @@ class DiscreteSystem:
             The vector for each entry; None to leave the entry as it is.
         """
 
-        writes = [
-            (vector, nodeField, entry)
-            for nodeField in self.model.nodeFields.values()
-            for entry, vector in vectorOfEntry.items()
-            if vector is not None
-        ]
-        mapTasksInParallel(lambda write: self.writeEntryOfNodeField(*write), writes, getNumberOfWorkerThreads())
+        def writeEntriesOf(nodeField):
+            for entry, vector in vectorOfEntry.items():
+                if vector is not None:
+                    self.writeEntryOfNodeField(vector, nodeField, entry)
+
+        mapTasksInParallel(writeEntriesOf, self.model.nodeFields.values(), getNumberOfWorkerThreads())
 
     def writeZeroVelocityAndAccelerationToModel(self):
         """Write zero to the entries ``V`` and ``A`` of every node field of the model, on every node: the state a
@@ -404,7 +402,7 @@ class DiscreteSystem:
         return np.flatnonzero(isWithNodalInertia)
 
     def assembleLumpedMassOfEntitiesWithOwnInertia(
-        self, forEachChunk: Callable[[list, Callable], None]
+        self, forEachChunk: Callable[[list, Callable], list]
     ) -> DofVector | None:
         """The lumped (diagonal) mass, at the nodes they couple, of the entities that integrate their own inertia (see
         :meth:`~edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities`): what the implicit dynamic solver
@@ -470,7 +468,7 @@ class DiscreteSystem:
         return []
 
     def advanceEntitiesWithOwnInertia(
-        self, dU: DofVector, timeStep: TimeStep, forEachChunk: Callable[[list, Callable], None]
+        self, dU: DofVector, timeStep: TimeStep, forEachChunk: Callable[[list, Callable], list]
     ):
         """Let every entity that carries its own inertia (:attr:`entitiesWithOwnInertia`) take the increment ``dU`` of
         the nodes it couples, on the connectivity it has at the start of the increment, and move with it. Called by
@@ -492,7 +490,7 @@ class DiscreteSystem:
         """
 
     def assembleInternalForceOfEntitiesWithOwnInertia(
-        self, forEachChunk: Callable[[list, Callable], None]
+        self, forEachChunk: Callable[[list, Callable], list]
     ) -> DofVector | None:
         """The internal force of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), their
         residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after
@@ -517,7 +515,7 @@ class DiscreteSystem:
         return None
 
     def assembleLumpedMomentumOfEntitiesWithOwnInertia(
-        self, forEachChunk: Callable[[list, Callable], None]
+        self, forEachChunk: Callable[[list, Callable], list]
     ) -> DofVector | None:
         """The lumped momentum of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), at the
         nodes they couple now: what ``NED`` projects the velocity of these nodes from where the model does not hold it
@@ -539,7 +537,7 @@ class DiscreteSystem:
         return None
 
     def assembleLumpedDampingOfEntitiesWithOwnInertia(
-        self, forEachChunk: Callable[[list, Callable], None]
+        self, forEachChunk: Callable[[list, Callable], list]
     ) -> DofVector | None:
         """The lumped (diagonal) damping, at the nodes they couple, of the entities that carry their own inertia
         (:attr:`entitiesWithOwnInertia`): the coefficient of each field's first time derivative, as
@@ -566,7 +564,7 @@ class DiscreteSystem:
         self,
         lumpedMass: DofVector,
         lumpedDamping: DofVector,
-        forEachChunk: Callable[[list, Callable], None],
+        forEachChunk: Callable[[list, Callable], list],
         weightsOfTheEstimate: np.ndarray | None = None,
     ) -> "CriticalTimeStepEstimateOfTheDofs | None":
         """An estimate of the critical time step of the explicit scheme for the entities that carry their own inertia
@@ -612,7 +610,7 @@ class DiscreteSystem:
 
         return None
 
-    def updateMaterialPoints(self, dU: DofVector, timeStep: TimeStep, forEachChunk: Callable[[list, Callable], None]):
+    def updateMaterialPoints(self, dU: DofVector, timeStep: TimeStep, forEachChunk: Callable[[list, Callable], list]):
         """Bring the material points that belong to no element up to date with the trial solution increment, right
         before the solver computes the elements. Called whenever ``NIST``, or a solver derived from it (``NEST``,
         ``NID``), evaluates the elements (see
