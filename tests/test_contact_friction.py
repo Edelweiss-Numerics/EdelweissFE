@@ -356,11 +356,12 @@ def test_a_point_sticks_where_it_is_paired_first_on_a_curved_face(contactPoints)
 
 def test_a_point_that_closes_beside_the_master_sticks_where_it_was_paired():
     """The slave face comes from beyond the search distance, shifted along the master so that some points overhang its
-    edge, and closes in the increment in which it is paired first, straight along the normal: no point has slid, so none
-    carries a tangential traction, also none beyond the edge, whose closest master point lies on the edge."""
+    edge, no farther than the master goes on beyond it, and closes in the increment in which it is paired first, straight
+    along the normal: no point has slid, so none carries a tangential traction, also none beyond the edge, whose closest
+    master point lies on the edge."""
 
     friction = _Friction(searchDistance=0.3 * _SIDE)
-    shift = 0.25 * _SIDE
+    shift = 0.1 * _SIDE
     friction.increment([shift, -0.5 * _SIDE, 0.0])
     friction.increment([shift, -0.1 * _SIDE, 0.0])
     assert friction.contact.numberOfPointsWithASpring == 0
