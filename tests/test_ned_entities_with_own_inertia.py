@@ -447,8 +447,8 @@ def test_the_calls_of_an_increment_come_in_the_order_of_the_module_documentation
     """The step starts with a reconnection (the step-start topology update). Then, in every increment: advance the
     entities on the connectivity of the start of the increment; accept their state and reconnect; then, on the new
     connectivity, evaluate the force, the mass, the damping, in the zero increment the momentum, from which the motion
-    starts, and the critical time step when its estimate is due: here in every increment, since the entities set the time increment, so that the margin of an
-    estimate is used up after one increment
+    starts, and the critical time step when its estimate is due: here in every increment, since the entities set the
+    time increment, so that the margin of an estimate is used up after one increment
     (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`). The constraints
     accept their state last, after the evaluation: it is their first at the accepted configuration."""
 

@@ -206,9 +206,9 @@ class DofLocations:
     def ofEntities(self, entities: Iterable) -> list[np.ndarray]:
         """The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.
 
-        The same as ``[ofEntity[entity] for entity in entities]``, but ``map`` takes :attr:`ofEntity` once, and the loop
-        once per entity: the threads, which share this one dictionary, would wait for each other (documentation page
-        "Parallelization", "What all threads share").
+        Gives the same as ``[ofEntity[entity] for entity in entities]``. But that loop counts a reference to the
+        dictionary :attr:`ofEntity` for every entity, ``map`` only one in total, and all threads share this one
+        dictionary (documentation page "Parallelization", "What all threads share").
 
         Parameters
         ----------

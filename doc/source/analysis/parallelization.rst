@@ -79,7 +79,8 @@ What all threads share
 ----------------------
 
 On a free-threaded interpreter, the loops over elements and particles run Python code on every core at once, and a
-thread that only *reads* a shared object can slow the others down. Python counts how many references to an object exist.
+thread that only *reads* a shared object can slow the others down. Python counts how many references to an object exist
+(a reference: a variable, a list entry or an argument that refers to the object).
 The count is written whenever a reference is taken or given back, and an object all threads use has one count for all
 of them: the threads take turns at it. If the loop does little else per particle, more threads do not make it faster:
 they wait for each other at the count. In this loop, ``dU``, ``timeStep`` and ``locations`` come from the enclosing
@@ -91,7 +92,8 @@ function, and all threads use them for every particle:
         for particle in particles:
             particle.updatePhysicsExplicit(dU[locations[particle]], timeStep.totalTime, timeStep.timeIncrement)
 
-A function that runs on the threads of the pool is called once per chunk of particles. So it takes what is shared once,
+A function that runs on the threads of the pool is called once per chunk of particles (a chunk: consecutive particles
+one thread handles in one go). So it takes what is shared once,
 before its loop, and works in the loop with objects of its own:
 
 .. code-block:: python
@@ -102,13 +104,15 @@ before its loop, and works in the loop with objects of its own:
             particle.updatePhysicsExplicit(increment[dofs], time, dT)
 
 - *Local names.* A variable of the enclosing function, or an attribute such as ``timeStep.totalTime``, is looked up, and
-  its value counted, at every use. The local variables ``time`` and ``dT`` are not.
+  its value counted, at every use. The local variables ``time`` and ``dT`` are not (one
+  exception: next but one).
 - *A view of a shared array.* ``dU.view(np.ndarray)`` is a new array object, which belongs to the thread, on the memory
   all threads share. Indexing it counts references to the view only.
 - *Many entries of one dictionary.* :meth:`~edelweissfe.numerics.doflocations.DofLocations.ofEntities` looks up the
-  degrees of freedom of a whole chunk at once. In a loop, even a local name for a shared object may be counted: Python
-  joins the start of the loop body, ``for entity in entities: ofEntity[entity]``, into one step that counts.
-- *Functions of a module.* ``np.empty`` is looked up in the module ``np`` at every use. Methods of an array of the thread
+  degrees of freedom of a whole chunk at once. A local name for the dictionary does not help here: in
+  ``for entity in entities: ofEntity[entity]``, Python stores ``entity`` and fetches ``ofEntity`` in one combined step,
+  and this step counts the reference to ``ofEntity``.
+- *Functions of a module.* ``np.empty`` is looked up in the module ``np``, and counted, at every use. Methods of an array of the thread
   (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a module is needed in
   the loop, a local name for it, taken before the loop, avoids the lookup.
 - *Checks of the input.* They belong before the loop: an ``isinstance`` with an abstract base class is slow with many
