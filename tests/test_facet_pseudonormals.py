@@ -175,7 +175,9 @@ def test_the_gap_to_the_closest_facet_tells_inside_from_outside_on_a_thread_toot
 
 def test_a_surface_that_ends_goes_on_in_the_plane_of_its_boundary_facet():
     """Beyond the boundary of an open surface, the gap is the distance to the plane of the closest facet: the surface
-    does not say what lies beyond it, and the gap stays continuous where a point crosses that plane."""
+    does not say what lies beyond it, and the gap stays continuous where a point crosses that plane. The gap is that at
+    any distance beyond the boundary: ``gapsAndGradients`` leaves it to its caller to leave out the points beyond the
+    extension of the surface."""
 
     vertices = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]])
     nodesOfFacet = np.array([[1, 0], [2, 1]])  # the top of a body below y = 0, outward normal +y
@@ -196,9 +198,10 @@ def test_a_surface_that_ends_goes_on_in_the_plane_of_its_boundary_facet():
 
 
 def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
-    """A point beyond the boundary of an open surface, farther than the surface goes on there (a tenth of the size of
-    the last facet), has no surface under it; a point on the boundary, a little past it, above a facet or beside a
-    crease inside the surface has. In 2D the boundary is a vertex met by one segment, in 3D an edge met by one facet."""
+    """A point beyond the extension of an open surface (a tenth of the size of the last facet) has no surface under it;
+    a point on the boundary, a little past it, above a facet or beside a crease inside the surface has. In 2D the
+    boundary is a vertex met by one segment, in 3D an edge met by one facet; the surface does not end where three
+    facets meet."""
 
     vertices = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [2.0, -1.0]])
     nodesOfFacet = np.array([[1, 0], [2, 1], [3, 2]])  # the top of a body below y = 0, and its side x = 2 below
@@ -207,8 +210,17 @@ def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
     surface = FacetedSurface(nodesOfFacet)
     points = np.array([[-0.05, -0.1], [-0.3, -0.2], [-0.3, 0.2], [0.5, -0.1], [1.0, 0.3], [2.3, 0.4], [2.0, -1.0]])
     closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1, 2]] * len(points))
-    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
+    beyond = surface.beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, True, True, False, False, False, False])
+
+    # A third segment at the vertex (1, 0), a wall below the top: a point above it is not beyond the wall's end.
+    nodesOfFacet = np.array([[1, 0], [2, 1], [3, 1]])
+    vertices = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [1.0, -1.0]])
+    coordinatesOfFacet = vertices[nodesOfFacet]
+    points = np.array([[1.0, 0.3], [2.3, 0.0]])
+    closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1, 2]] * len(points))
+    beyond = FacetedSurface(nodesOfFacet).beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
+    np.testing.assert_array_equal(beyond, [False, True])
 
     # 3D: the square [0, 1]^2 in two facets, the top of a body below z = 0, its whole perimeter a boundary.
     vertices = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
@@ -217,18 +229,18 @@ def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
     normalOfFacet, measure = facetNormalAndMeasure(coordinatesOfFacet)
     np.testing.assert_allclose(normalOfFacet, [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]])
     surface = FacetedSurface(nodesOfFacet)
-    reach = 0.1 * np.sqrt(measure[0])
+    extension = 0.1 * np.sqrt(measure[0])
     points = np.array(
         [
             [0.5, 0.5, -0.3],  # under a facet
             [0.5, 0.5, 0.2],  # above it
-            [0.5, 1.0 + 0.9 * reach, -0.1],  # a little past an edge
+            [0.5, 1.0 + 0.9 * extension, -0.1],  # a little past an edge
             [0.5, 1.5, -0.1],  # far past an edge
             [1.5, 1.5, 0.1],  # far past a corner
         ]
     )
     closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1]] * len(points))
-    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
+    beyond = surface.beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, False, False, True, True])
 
 
@@ -245,7 +257,7 @@ def test_a_point_beside_a_crease_that_ends_on_the_boundary_is_not_beyond_it():
     surface = FacetedSurface(nodesOfFacet)
     points = np.array([[0.2, 0.2, 0.0], [0.2, 0.2, 0.3], [0.2, 0.2, -0.3], [-0.5, 0.2, 0.0], [-0.5, 0.2, -0.3]])
     closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1, 2, 3]] * len(points))
-    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
+    beyond = surface.beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, False, True, False, True])
 
 
