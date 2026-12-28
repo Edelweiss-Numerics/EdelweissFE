@@ -943,84 +943,84 @@
     <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">first</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">normal</span><span class="p">,</span> <span class="n">first</span><span class="p">)])</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">closestFacetCandidates</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">facetCoords</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">searchDistance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""For each query point, the facets that could possibly be its closest one.</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">FacetSearch</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The facets of a surface, prepared to find the ones that could be the closest to a point: their centroids, in a</span>
+<span class="sd">    tree that finds the centroids next to a point without visiting all of them, and their radii (the largest distance</span>
+<span class="sd">    of a node of a facet from its centroid).</span>
 
-<span class="sd">    Replaces an exhaustive slave x facet sweep with a spatial query, WITHOUT changing which facet</span>
-<span class="sd">    is selected. The exhaustive form called the clamped closest-point routine once per</span>
-<span class="sd">    slave-facet pair -- 778,000 calls on the anchor pry-out model, measured at 5.98 s per</span>
-<span class="sd">    connectivity update, which is why the solver had to be told to search only every few hundred</span>
-<span class="sd">    increments.</span>
-
-<span class="sd">    The bound that makes this exact: let ``F*`` be the truly closest facet, at point-to-closed-</span>
-<span class="sd">    domain distance ``d*``, with centroid ``C*`` and radius ``r*`` (its largest centroid-to-vertex</span>
-<span class="sd">    distance). A triangle's centroid lies inside its own closed domain, so the distance to the</span>
-<span class="sd">    facet owning the nearest centroid is at most ``d0``, the distance to that centroid -- hence</span>
-<span class="sd">    ``d* &lt;= d0``. And ``|x - C*| &lt;= d* + r* &lt;= d0 + rMax``. So every facet that could win, or</span>
-<span class="sd">    even tie, has its centroid inside a ball of radius ``d0 + rMax``, and querying that ball</span>
-<span class="sd">    cannot miss it.</span>
-
-<span class="sd">    Candidates are returned in ascending facet index, so the caller's "first strict minimum"</span>
-<span class="sd">    selection picks exactly the facet the exhaustive sweep would have. The result is bit-identical,</span>
-<span class="sd">    not merely equivalent.</span>
+<span class="sd">    Preparing the facets costs more than one search. Facets that do not move relative to the frame the points are given</span>
+<span class="sd">    in, those of a rigid body in the frame of the body, are prepared once and searched in every increment; facets that</span>
+<span class="sd">    move are prepared anew for the coordinates they have now. Searching changes nothing here, so several threads may</span>
+<span class="sd">    search the same facets at the same time.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    queryPoints</span>
-<span class="sd">        Current coordinates of the points to be projected, shape ``(nPoints, nDim)``. Slave nodes</span>
-<span class="sd">        for the node-based formulation, quadrature points for the integrated one.</span>
 <span class="sd">    facetCoords</span>
-<span class="sd">        Current coordinates of each facet's nodes.</span>
-<span class="sd">    searchDistance</span>
-<span class="sd">        The caller's cut-off, if any. A facet beyond it is rejected anyway, so the query radius</span>
-<span class="sd">        is capped accordingly.</span>
-
-<span class="sd">    Returns</span>
-<span class="sd">    -------</span>
-<span class="sd">    list</span>
-<span class="sd">        One ascending list of candidate facet indices per query point.</span>
+<span class="sd">        The coordinates of each facet's nodes, ``nFacets x nNodesPerFacet x nDim``; may be empty.</span>
 <span class="sd">    """</span>
 
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">facetCoords</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">[[]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">))]</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">facetCoords</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="nb">list</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">nFacets</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">facetCoords</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nFacets</span><span class="p">:</span>
+            <span class="n">coordinates</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">facetCoords</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">centroids</span> <span class="o">=</span> <span class="n">coordinates</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">radii</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">coordinates</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">centroids</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_treeOfCentroids</span> <span class="o">=</span> <span class="n">cKDTree</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">centroids</span><span class="p">)</span>
 
-    <span class="n">stacked</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">facetCoords</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>  <span class="c1"># (nFacets, nNodesPerFacet, nDim)</span>
-    <span class="n">centroids</span> <span class="o">=</span> <span class="n">stacked</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">radii</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">stacked</span> <span class="o">-</span> <span class="n">centroids</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">rMax</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">radii</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">closestFacetCandidates</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">queryPoints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">searchDistance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""For each query point, the facets that could possibly be its closest one.</span>
 
-    <span class="n">tree</span> <span class="o">=</span> <span class="n">cKDTree</span><span class="p">(</span><span class="n">centroids</span><span class="p">)</span>
-    <span class="n">nearestCentroidDistance</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">tree</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="sd">        Only these need the exact distance; the closest facet, and every facet as close as it, is always among them.</span>
+<span class="sd">        Let :math:`d^*` be the distance of the point :math:`x` to its closest facet, with the centroid :math:`C^*` and</span>
+<span class="sd">        the radius :math:`r^*`, and :math:`d_0` the distance of the point to the nearest centroid of all facets. The</span>
+<span class="sd">        centroid of a facet lies in the facet, so the closest facet is at most as far as that centroid,</span>
+<span class="sd">        :math:`d^* \\le d_0`. Its own centroid is at most its radius farther,</span>
+<span class="sd">        :math:`|x - C^*| \\le d^* + r^* \\le d_0 + r_\\mathrm{max}`: it lies in the ball of this radius around the</span>
+<span class="sd">        point, whose centroids the tree finds.</span>
 
-    <span class="n">radius</span> <span class="o">=</span> <span class="n">nearestCentroidDistance</span> <span class="o">+</span> <span class="n">rMax</span>
-    <span class="k">if</span> <span class="n">searchDistance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># The caller rejects facets beyond searchDistance; no facet within it has its centroid beyond</span>
-        <span class="c1"># searchDistance + rMax.</span>
-        <span class="n">radius</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="n">searchDistance</span> <span class="o">+</span> <span class="n">rMax</span><span class="p">)</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        queryPoints</span>
+<span class="sd">            The points, ``nPoints x nDim``: slave nodes for a node-based contact, quadrature points for an integrated</span>
+<span class="sd">            one.</span>
+<span class="sd">        searchDistance</span>
+<span class="sd">            The distance beyond which the caller rejects a facet; None if it rejects none.</span>
 
-    <span class="c1"># A few ulps of margin: a facet that exactly ties sits ON the radius, and rounding must not drop it.</span>
-    <span class="n">radius</span> <span class="o">=</span> <span class="n">radius</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="mf">8.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        list</span>
+<span class="sd">            One list of facet indices per query point, in ascending order: a caller that keeps the first of several</span>
+<span class="sd">            equally close facets keeps the same one as a comparison of all facets.</span>
+<span class="sd">        """</span>
 
-    <span class="n">ballCandidates</span> <span class="o">=</span> <span class="n">tree</span><span class="o">.</span><span class="n">query_ball_point</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">,</span> <span class="n">radius</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">nFacets</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[[]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">))]</span>
 
-    <span class="c1"># The ball uses the global rMax, which is loose on a refined surface. Refine per facet: its closed</span>
-    <span class="c1"># domain is at least |x - C_i| - r_i away and d* &lt;= d0, so a facet with |x - C_i| - r_i &gt; d0 can</span>
-    <span class="c1"># neither win nor tie. Same ulp margin as above.</span>
-    <span class="n">tolerance</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="mf">8.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span>
+        <span class="n">queryPoints</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">)</span>
+        <span class="c1"># A few units of round-off: a facet as close as the closest one sits exactly on the bounds below.</span>
+        <span class="n">roundOffFactor</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="mf">8.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span>
 
-    <span class="c1"># Evaluated for all (point, ball candidate) pairs at once, with the same arithmetic per pair as</span>
-    <span class="c1"># one point at a time.</span>
-    <span class="n">queryPoints</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">)</span>
-    <span class="n">pointIndices</span><span class="p">,</span> <span class="n">facetIndices</span> <span class="o">=</span> <span class="n">candidatePairs</span><span class="p">(</span><span class="n">ballCandidates</span><span class="p">)</span>
-    <span class="n">centroidDistances</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">centroids</span><span class="p">[</span><span class="n">facetIndices</span><span class="p">]</span> <span class="o">-</span> <span class="n">queryPoints</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">surviving</span> <span class="o">=</span> <span class="n">centroidDistances</span> <span class="o">-</span> <span class="n">radii</span><span class="p">[</span><span class="n">facetIndices</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">nearestCentroidDistance</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">]</span> <span class="o">*</span> <span class="n">tolerance</span>
-    <span class="n">pointIndices</span><span class="p">,</span> <span class="n">facetIndices</span> <span class="o">=</span> <span class="n">pointIndices</span><span class="p">[</span><span class="n">surviving</span><span class="p">],</span> <span class="n">facetIndices</span><span class="p">[</span><span class="n">surviving</span><span class="p">]</span>
+        <span class="n">distanceToNearestCentroid</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_treeOfCentroids</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">largestRadius</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">radii</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+        <span class="n">ballRadius</span> <span class="o">=</span> <span class="n">distanceToNearestCentroid</span> <span class="o">+</span> <span class="n">largestRadius</span>
+        <span class="k">if</span> <span class="n">searchDistance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">ballRadius</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">ballRadius</span><span class="p">,</span> <span class="n">searchDistance</span> <span class="o">+</span> <span class="n">largestRadius</span><span class="p">)</span>
+        <span class="n">facetsInBall</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_treeOfCentroids</span><span class="o">.</span><span class="n">query_ball_point</span><span class="p">(</span>
+            <span class="n">queryPoints</span><span class="p">,</span> <span class="n">ballRadius</span> <span class="o">*</span> <span class="n">roundOffFactor</span><span class="p">,</span> <span class="n">return_sorted</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
 
-    <span class="c1"># Ascending facet index per point; the pairs stay grouped by point.</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">lexsort</span><span class="p">((</span><span class="n">facetIndices</span><span class="p">,</span> <span class="n">pointIndices</span><span class="p">))</span>
-    <span class="n">survivingFacets</span> <span class="o">=</span> <span class="n">facetIndices</span><span class="p">[</span><span class="n">order</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
-    <span class="n">ends</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">pointIndices</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">)))</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
-    <span class="k">return</span> <span class="p">[</span><span class="n">survivingFacets</span><span class="p">[</span><span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">]</span> <span class="k">for</span> <span class="n">first</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">([</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">ends</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">ends</span><span class="p">)]</span>
+        <span class="c1"># The ball takes the radius of the largest facet. With its own radius, a facet is at least |x - C| - r away: one</span>
+        <span class="c1"># for which this is more than d_0 is not the closest. Evaluated for all pairs of a point and a facet at once.</span>
+        <span class="n">pointIndices</span><span class="p">,</span> <span class="n">facetIndices</span> <span class="o">=</span> <span class="n">candidatePairs</span><span class="p">(</span><span class="n">facetsInBall</span><span class="p">)</span>
+        <span class="n">distancesToCentroids</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">centroids</span><span class="p">[</span><span class="n">facetIndices</span><span class="p">]</span> <span class="o">-</span> <span class="n">queryPoints</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">smallestDistances</span> <span class="o">=</span> <span class="n">distancesToCentroids</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">radii</span><span class="p">[</span><span class="n">facetIndices</span><span class="p">]</span>
+        <span class="n">isCandidate</span> <span class="o">=</span> <span class="n">smallestDistances</span> <span class="o">&lt;=</span> <span class="n">distanceToNearestCentroid</span><span class="p">[</span><span class="n">pointIndices</span><span class="p">]</span> <span class="o">*</span> <span class="n">roundOffFactor</span>
+        <span class="n">pointIndices</span><span class="p">,</span> <span class="n">facetIndices</span> <span class="o">=</span> <span class="n">pointIndices</span><span class="p">[</span><span class="n">isCandidate</span><span class="p">],</span> <span class="n">facetIndices</span><span class="p">[</span><span class="n">isCandidate</span><span class="p">]</span>
+
+        <span class="c1"># The pairs that are left are still ordered by point and, per point, by facet index.</span>
+        <span class="n">candidates</span> <span class="o">=</span> <span class="n">facetIndices</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+        <span class="n">ends</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">pointIndices</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">queryPoints</span><span class="p">)))</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">candidates</span><span class="p">[</span><span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">]</span> <span class="k">for</span> <span class="n">first</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">([</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">ends</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">ends</span><span class="p">)]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">candidatePairs</span><span class="p">(</span><span class="n">candidatesPerPoint</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
@@ -1029,7 +1029,7 @@
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    candidatesPerPoint</span>
-<span class="sd">        One list of candidate facet indices per point, as :func:`closestFacetCandidates` returns.</span>
+<span class="sd">        One list of candidate facet indices per point, as :meth:`FacetSearch.closestFacetCandidates` returns.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -1091,7 +1091,7 @@
 <span class="sd">    facetCoords</span>
 <span class="sd">        Current coordinates of each facet's nodes, all of the same shape.</span>
 <span class="sd">    candidatesPerPoint</span>
-<span class="sd">        One list of candidate facet indices per point, see :func:`closestFacetCandidates`.</span>
+<span class="sd">        One list of candidate facet indices per point, see :meth:`FacetSearch.closestFacetCandidates`.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>

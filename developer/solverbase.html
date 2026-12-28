@@ -802,8 +802,14 @@ threads.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>entities</strong> (<em>list</em>) – The entities, a list.</p></li>
-<li><p><strong>work</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>]</em><em>, </em><em>None</em><em>]</em>) – Called for each chunk; it must write only to what belongs to the entities of its chunk.</p></li>
+<li><p><strong>work</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>]</em><em>, </em><em>object</em><em>]</em>) – Called for each chunk; it must write only to what belongs to the entities of its chunk.</p></li>
 </ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>What <code class="docutils literal notranslate"><span class="pre">work</span></code> returned for each chunk, in the order of the entities.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list</p>
 </dd>
 </dl>
 </dd></dl>

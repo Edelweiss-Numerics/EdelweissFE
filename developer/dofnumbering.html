@@ -17,6 +17,7 @@
       <script src="../_static/documentation_options.js?v=17e2f33f"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -121,6 +122,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations"><code class="docutils literal notranslate"><span class="pre">DofLocations</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.checkEveryDofIsLocated"><code class="docutils literal notranslate"><span class="pre">DofLocations.checkEveryDofIsLocated()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.constructDofVector"><code class="docutils literal notranslate"><span class="pre">DofLocations.constructDofVector()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.ofEntities"><code class="docutils literal notranslate"><span class="pre">DofLocations.ofEntities()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.withNewLocationsOf"><code class="docutils literal notranslate"><span class="pre">DofLocations.withNewLocationsOf()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.constraints"><code class="docutils literal notranslate"><span class="pre">DofLocations.constraints</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.elements"><code class="docutils literal notranslate"><span class="pre">DofLocations.elements</span></code></a></li>
@@ -164,6 +166,11 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.scatterdofvector.ScatterDofVectorTemplate"><code class="docutils literal notranslate"><span class="pre">ScatterDofVectorTemplate</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#module-edelweissfe.numerics.chunkwiseassembly">Chunk-wise assembly of vectors</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk"><code class="docutils literal notranslate"><span class="pre">assembleChunkByChunk()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.chunkwiseassembly.DOFS_PER_PART"><code class="docutils literal notranslate"><span class="pre">DOFS_PER_PART</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#module-edelweissfe.numerics.vijsystemmatrix">VIJSystemMatrix</a><ul>
@@ -640,7 +647,10 @@ a meshfree model, its cells and particles.</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.constructDofVector" title="edelweissfe.numerics.doflocations.DofLocations.constructDofVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">constructDofVector</span></code></a>()</p></td>
 <td><p>Construct a vector with size=nDof and which has knowledge about the location of each entity.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.withNewLocationsOf" title="edelweissfe.numerics.doflocations.DofLocations.withNewLocationsOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocationsOf</span></code></a>(constraints[, movedEntities])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.ofEntities" title="edelweissfe.numerics.doflocations.DofLocations.ofEntities"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ofEntities</span></code></a>(entities)</p></td>
+<td><p>The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.withNewLocationsOf" title="edelweissfe.numerics.doflocations.DofLocations.withNewLocationsOf"><code class="xref py py-obj docutils literal notranslate"><span class="pre">withNewLocationsOf</span></code></a>(constraints[, movedEntities])</p></td>
 <td><p>The locations of the same entities in the same numbering, with the constraints, and the elements that moved, located anew after their connectivity changed.</p></td>
 </tr>
 </tbody>
@@ -675,6 +685,26 @@ the location of each entity.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#edelweissfe.numerics.dofvector.DofVector" title="edelweissfe.numerics.dofvector.DofVector">DofVector</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.numerics.doflocations.DofLocations.ofEntities">
+<span class="sig-name descname"><span class="pre">ofEntities</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/doflocations.html#DofLocations.ofEntities"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.doflocations.DofLocations.ofEntities" title="Link to this definition"></a></dt>
+<dd><p>The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.</p>
+<p>Gives the same as <code class="docutils literal notranslate"><span class="pre">[ofEntity[entity]</span> <span class="pre">for</span> <span class="pre">entity</span> <span class="pre">in</span> <span class="pre">entities]</span></code>. But that loop counts a reference to the
+dictionary <a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations.ofEntity" title="edelweissfe.numerics.doflocations.DofLocations.ofEntity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">ofEntity</span></code></a> for every entity, <code class="docutils literal notranslate"><span class="pre">map</span></code> only one in total, and all threads share this one
+dictionary (documentation page “Parallelization”, “What all threads share”).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>entities</strong> (<em>Iterable</em>) – The entities.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The indices of each entity, in the order of the entities.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list[numpy.ndarray]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1522,6 +1552,73 @@ new locations every increment, and their index arrays then pile up.</p>
 </dd></dl>
 
 </section>
+<section id="module-edelweissfe.numerics.chunkwiseassembly">
+<span id="chunk-wise-assembly-of-vectors"></span><h2>Chunk-wise assembly of vectors<a class="headerlink" href="#module-edelweissfe.numerics.chunkwiseassembly" title="Link to this heading"></a></h2>
+<p>Assemble what many independent entities contribute to vectors of the degrees of freedom, chunk by chunk.</p>
+<p>The assembly of a vector is the sum over the entities</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{P} = \sum_e \boldsymbol{A}_e^T \boldsymbol{p}_e ,\]</div>
+<p>in which <span class="math notranslate nohighlight">\(\boldsymbol{A}_e^T\)</span> adds the contribution <span class="math notranslate nohighlight">\(\boldsymbol{p}_e\)</span> of entity <span class="math notranslate nohighlight">\(e\)</span> at its degrees of
+freedom. Two threads must not add to the same vector at the same time. So the entities are cut into chunks (a chunk:
+consecutive entities one thread handles in one go), and the sum is taken in two steps:</p>
+<ol class="arabic simple">
+<li><p>Every chunk sums its entities into vectors of its own.</p></li>
+<li><p>The sums of the chunks are added. Here the threads share the work by parts of the vectors: each thread adds the sums
+of all chunks for its part.</p></li>
+</ol>
+<p>This is made for entities that couple many nodes, such as the particles of a meshfree model: in 3D, a particle reaches
+some hundred kernel functions. A <a class="reference internal" href="#edelweissfe.numerics.scatterdofvector.ScatterDofVector" title="edelweissfe.numerics.scatterdofvector.ScatterDofVector"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScatterDofVector</span></code></a>, which keeps the
+contribution of every entity until all are computed, then holds a hundred times the numbers of the vector it is summed
+into. Here the contribution of an entity only passes through a buffer of the size of one entity.</p>
+<p>The chunks are consecutive and their sums are added in their order, so the result is the same in every run with the same
+number of threads; with another number of threads, the sums are formed in another order, and differ by round-off.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.chunkwiseassembly.</span></span><span class="sig-name descname"><span class="pre">assembleChunkByChunk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">locations</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nVectors</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">computeContributions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forEachChunk</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/chunkwiseassembly.html#assembleChunkByChunk"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk" title="Link to this definition"></a></dt>
+<dd><p>Assemble <code class="docutils literal notranslate"><span class="pre">nVectors</span></code> vectors of the degrees of freedom from the contributions of the entities.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>entities</strong> (<em>list</em>) – The entities, independent of each other.</p></li>
+<li><p><strong>locations</strong> (<a class="reference internal" href="#edelweissfe.numerics.doflocations.DofLocations" title="edelweissfe.numerics.doflocations.DofLocations"><em>DofLocations</em></a>) – The locations of the entities in the numbering of the degrees of freedom.</p></li>
+<li><p><strong>nVectors</strong> (<em>int</em>) – How many vectors the entities contribute to, e.g. two for a force and a momentum.</p></li>
+<li><p><strong>computeContributions</strong> (<em>Callable</em><em>[</em><em>[</em><em>Iterator</em><em>]</em><em>, </em><em>None</em><em>]</em>) – <p>The loop over the entities of one chunk, called once per chunk. It is given what it loops over: every entity
+with its degrees of freedom and an array of zeros, one row per vector and one column per degree of freedom of
+the entity, to which it adds the contributions of the entity. They are assembled when the loop asks for the next
+entity; a loop that is left before the last entity (<code class="docutils literal notranslate"><span class="pre">break</span></code>) is refused:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">computeContributions</span><span class="p">(</span><span class="n">entitiesOfChunk</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">entity</span><span class="p">,</span> <span class="n">dofs</span><span class="p">,</span> <span class="p">(</span><span class="n">force</span><span class="p">,</span> <span class="n">momentum</span><span class="p">)</span> <span class="ow">in</span> <span class="n">entitiesOfChunk</span><span class="p">:</span>
+        <span class="n">entity</span><span class="o">.</span><span class="n">computeForce</span><span class="p">(</span><span class="n">force</span><span class="p">)</span>
+        <span class="n">entity</span><span class="o">.</span><span class="n">computeMomentum</span><span class="p">(</span><span class="n">momentum</span><span class="p">)</span>
+</pre></div>
+</div>
+</p></li>
+<li><p><strong>forEachChunk</strong> (<em>Callable</em><em>[</em><em>[</em><em>list</em><em>, </em><em>Callable</em><em>]</em><em>, </em><em>list</em><em>]</em>) – The solver’s loop over chunks of independent entities
+(<a class="reference internal" href="solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk" title="edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forEachChunk()</span></code></a>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The vectors, wrapped with the locations.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list[<a class="reference internal" href="#edelweissfe.numerics.dofvector.DofVector" title="edelweissfe.numerics.dofvector.DofVector">DofVector</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="edelweissfe.numerics.chunkwiseassembly.DOFS_PER_PART">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.chunkwiseassembly.</span></span><span class="sig-name descname"><span class="pre">DOFS_PER_PART</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1024</span></span><a class="headerlink" href="#edelweissfe.numerics.chunkwiseassembly.DOFS_PER_PART" title="Link to this definition"></a></dt>
+<dd><p>a chunk records which parts it has reached, and
+the threads share the final sum part by part.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The vectors are divided into parts of this many degrees of freedom</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
 <section id="module-edelweissfe.numerics.vijsystemmatrix">
 <span id="vijsystemmatrix"></span><h2>VIJSystemMatrix<a class="headerlink" href="#module-edelweissfe.numerics.vijsystemmatrix" title="Link to this heading"></a></h2>
 <dl class="py class">
@@ -2168,8 +2265,8 @@ the running ones are waited for.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>items</strong> – The entities, a sized iterable (a list, a dictionary view).</p></li>
-<li><p><strong>work</strong> – Called once per chunk, with a tuple of consecutive items; a worker must write only to what belongs to its items.</p></li>
+<li><p><strong>items</strong> – The entities, a sequence (a list, a range) or a sized iterable (a dictionary view).</p></li>
+<li><p><strong>work</strong> – Called once per chunk, with a slice of <code class="docutils literal notranslate"><span class="pre">items</span></code>; a worker must write only to what belongs to its items.</p></li>
 <li><p><strong>chunksPerThread</strong> (<em>int</em>) – How many chunks each thread is handed.</p></li>
 </ul>
 </dd>

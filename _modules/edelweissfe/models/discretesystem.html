@@ -177,6 +177,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.doflocations</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofLocations</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofnumbering</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofNumbering</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.parallelizationutilities</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">getNumberOfWorkerThreads</span><span class="p">,</span>
+    <span class="n">mapTasksInParallel</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.timesteppers.timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeStep</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
@@ -434,12 +438,7 @@
 <span class="sd">            of a solver that integrates in time; None to leave the entry ``P`` of the node fields as it is.</span>
 <span class="sd">        """</span>
 
-        <span class="k">for</span> <span class="n">nodeField</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">nodeFields</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">U</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="s2">"U"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">P</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="s2">"P"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">dU</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">dU</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="s2">"dU"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_writeEntriesOfNodeFields</span><span class="p">({</span><span class="s2">"U"</span><span class="p">:</span> <span class="n">U</span><span class="p">,</span> <span class="s2">"P"</span><span class="p">:</span> <span class="n">P</span><span class="p">,</span> <span class="s2">"dU"</span><span class="p">:</span> <span class="n">dU</span><span class="p">})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">writeDofVectorToScalarVariables</span><span class="p">(</span><span class="n">U</span><span class="p">)</span></div>
 
 
@@ -459,12 +458,25 @@
 <span class="sd">            The acceleration; None to leave the entry ``A`` as it is.</span>
 <span class="sd">        """</span>
 
-        <span class="k">for</span> <span class="n">nodeField</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">nodeFields</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="k">if</span> <span class="n">V</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">V</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="s2">"V"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">A</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="s2">"A"</span><span class="p">)</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_writeEntriesOfNodeFields</span><span class="p">({</span><span class="s2">"V"</span><span class="p">:</span> <span class="n">V</span><span class="p">,</span> <span class="s2">"A"</span><span class="p">:</span> <span class="n">A</span><span class="p">})</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_writeEntriesOfNodeFields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">vectorOfEntry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]):</span>
+<span class="w">        </span><span class="sd">"""Write vectors of the discrete system to entries of all node fields of the model</span>
+<span class="sd">        (:meth:`writeEntryOfNodeField`). Every field has arrays of its own, so the fields are written in parallel.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        vectorOfEntry</span>
+<span class="sd">            The vector for each entry; None to leave the entry as it is.</span>
+<span class="sd">        """</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">writeEntriesOf</span><span class="p">(</span><span class="n">nodeField</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">vectorOfEntry</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">vector</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">writeEntryOfNodeField</span><span class="p">(</span><span class="n">vector</span><span class="p">,</span> <span class="n">nodeField</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
+
+        <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">writeEntriesOf</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">nodeFields</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">getNumberOfWorkerThreads</span><span class="p">())</span>
 
 <div class="viewcode-block" id="DiscreteSystem.writeZeroVelocityAndAccelerationToModel">
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.writeZeroVelocityAndAccelerationToModel">[docs]</a>
@@ -559,7 +571,7 @@
 <div class="viewcode-block" id="DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedMassOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The lumped (diagonal) mass, at the nodes they couple, of the entities that integrate their own inertia (see</span>
 <span class="sd">        :meth:`~edelweissfe.models.femodel.FEModel.setNewmarkParametersOfEntities`): what the implicit dynamic solver</span>
@@ -610,8 +622,9 @@
 <span class="sd">        move: the explicit dynamic solver ``NED`` advances them by the increment of the nodes they couple</span>
 <span class="sd">        (:meth:`advanceEntitiesWithOwnInertia`), the model reconnects them after every increment, and they return their</span>
 <span class="sd">        force, their lumped mass and their lumped momentum on the nodes they couple then</span>
-<span class="sd">        (:meth:`assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`,</span>
+<span class="sd">        (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`,</span>
 <span class="sd">        :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, :meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`,</span>
+<span class="sd">        :meth:`assembleLumpedMomentumOfEntitiesWithOwnInertia`,</span>
 <span class="sd">        :meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The nodes they couple carry no total solution: their</span>
 <span class="sd">        values are the coefficients of one increment, and no element assembles a mass there (see</span>
 <span class="sd">        :meth:`dofsWithNodalInertia`).</span>
@@ -630,14 +643,14 @@
 <div class="viewcode-block" id="DiscreteSystem.advanceEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.advanceEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">advanceEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Let every entity that carries its own inertia (:attr:`entitiesWithOwnInertia`) take the increment ``dU`` of</span>
 <span class="sd">        the nodes it couples, on the connectivity it has at the start of the increment, and move with it. Called by</span>
 <span class="sd">        ``NED`` in every increment, after its kinematic update; in the zero increment, which starts a step, with a</span>
 <span class="sd">        zero increment, from which the entities evaluate the force of their state. The model accepts the advanced state</span>
 <span class="sd">        and reconnects the entities; their force follows on the new connectivity</span>
-<span class="sd">        (:meth:`assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`).</span>
+<span class="sd">        (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`).</span>
 
 <span class="sd">        A finite element model has no such entity: nothing to do.</span>
 
@@ -652,18 +665,17 @@
 <span class="sd">        """</span></div>
 
 
-<div class="viewcode-block" id="DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia">
-<a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">assembleInternalForceAndMomentumOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">DofVector</span><span class="p">,</span> <span class="n">DofVector</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<div class="viewcode-block" id="DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia">
+<a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">assembleInternalForceOfEntitiesWithOwnInertia</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The internal force of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), their</span>
-<span class="sd">        residual contribution at the state they accepted, and their lumped momentum, both at the nodes they couple now:</span>
-<span class="sd">        what ``NED`` evaluates after every increment, once the model has reconnected them, with their lumped mass</span>
+<span class="sd">        residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after</span>
+<span class="sd">        every increment, once the model has reconnected them, with their lumped mass</span>
 <span class="sd">        (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), their lumped damping</span>
 <span class="sd">        (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system</span>
-<span class="sd">        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The momentum is what the velocity of these nodes is</span>
-<span class="sd">        projected from where the model does not hold it (see :meth:`carriersOfTheMotion`).</span>
+<span class="sd">        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).</span>
 
 <span class="sd">        A finite element model has no such entity: None.</span>
 
@@ -674,9 +686,33 @@
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        tuple[DofVector, DofVector] | None</span>
-<span class="sd">            The internal force and the lumped momentum, one value per degree of freedom; None if the model has no such</span>
-<span class="sd">            entity.</span>
+<span class="sd">        DofVector | None</span>
+<span class="sd">            The internal force, one value per degree of freedom; None if the model has no such entity.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="kc">None</span></div>
+
+
+<div class="viewcode-block" id="DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia">
+<a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedMomentumOfEntitiesWithOwnInertia</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The lumped momentum of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), at the</span>
+<span class="sd">        nodes they couple now: what ``NED`` projects the velocity of these nodes from where the model does not hold it</span>
+<span class="sd">        (see :meth:`carriersOfTheMotion`), or, if asked for, in every increment.</span>
+
+<span class="sd">        A finite element model has no such entity: None.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        forEachChunk</span>
+<span class="sd">            The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        DofVector | None</span>
+<span class="sd">            The lumped momentum, one value per degree of freedom; None if the model has no such entity.</span>
 <span class="sd">        """</span>
 
         <span class="k">return</span> <span class="kc">None</span></div>
@@ -685,7 +721,7 @@
 <div class="viewcode-block" id="DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">assembleLumpedDampingOfEntitiesWithOwnInertia</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DofVector</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The lumped (diagonal) damping, at the nodes they couple, of the entities that carry their own inertia</span>
 <span class="sd">        (:attr:`entitiesWithOwnInertia`): the coefficient of each field's first time derivative, as</span>
@@ -715,7 +751,7 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">lumpedMass</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
-        <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">],</span>
+        <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">],</span>
         <span class="n">weightsOfTheEstimate</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CriticalTimeStepEstimateOfTheDofs | None"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""An estimate of the critical time step of the explicit scheme for the entities that carry their own inertia</span>
@@ -764,7 +800,7 @@
 
 <div class="viewcode-block" id="DiscreteSystem.updateMaterialPoints">
 <a class="viewcode-back" href="../../../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.updateMaterialPoints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">updateMaterialPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="kc">None</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">updateMaterialPoints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">]):</span>
 <span class="w">        </span><span class="sd">"""Bring the material points that belong to no element up to date with the trial solution increment, right</span>
 <span class="sd">        before the solver computes the elements. Called whenever ``NIST``, or a solver derived from it (``NEST``,</span>
 <span class="sd">        ``NID``), evaluates the elements (see</span>

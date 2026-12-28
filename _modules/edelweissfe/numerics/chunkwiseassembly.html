@@ -1,0 +1,352 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>edelweissfe.numerics.chunkwiseassembly &mdash; EdelweissFE v22.07 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=cfdaff8d" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=37fbe429" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=17e2f33f"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            EdelweissFE
+              <img src="../../../_static/edelweiss_fe_logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../features.html">Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../prerequisites.html">Prerequisites</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../syntax.html">Input file syntax</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Model</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/mesh.html">Creating finite element meshes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/generators.html">Generators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/sets.html">Sets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/sections.html">Sections</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/elements.html">Elements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/materials.html">Materials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/analyticalfields.html">Analytical fields</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/constraints.html">Constraints</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../model/rigidbodies.html">Rigid bodies</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/steps.html">Steps</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/stepactions.html">Step actions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/solvers.html">Solvers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/linsolvers.html">Linear solvers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/modelmodifiers.html">Model modifiers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../analysis/parallelization.html">Parallelization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Output</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../output/outputmanagers.html">Outputmanagers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../output/fieldoutput.html">Field outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../output/nodefieldresults.html">Node field results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../output/plotter.html">Plotting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Theory</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../theory/contact.html">Contact mechanics: theory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../theory/adaptivity.html">Adaptive refinement: error estimation and marking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../theory/blockamg.html">Theory: the field-split AMG preconditioner</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../theory/criticaltimestep.html">Theory: the critical time step of an explicit analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Developer guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/architecture.html">How the parts fit together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/solverbase.html">The solver base class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/residualandtangent.html">The residual and the tangent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/inputsystem.html">The input system: how <code class="docutils literal notranslate"><span class="pre">.inp</span></code> grammar is defined</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/jobs.html">Inputfile driven simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/models.html">Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/topologypipeline.html">The topology pipeline: how a model changes itself</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/restart.html">Restart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/dofnumbering.html">Degrees of freedom: numbering and locations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/assembly.html">System matrix assembly</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/fields.html">Fields</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/variables.html">Variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/points.html">Points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/phenomena.html">Physical phenomena</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/linsolveapi.html">Linear solvers: Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/journal.html">Journal</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/exceptions.html">Exceptions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../developer/utils.html">Utilities</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../keywords.html">Keyword reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../publications.html">Publications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../contributors.html">Contributors</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">EdelweissFE</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">edelweissfe.numerics.chunkwiseassembly</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for edelweissfe.numerics.chunkwiseassembly</h1><div class="highlight"><pre>
+<span></span><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># -*- coding: utf-8 -*-</span>
+<span class="c1">#  ---------------------------------------------------------------------</span>
+<span class="c1">#</span>
+<span class="c1">#  _____    _      _              _         _____ _____</span>
+<span class="c1"># | ____|__| | ___| |_      _____(_)___ ___|  ___| ____|</span>
+<span class="c1"># |  _| / _` |/ _ \ \ \ /\ / / _ \ / __/ __| |_  |  _|</span>
+<span class="c1"># | |__| (_| |  __/ |\ V  V /  __/ \__ \__ \  _| | |___</span>
+<span class="c1"># |_____\__,_|\___|_| \_/\_/ \___|_|___/___/_|   |_____|</span>
+<span class="c1">#</span>
+<span class="c1">#</span>
+<span class="c1">#  Unit of Strength of Materials and Structural Analysis</span>
+<span class="c1">#  University of Innsbruck,</span>
+<span class="c1">#  2017 - today</span>
+<span class="c1">#</span>
+<span class="c1">#  Matthias Neuner matthias.neuner@uibk.ac.at</span>
+<span class="c1">#</span>
+<span class="c1">#  This file is part of EdelweissFE.</span>
+<span class="c1">#</span>
+<span class="c1">#  This library is free software; you can redistribute it and/or</span>
+<span class="c1">#  modify it under the terms of the GNU Lesser General Public</span>
+<span class="c1">#  License as published by the Free Software Foundation; either</span>
+<span class="c1">#  version 2.1 of the License, or (at your option) any later version.</span>
+<span class="c1">#</span>
+<span class="c1">#  The full text of the license can be found in the file LICENSE.md at</span>
+<span class="c1">#  the top level directory of EdelweissFE.</span>
+<span class="c1">#  ---------------------------------------------------------------------</span>
+<span class="sa">r</span><span class="sd">"""Assemble what many independent entities contribute to vectors of the degrees of freedom, chunk by chunk.</span>
+
+<span class="sd">The assembly of a vector is the sum over the entities</span>
+
+<span class="sd">.. math::</span>
+
+<span class="sd">    \boldsymbol{P} = \sum_e \boldsymbol{A}_e^T \boldsymbol{p}_e ,</span>
+
+<span class="sd">in which :math:`\boldsymbol{A}_e^T` adds the contribution :math:`\boldsymbol{p}_e` of entity :math:`e` at its degrees of</span>
+<span class="sd">freedom. Two threads must not add to the same vector at the same time. So the entities are cut into chunks (a chunk:</span>
+<span class="sd">consecutive entities one thread handles in one go), and the sum is taken in two steps:</span>
+
+<span class="sd">1. Every chunk sums its entities into vectors of its own.</span>
+<span class="sd">2. The sums of the chunks are added. Here the threads share the work by parts of the vectors: each thread adds the sums</span>
+<span class="sd">   of all chunks for its part.</span>
+
+<span class="sd">This is made for entities that couple many nodes, such as the particles of a meshfree model: in 3D, a particle reaches</span>
+<span class="sd">some hundred kernel functions. A :class:`~edelweissfe.numerics.scatterdofvector.ScatterDofVector`, which keeps the</span>
+<span class="sd">contribution of every entity until all are computed, then holds a hundred times the numbers of the vector it is summed</span>
+<span class="sd">into. Here the contribution of an entity only passes through a buffer of the size of one entity.</span>
+
+<span class="sd">The chunks are consecutive and their sums are added in their order, so the result is the same in every run with the same</span>
+<span class="sd">number of threads; with another number of threads, the sums are formed in another order, and differ by round-off.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.addatdofs</span><span class="w"> </span><span class="kn">import</span> <span class="n">addAtDofs</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.doflocations</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofLocations</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
+
+
+<span class="c1">#: The vectors are divided into parts of this many degrees of freedom: a chunk records which parts it has reached, and</span>
+<span class="c1">#: the threads share the final sum part by part.</span>
+<span class="n">DOFS_PER_PART</span> <span class="o">=</span> <span class="mi">1024</span>
+
+
+<div class="viewcode-block" id="assembleChunkByChunk">
+<a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">assembleChunkByChunk</span><span class="p">(</span>
+    <span class="n">entities</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
+    <span class="n">locations</span><span class="p">:</span> <span class="s2">"DofLocations"</span><span class="p">,</span>
+    <span class="n">nVectors</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">computeContributions</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Iterator</span><span class="p">],</span> <span class="kc">None</span><span class="p">],</span>
+    <span class="n">forEachChunk</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Callable</span><span class="p">],</span> <span class="nb">list</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"DofVector"</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Assemble ``nVectors`` vectors of the degrees of freedom from the contributions of the entities.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    entities</span>
+<span class="sd">        The entities, independent of each other.</span>
+<span class="sd">    locations</span>
+<span class="sd">        The locations of the entities in the numbering of the degrees of freedom.</span>
+<span class="sd">    nVectors</span>
+<span class="sd">        How many vectors the entities contribute to, e.g. two for a force and a momentum.</span>
+<span class="sd">    computeContributions</span>
+<span class="sd">        The loop over the entities of one chunk, called once per chunk. It is given what it loops over: every entity</span>
+<span class="sd">        with its degrees of freedom and an array of zeros, one row per vector and one column per degree of freedom of</span>
+<span class="sd">        the entity, to which it adds the contributions of the entity. They are assembled when the loop asks for the next</span>
+<span class="sd">        entity; a loop that is left before the last entity (``break``) is refused::</span>
+
+<span class="sd">            def computeContributions(entitiesOfChunk):</span>
+<span class="sd">                for entity, dofs, (force, momentum) in entitiesOfChunk:</span>
+<span class="sd">                    entity.computeForce(force)</span>
+<span class="sd">                    entity.computeMomentum(momentum)</span>
+
+<span class="sd">    forEachChunk</span>
+<span class="sd">        The solver's loop over chunks of independent entities</span>
+<span class="sd">        (:meth:`~edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.forEachChunk`).</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    list[DofVector]</span>
+<span class="sd">        The vectors, wrapped with the locations.</span>
+<span class="sd">    """</span>
+
+    <span class="n">nDof</span> <span class="o">=</span> <span class="n">locations</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">nDof</span>
+    <span class="n">nParts</span> <span class="o">=</span> <span class="n">nDof</span> <span class="o">//</span> <span class="n">DOFS_PER_PART</span> <span class="o">+</span> <span class="mi">1</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">assembleChunk</span><span class="p">(</span><span class="n">entitiesOfChunk</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+        <span class="n">dofsOfEntities</span> <span class="o">=</span> <span class="n">locations</span><span class="o">.</span><span class="n">ofEntities</span><span class="p">(</span><span class="n">entitiesOfChunk</span><span class="p">)</span>
+        <span class="c1"># A chunk reaches a few parts of the vectors only. The others cost nothing: the operating system hands out the</span>
+        <span class="c1"># memory of np.zeros where it is first used.</span>
+        <span class="n">vectorsOfChunk</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nVectors</span><span class="p">,</span> <span class="n">nDof</span><span class="p">))</span>
+        <span class="n">isPartReached</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">nParts</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+        <span class="n">entitiesWithContributions</span> <span class="o">=</span> <span class="n">_entitiesWithTheirContributions</span><span class="p">(</span>
+            <span class="n">entitiesOfChunk</span><span class="p">,</span> <span class="n">dofsOfEntities</span><span class="p">,</span> <span class="n">vectorsOfChunk</span><span class="p">,</span> <span class="n">isPartReached</span>
+        <span class="p">)</span>
+        <span class="n">computeContributions</span><span class="p">(</span><span class="n">entitiesWithContributions</span><span class="p">)</span>
+        <span class="c1"># Ask for the entity after the last one: this assembles the last one, if the loop has not asked itself.</span>
+        <span class="k">if</span> <span class="nb">next</span><span class="p">(</span><span class="n">entitiesWithContributions</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"assembleChunkByChunk: computeContributions left its loop before the last entity."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">isPartReached</span><span class="p">,</span> <span class="n">vectorsOfChunk</span>
+
+    <span class="n">resultsOfChunks</span> <span class="o">=</span> <span class="n">forEachChunk</span><span class="p">(</span><span class="n">entities</span><span class="p">,</span> <span class="n">assembleChunk</span><span class="p">)</span>
+
+    <span class="n">vectors</span> <span class="o">=</span> <span class="p">[</span><span class="n">locations</span><span class="o">.</span><span class="n">constructDofVector</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nVectors</span><span class="p">)]</span>
+    <span class="c1"># one row per part, one column per chunk (also without any chunk)</span>
+    <span class="n">isPartReachedByChunk</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">isPartReached</span> <span class="k">for</span> <span class="n">isPartReached</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">resultsOfChunks</span><span class="p">])</span><span class="o">.</span><span class="n">T</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="n">nParts</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">addVectorsOfChunks</span><span class="p">(</span><span class="n">parts</span><span class="p">):</span>
+        <span class="c1"># array objects of this thread on the memory all threads share (see "What all threads share" on the</span>
+        <span class="c1"># documentation page "Parallelization")</span>
+        <span class="n">targets</span> <span class="o">=</span> <span class="p">[</span><span class="n">vector</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="k">for</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">vectors</span><span class="p">]</span>
+        <span class="n">vectorsOfChunks</span> <span class="o">=</span> <span class="p">[</span><span class="n">vectorsOfChunk</span><span class="o">.</span><span class="n">view</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">vectorsOfChunk</span> <span class="ow">in</span> <span class="n">resultsOfChunks</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
+            <span class="n">first</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="n">part</span> <span class="o">*</span> <span class="n">DOFS_PER_PART</span><span class="p">,</span> <span class="p">(</span><span class="n">part</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">DOFS_PER_PART</span>
+            <span class="k">for</span> <span class="n">chunkNumber</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">isPartReachedByChunk</span><span class="p">[</span><span class="n">part</span><span class="p">]):</span>
+                <span class="k">for</span> <span class="n">target</span><span class="p">,</span> <span class="n">partOfVector</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">targets</span><span class="p">,</span> <span class="n">vectorsOfChunks</span><span class="p">[</span><span class="n">chunkNumber</span><span class="p">][:,</span> <span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">]):</span>
+                    <span class="n">target</span><span class="p">[</span><span class="n">first</span><span class="p">:</span><span class="n">end</span><span class="p">]</span> <span class="o">+=</span> <span class="n">partOfVector</span>
+
+    <span class="c1"># now the parallel loop runs over the parts of the vectors, not over the entities</span>
+    <span class="n">forEachChunk</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">nParts</span><span class="p">),</span> <span class="n">addVectorsOfChunks</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">vectors</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_entitiesWithTheirContributions</span><span class="p">(</span>
+    <span class="n">entities</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">dofsOfEntities</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span> <span class="n">vectorsOfChunk</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">isPartReached</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">object</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Loop over the entities of a chunk: hand out each with its degrees of freedom and an array of zeros for its</span>
+<span class="sd">    contributions, and add what the loop wrote into this array to the vectors of the chunk before the next entity.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    entities</span>
+<span class="sd">        The entities of the chunk.</span>
+<span class="sd">    dofsOfEntities</span>
+<span class="sd">        The degrees of freedom of each.</span>
+<span class="sd">    vectorsOfChunk</span>
+<span class="sd">        The vectors the chunk sums into, one per row.</span>
+<span class="sd">    isPartReached</span>
+<span class="sd">        For each part of the vectors, whether an entity has a degree of freedom in it; set here.</span>
+
+<span class="sd">    Yields</span>
+<span class="sd">    ------</span>
+<span class="sd">    tuple[object, numpy.ndarray, numpy.ndarray]</span>
+<span class="sd">        The entity, its degrees of freedom and the array for its contributions, one row per vector. The next entity uses</span>
+<span class="sd">        the memory of this array again.</span>
+<span class="sd">    """</span>
+
+    <span class="n">nVectors</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">vectorsOfChunk</span><span class="p">)</span>
+    <span class="n">buffer</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="n">nVectors</span> <span class="o">*</span> <span class="nb">max</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">)</span> <span class="k">for</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="n">dofsOfEntities</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+
+    <span class="k">for</span> <span class="n">entity</span><span class="p">,</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">entities</span><span class="p">,</span> <span class="n">dofsOfEntities</span><span class="p">):</span>
+        <span class="n">contributions</span> <span class="o">=</span> <span class="n">buffer</span><span class="p">[:</span> <span class="n">nVectors</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">)]</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="n">nVectors</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">dofs</span><span class="p">)))</span>
+        <span class="n">contributions</span><span class="o">.</span><span class="n">fill</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">yield</span> <span class="n">entity</span><span class="p">,</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">contributions</span>  <span class="c1"># here the body of the loop in computeContributions runs</span>
+        <span class="c1"># the assembly, P[dofs] += p_e, for each of the vectors</span>
+        <span class="n">addAtDofs</span><span class="p">(</span><span class="n">vectorsOfChunk</span><span class="p">,</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">contributions</span><span class="p">,</span> <span class="n">isPartReached</span><span class="p">,</span> <span class="n">DOFS_PER_PART</span><span class="p">)</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2022, Matthias Neuner.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

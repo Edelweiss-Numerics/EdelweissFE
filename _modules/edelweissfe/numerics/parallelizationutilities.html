@@ -168,6 +168,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">queue</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
 
 <span class="n">_threadPools</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="n">_threadPoolsLock</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
@@ -470,9 +471,9 @@
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    items</span>
-<span class="sd">        The entities, a sized iterable (a list, a dictionary view).</span>
+<span class="sd">        The entities, a sequence (a list, a range) or a sized iterable (a dictionary view).</span>
 <span class="sd">    work</span>
-<span class="sd">        Called once per chunk, with a tuple of consecutive items; a worker must write only to what belongs to its items.</span>
+<span class="sd">        Called once per chunk, with a slice of ``items``; a worker must write only to what belongs to its items.</span>
 <span class="sd">    chunksPerThread</span>
 <span class="sd">        How many chunks each thread is handed.</span>
 
@@ -487,9 +488,15 @@
     <span class="k">if</span> <span class="n">numThreads</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">work</span><span class="p">(</span><span class="n">items</span><span class="p">)]</span>
 
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">):</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">items</span><span class="p">)</span>
     <span class="n">chunkSize</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)</span> <span class="o">//</span> <span class="p">(</span><span class="n">numThreads</span> <span class="o">*</span> <span class="n">chunksPerThread</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">mapTasksInParallel</span><span class="p">(</span><span class="n">work</span><span class="p">,</span> <span class="n">chunked_iterable</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">chunkSize</span><span class="p">),</span> <span class="n">numThreads</span><span class="p">)</span></div>
+    <span class="c1"># the calling thread only counts the chunks, each worker cuts its own: cutting all of them here is serial work</span>
+    <span class="c1"># proportional to the number of entities</span>
+    <span class="k">return</span> <span class="n">mapTasksInParallel</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">first</span><span class="p">:</span> <span class="n">work</span><span class="p">(</span><span class="n">items</span><span class="p">[</span><span class="n">first</span> <span class="p">:</span> <span class="n">first</span> <span class="o">+</span> <span class="n">chunkSize</span><span class="p">]),</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">),</span> <span class="n">chunkSize</span><span class="p">),</span> <span class="n">numThreads</span>
+    <span class="p">)</span></div>
 
 
 
