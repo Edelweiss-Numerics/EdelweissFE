@@ -913,12 +913,52 @@ contact is paired anew in every update with its closest facet, however deep it i
 facet, from one face of the master onto the next and around a re-entrant corner -- but never across a *convex crease*
 (below): the closest facet of a point that has entered near a convex corner of the master may be on its side, and of a
 point deep inside a thin master on its far side, and either would push the point out of the wrong side. A point that
-leaves the master body is released at once, and is free if it is then beyond the search distance; one that slides
-beyond the boundary of the master is released too, and enters contact when it comes back over the master, unless it has
-dropped beside the master body in the meantime (:ref:`contact-corners`). A point that was out
-of reach at the previous update and is now inside has tunnelled through the search distance between two updates; it is
-*found inside*, gets no force, and is reported, and it counts as found inside until it is seen outside again, also while
-it is deeper inside than the search distance. The search distance must therefore exceed the distance a point travels
+leaves the master body is released at once, and so is one that slides past the boundary of the master
+(:ref:`contact-corners`).
+
+Between two updates, a point keeps its *state*
+(:class:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty.ContactState`). It decides what happens to a point
+that is inside the master body at the next update: if it has been seen outside, it has come through the surface, and is
+pushed back; if not, nothing says which way it came, and it gets no force.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 38 18 20
+
+   * - State
+     - Where the point is
+     - Paired
+     - If inside the master at the next update
+   * - ``FREE``
+     - out of reach, or beside the master body
+     - no
+     - found inside
+   * - ``APPROACHING``
+     - outside, within the search distance
+     - yes, no force
+     - in contact
+   * - ``IN_CONTACT``
+     - inside, seen outside before
+     - yes, with a spring
+     - in contact
+   * - ``BEYOND_THE_MASTER``
+     - past the boundary of the master by more than its extension, within the search distance, not deep below the
+       surface
+     - no
+     - in contact
+   * - ``FOUND_INSIDE``
+     - inside, never seen outside
+     - no
+     - found inside
+   * - ``TIED``
+     - tied to a point of the master (:ref:`contact-tie`)
+     - once, for good
+     - tied
+
+A point that was out of reach at the previous update and is now inside has tunnelled through the search distance
+between two updates. It is found inside, is reported, and counts as found inside until it is seen outside again:
+approaching, or beyond the master. Deeper inside than the search distance, or deep beside the master body, it has not
+been seen outside. The search distance must therefore exceed the distance a point travels
 towards the surface between two updates of the connectivity: every ``contact-update-frequency`` increments of ``NED``
 (by default 100), every increment in a model with particles or in an implicit analysis. Sized from the velocity times
 one time increment, it is too small by that frequency. The constraint warns when a point enters deeper than half of it.
@@ -1139,26 +1179,56 @@ point (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGrad
 - where it lies on a seam of a *smooth* surface (the facets of a curved face meet at small angles), or on
   the boundary of a master surface that ends, the facet's normal again, and the distance along it: the corners
   of a smooth tiling are artefacts, and beyond its boundary a surface does not say what lies, so the plane of its
-  last facet goes on -- for a short way, a tenth of the size of that facet
-  (:data:`~edelweissfe.utils.facetcontactgeometry.extensionBeyondTheBoundary`). A crease that ends on the boundary
+  last facet goes on -- for a short way, the *extension* of the master (below). A crease that ends on the boundary
   goes on along its last edge: the vertex where it ends is a crease, with the pseudonormal of that edge.
 
-**Beyond the boundary of the master.** The short way the plane of the last facet goes on keeps the contact of a point
-that rests on the boundary of the master, or slides a little past it. A point farther out has no master under it, and
-is not paired (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheBoundary`). If the plane went
-on for good, the gap of such a point would be that to a surface that is not there, and the force of its spring would
-act on the nodes of the boundary with a lever as long as the point is far. A plate that slides off the edge of a
-block, or over a hole in it, would press on the rim of the block with every point that has left it; and since the
-pairing freezes the plane of the last facet anew in every update, a rim that tilts hands the springs a new gap each
-time -- energy the contact creates, not one it stores. Where the slave surface reaches beyond the master by design, the
-part of the body under it belongs to the master surface, or to a contact of its own.
+**Beyond the boundary of the master.** The extension keeps the contact of a point that rests on the boundary of the
+master, or slides a little past it. A point farther out has no master under it, and is not paired. It lies beyond the
+extension if its closest point :math:`\boldsymbol{x}_c` lies on the boundary, and its distance :math:`e` across the
+boundary is larger than the length of the extension
+(:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension`):
 
-The distance beyond the boundary is measured across it: a point beside a crease that ends on the boundary, e.g. on a
-plane of symmetry, is not beyond the boundary, however far it is from the crease. A point is released with the energy
-its spring holds at this moment; the contact loses this energy, and none of its energies accounts for it. While it is
-beyond the boundary and not deeper below the plane of the last facet than that plane goes on, the point counts as seen
-outside of the master, and enters contact when it comes back. Deeper, it is beside the master body, where the master
-surface does not say what lies: if it comes back over the master from there, it is *found inside*, and gets no force.
+.. math::
+    e = \max_s \, (\boldsymbol{x}_p - \boldsymbol{x}_c) \cdot \boldsymbol{\nu}_s > 0.1 \, h .
+
+:math:`\boldsymbol{\nu}_s` is the unit vector in the plane of the last facet, normal to its side :math:`s` on the
+boundary and pointing outward; where the closest point is a vertex, :math:`s` runs over the sides on the boundary that
+meet there. :math:`h` is the size of the facet, its length in 2D and the square root of its area in 3D. The tenth
+(:data:`~edelweissfe.utils.facetcontactgeometry.relativeExtensionBeyondTheBoundary`) is a choice: small against the
+facet, and it shrinks with the mesh.
+
+.. figure:: contact_beyond_the_master.svg
+   :alt: The end of a master surface, seen from the side, with four regions for a contact point. Over the master: above
+         or below its last facet. Extension: a strip of the length 0.1 h past the boundary, in which the plane of the
+         last facet goes on. In both, a point outside is approaching and a point inside is in contact, or found inside
+         if it was not seen outside before. Beyond the master: past the strip, above the plane of the last facet or at
+         most 0.1 h below it; not paired, counts as seen outside. Beside the master: past the strip and deeper; not
+         paired, does not count as seen outside.
+   :width: 90%
+   :align: center
+
+   The end of a master surface in 2D, its outward normal pointing up, and what it means for a contact point within the
+   search distance. The extension is drawn longer than it is.
+
+If the plane of the last facet went on for good, the gap of such a point would be that to a surface that is not there,
+and the force of its spring would act on the nodes of the boundary with a lever as long as the point is far. A plate
+that slides off the edge of a block, or over a hole in it, would press on the rim of the block with every point that
+has left it; and since the pairing freezes the plane of the last facet anew in every update, a rim that tilts hands the
+springs a new gap each time -- energy the contact creates, not one it stores. Where the slave surface reaches beyond
+the master by design, the part of the body under it belongs to the master surface, or to a contact of its own. The tie
+is exempt: it pairs its points once, also those beyond the extension (:ref:`contact-tie`).
+
+The distance :math:`e` is measured across the boundary: a point beside a crease that ends on the boundary, e.g. on a
+plane of symmetry, is not beyond it, however far it is from the crease. A point is released with the energy
+its spring holds at this moment; the contact loses this energy, and none of its energies accounts for it.
+
+A point beyond the extension counts as seen outside of the master if it is within the search distance and its gap to
+the plane of the last facet is :math:`g \ge -0.1 \, h`; it then enters contact when it comes back. The limit is not
+zero, because a point in contact penetrates a little, and still does when it slides off; it is the length of the
+extension, so that both are small against the facet in the same way. Deeper, the point is beside the master body, where
+the master surface does not say what lies: if it comes back over the master from there, it is *found inside*, and gets
+no force. The same holds for a point that has been farther away than the search distance: an update looks no farther for
+a point that is not in contact, so one repeated at the same configuration would not see it any more.
 
 Measured along a facet normal, a point *beside* a crest -- beyond the edge of the crest's flat, below its
 plane, but outside the tooth -- has a negative gap and is pushed into the concrete by a crest that is not
@@ -1212,9 +1282,10 @@ An initial overlap
 
 At the first update the bodies are as the model gives them, and a point that overlaps within the search distance
 is in contact. A point that overlaps deeper has not been seen outside: it is found inside, gets no force, and is
-reported. An overlap that deep is either real, and the search distance too small for it, or a point beyond the end
-of a master surface that ends, behind the continued plane of its last facet; pushed out, either would be pushed by its
-whole depth at once. Two things make an overlap at the start, and they mean opposite things:
+reported. An overlap that deep is either real, and the search distance too small for it, or a point just past the end
+of a master surface that ends, behind its extension (:ref:`contact-corners`; farther past the end, a point that deep is
+free); pushed out, either would be pushed by its whole depth at once. Two things make an overlap at the start, and they
+mean opposite things:
 
 - an **interference fit**: a groove cut smaller than the thread, a shaft pressed into a smaller hole. The
   overlap is real; pushing it apart is what loads the parts, as it does in the workshop.
