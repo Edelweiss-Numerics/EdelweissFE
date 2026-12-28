@@ -207,7 +207,7 @@ def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
     surface = FacetedSurface(nodesOfFacet)
     points = np.array([[-0.05, -0.1], [-0.3, -0.2], [-0.3, 0.2], [0.5, -0.1], [1.0, 0.3], [2.3, 0.4], [2.0, -1.0]])
     closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1, 2]] * len(points))
-    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet, normalOfFacet)
+    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, True, True, False, False, False, False])
 
     # 3D: the square [0, 1]^2 in two facets, the top of a body below z = 0, its whole perimeter a boundary.
@@ -228,8 +228,25 @@ def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
         ]
     )
     closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1]] * len(points))
-    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet, normalOfFacet)
+    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, False, False, True, True])
+
+
+def test_a_point_beside_a_crease_that_ends_on_the_boundary_is_not_beyond_it():
+    """The edge of a block, a convex crease along z, ends on the boundary of its surface, the plane of symmetry z = 0.
+    A point beside the crease has its closest point at the end of the crease if it lies in this plane, and on the
+    crease if it lies over the block: neither is beyond the boundary. A point across the plane of symmetry is."""
+
+    vertices = np.array([[-1.0, 0, 0], [0, 0, 0], [0, 0, 1], [-1, 0, 1], [0, -1, 0], [0, -1, 1]], dtype=float)
+    nodesOfFacet = np.array([[0, 2, 1], [0, 3, 2], [1, 2, 5], [1, 5, 4]])  # the top y = 0 and the side x = 0
+    coordinatesOfFacet = vertices[nodesOfFacet]
+    normalOfFacet, _ = facetNormalAndMeasure(coordinatesOfFacet)
+    np.testing.assert_allclose(normalOfFacet, [[0, 1, 0], [0, 1, 0], [1, 0, 0], [1, 0, 0]], atol=1e-15)
+    surface = FacetedSurface(nodesOfFacet)
+    points = np.array([[0.2, 0.2, 0.0], [0.2, 0.2, 0.3], [0.2, 0.2, -0.3], [-0.5, 0.2, 0.0], [-0.5, 0.2, -0.3]])
+    closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0, 1, 2, 3]] * len(points))
+    beyond = surface.beyondTheBoundary(points, closestFacet, weights, coordinatesOfFacet)
+    np.testing.assert_array_equal(beyond, [False, False, True, False, True])
 
 
 def test_outside_a_convex_edge_the_gap_is_the_distance_to_the_edge():

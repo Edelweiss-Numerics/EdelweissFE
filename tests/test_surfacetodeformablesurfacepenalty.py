@@ -427,6 +427,25 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
         self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
         self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
 
+    def test_a_point_that_dropped_beside_the_master_is_found_inside_back_over_it(self):
+        """The slave slides off the master, drops beside it, within the search distance, and slides back: its points are
+        inside the master body then, and have not come through its surface. None gets a force, at no depth."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        intoTheMaster = -constraint._frozenNormals[0]
+
+        offTheMaster = np.array([1.2 * _SIDE, 0.0, 0.0])
+        self._slideAndReproject(constraint, model, field, slaveNodes, offTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.BEYOND_THE_MASTER).any())
+        self._slideAndReproject(constraint, model, field, slaveNodes, offTheMaster + 0.5 * intoTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.FREE).all())
+        self._slideAndReproject(constraint, model, field, slaveNodes, 0.5 * intoTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+        self.assertEqual(constraint.numberOfPointsWithASpring, 0)
+
     def test_reprojection_across_parent_faces_leaves_the_gap_unchanged(self):
         """A point sliding from one master element's parent face onto the next one's reproduces the
         same gap exactly.
@@ -1160,7 +1179,7 @@ class TestContactAtCornersOfTheMaster(unittest.TestCase):
         np.testing.assert_allclose(directions[-1], [0.0, 1.0], atol=1e-15)
 
         def elementOf(corners: tuple):
-            (lowerLeft, upperRight) = corners
+            lowerLeft, upperRight = corners
             return next(
                 element
                 for element in model.elements.values()

@@ -267,7 +267,7 @@ nodes, each standing for its tributary area (``contactPoints=nodes``). Points th
 ``searchDistance`` are paired with it; a point found inside without having been seen approaching gets no force, is
 reported, and counts as found inside until it is seen outside again. A point beyond the boundary of the master,
 farther than a tenth of the size of its last facet, has no master under it and is not paired; back over the master, it
-enters contact (:ref:`contact-corners`). A point in contact slides from facet to facet,
+enters contact, unless it has dropped beside the master body (:ref:`contact-corners`). A point in contact slides from facet to facet,
 but not across a convex crease; in every update it walks over the master until its facet no longer changes, so that
 an update repeated at the same configuration, as a resumed run repeats one, pairs it the same. The master may have
 corners: at its creases -- a crest, a re-entrant root -- the gap is the distance to the crease, signed by its

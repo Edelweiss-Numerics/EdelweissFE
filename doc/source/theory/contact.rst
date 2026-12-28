@@ -914,8 +914,8 @@ facet, from one face of the master onto the next and around a re-entrant corner 
 (below): the closest facet of a point that has entered near a convex corner of the master may be on its side, and of a
 point deep inside a thin master on its far side, and either would push the point out of the wrong side. A point that
 leaves the master body is released at once, and is free if it is then beyond the search distance; one that slides
-beyond the boundary of the master is released too, and since no master body lies there, it enters contact when it comes
-back over the master (:ref:`contact-corners`). A point that was out
+beyond the boundary of the master is released too, and enters contact when it comes back over the master, unless it has
+dropped beside the master body in the meantime (:ref:`contact-corners`). A point that was out
 of reach at the previous update and is now inside has tunnelled through the search distance between two updates; it is
 *found inside*, gets no force, and is reported, and it counts as found inside until it is seen outside again, also while
 it is deeper inside than the search distance. The search distance must therefore exceed the distance a point travels
@@ -1152,6 +1152,13 @@ block, or over a hole in it, would press on the rim of the block with every poin
 pairing freezes the plane of the last facet anew in every update, a rim that tilts hands the springs a new gap each
 time -- energy the contact creates, not one it stores. Where the slave surface reaches beyond the master by design, the
 part of the body under it belongs to the master surface, or to a contact of its own.
+
+The distance beyond the boundary is measured across it: a point beside a crease that ends on the boundary, e.g. on a
+plane of symmetry, is not beyond the boundary, however far it is from the crease. A point is released with the energy
+its spring holds at this moment; the contact loses this energy, and none of its energies accounts for it. While it is
+beyond the boundary and not deeper below the plane of the last facet than that plane goes on, the point counts as seen
+outside of the master, and enters contact when it comes back. Deeper, it is beside the master body, where the master
+surface does not say what lies: if it comes back over the master from there, it is *found inside*, and gets no force.
 
 Measured along a facet normal, a point *beside* a crest -- beyond the edge of the crest's flat, below its
 plane, but outside the tooth -- has a negative gap and is pushed into the concrete by a crest that is not

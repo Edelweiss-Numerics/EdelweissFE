@@ -152,7 +152,8 @@ maximumStepsOfThePairingWalk = 16
 class ContactState(IntEnum):
     """Where a contact point stands with respect to the master surface, as of the last update of the connectivity."""
 
-    #: No facet within the search distance.
+    #: No facet within the search distance, or the point lies beside the master body: beyond the boundary of the
+    #: master, and deeper below the plane of its last facet than the master goes on there.
     FREE = 0
     #: A facet within the search distance, the point outside of it: the point is seen before it touches.
     APPROACHING = 1
@@ -172,8 +173,9 @@ class ContactState(IntEnum):
     TIED = 4
     #: The closest point of the master lies on its boundary, and the point lies beyond it, farther than the master
     #: goes on there (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheBoundary`): it has no
-    #: master under it and is not paired. Beyond its boundary there is no master body, so the point counts as seen
-    #: outside of it: back over the master, it enters contact.
+    #: master under it and is not paired. It is above the plane of the last facet, or below it no deeper than the master
+    #: goes on beyond its boundary, and so counts as seen outside of the master body: back over the master, it enters
+    #: contact.
     BEYOND_THE_MASTER = 5
 
 
@@ -1531,14 +1533,20 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # master under it: it is free, however its gap to the plane of the last facet reads.
         overTheMaster = reached.copy()
         overTheMaster[reached] = ~self._masterFacets.beyondTheBoundary(
-            coordinatesOfPoint[reached], closestFacet[reached], weights[reached], coordinatesOfFacet, normalOfFacet
+            coordinatesOfPoint[reached], closestFacet[reached], weights[reached], coordinatesOfFacet
         )
         penetrating &= overTheMaster
+        # Deep below that plane, the point is beside the master body: if it comes back over the master, it is inside
+        # of the body, and has not come through its surface.
+        beyondTheMaster = reached & ~overTheMaster
+        beyondTheMaster[beyondTheMaster] = gap[beyondTheMaster] >= -self._masterFacets.reachBeyondTheBoundary(
+            closestFacet[beyondTheMaster], coordinatesOfFacet
+        )
 
         state = np.full(self.nPoints, ContactState.FREE, dtype=np.int8)
         # (a point searched at any depth that is outside the master body is free beyond the search distance)
         state[overTheMaster & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
-        state[reached & ~overTheMaster] = ContactState.BEYOND_THE_MASTER
+        state[beyondTheMaster] = ContactState.BEYOND_THE_MASTER
         state[penetrating & wasSeen] = ContactState.IN_CONTACT
         state[penetrating & ~wasSeen] = ContactState.FOUND_INSIDE
         # a point found inside that no facet reaches any more has gone deeper, not out
@@ -2010,7 +2018,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 level=1,
             )
 
-        entering = (state == ContactState.IN_CONTACT) & (previousState == ContactState.APPROACHING)
+        entering = (state == ContactState.IN_CONTACT) & (
+            (previousState == ContactState.APPROACHING) | (previousState == ContactState.BEYOND_THE_MASTER)
+        )
         if self.searchDistance is not None and entering.any():
             entryDepth = float(-gap[entering].min())
             if (

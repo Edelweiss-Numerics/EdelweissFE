@@ -145,6 +145,32 @@ class FacetedSurface:
             self.edgeIsInterior = np.zeros(0, dtype=bool)
             self.vertexIsInterior = np.bincount(self.nodesOfFacet.ravel(), minlength=self.nVertices) == 2
 
+        # The sides of the facets on the boundary of the surface: each the side opposite a local vertex of its facet, an
+        # edge (3D) or the other vertex (2D); and which of them meet a vertex, or are an edge.
+        if nVerticesPerFacet == 3:
+            verticesOppositeLocalVertex = self._edgeOppositeLocalVertex
+            sideIsOnTheBoundary = ~self.edgeIsInterior[self.edgeOppositeVertex]
+        else:
+            verticesOppositeLocalVertex = np.array([[1], [0]])
+            sideIsOnTheBoundary = ~self.vertexIsInterior[self.nodesOfFacet[:, ::-1]]
+        self._facetOfBoundarySide, self._localVertexOppositeBoundarySide = np.nonzero(sideIsOnTheBoundary)
+        self._localVerticesOfBoundarySide = verticesOppositeLocalVertex[self._localVertexOppositeBoundarySide]
+        sides = np.arange(len(self._facetOfBoundarySide))
+        verticesOfSide = self.nodesOfFacet[self._facetOfBoundarySide[:, None], self._localVerticesOfBoundarySide]
+        self._boundarySidesAtVertex = csr_matrix(
+            (np.ones(verticesOfSide.size), (verticesOfSide.ravel(), np.repeat(sides, verticesOfSide.shape[1]))),
+            shape=(self.nVertices, len(sides)),
+        )
+        edgesOfSides = (
+            self.edgeOppositeVertex[self._facetOfBoundarySide, self._localVertexOppositeBoundarySide]
+            if nVerticesPerFacet == 3
+            else np.zeros(0, dtype=np.intp)
+        )
+        self._boundarySidesAtEdge = csr_matrix(
+            (np.ones(len(edgesOfSides)), (edgesOfSides, sides[: len(edgesOfSides)])),
+            shape=(len(self.verticesOfEdge), len(sides)),
+        )
+
         # The facets that share a vertex with a facet, itself included: one ring of facets around it, its patch.
         facetsAtVertex = csr_matrix(
             (
@@ -370,18 +396,59 @@ class FacetedSurface:
         edge = self.edgeOppositeVertex[facets[onAnEdge], np.argmax(onTheFacetBoundary[onAnEdge], axis=1)]
         return atAVertex, vertex, onAnEdge, edge
 
+    def reachBeyondTheBoundary(self, facets: np.ndarray, coordinatesOfFacet: np.ndarray) -> np.ndarray:
+        """How far the surface goes on beyond its boundary at facets: :data:`extensionBeyondTheBoundary` times the size
+        of the facet, its length (2D) or the square root of its area (3D).
+
+        Parameters
+        ----------
+        facets
+            The facets, shape ``(nPairs,)``.
+        coordinatesOfFacet
+            The node coordinates of all facets, shape ``(nFacets, nVerticesPerFacet, nDim)``.
+
+        Returns
+        -------
+        numpy.ndarray
+            The lengths, shape ``(nPairs,)``.
+        """
+
+        _, measure = facetNormalAndMeasure(coordinatesOfFacet[facets])
+        return extensionBeyondTheBoundary * measure ** (1.0 / (coordinatesOfFacet.shape[2] - 1))
+
+    def _outwardOfBoundarySides(self, coordinatesOfFacet: np.ndarray) -> np.ndarray:
+        """The unit vectors across the boundary of the surface at each side of a facet on it: in the plane of the
+        facet, normal to the side, and away from the facet.
+
+        Parameters
+        ----------
+        coordinatesOfFacet
+            The node coordinates of all facets, shape ``(nFacets, nVerticesPerFacet, nDim)``.
+
+        Returns
+        -------
+        numpy.ndarray
+            The vectors, shape ``(nSides, nDim)``.
+        """
+
+        facets = self._facetOfBoundarySide
+        ofTheSide = coordinatesOfFacet[facets[:, None], self._localVerticesOfBoundarySide]
+        outward = ofTheSide[:, 0] - coordinatesOfFacet[facets, self._localVertexOppositeBoundarySide]
+        if ofTheSide.shape[1] == 2:
+            along = ofTheSide[:, 1] - ofTheSide[:, 0]
+            outward -= (rowDot(outward, along) / rowDot(along, along))[:, None] * along
+        return outward / np.sqrt(rowDot(outward, outward))[:, None]
+
     def beyondTheBoundary(
-        self,
-        points: np.ndarray,
-        facets: np.ndarray,
-        weights: np.ndarray,
-        coordinatesOfFacet: np.ndarray,
-        normalOfFacet: np.ndarray,
+        self, points: np.ndarray, facets: np.ndarray, weights: np.ndarray, coordinatesOfFacet: np.ndarray
     ) -> np.ndarray:
         """Whether points lie beyond the boundary of the surface, farther than it goes on there: their closest point
         lies on the boundary (on an edge met by one facet only, or at a vertex on the boundary), and the point lies
-        beyond it, along the plane of the facet, by more than :data:`extensionBeyondTheBoundary` times the size of the
-        facet.
+        farther across it than :meth:`reachBeyondTheBoundary`.
+
+        The distance across the boundary is measured in the plane of the facet at the boundary, normal to its side
+        there; at a vertex, it is the largest one of the sides that meet in it. A point beside a crease that ends on
+        the boundary is far from the surface, but not across its boundary.
 
         A surface that ends does not say what lies beyond it. :meth:`gapsAndGradients` takes it to go on in the plane
         of its last facet, which keeps the contact of a point that rests on the boundary, or slides a little past it.
@@ -399,8 +466,6 @@ class FacetedSurface:
             The weights of the closest point of each point in its facet, as :func:`closestFacets` returns them.
         coordinatesOfFacet
             The node coordinates of all facets, shape ``(nFacets, nVerticesPerFacet, nDim)``.
-        normalOfFacet
-            The unit outward normals of all facets, shape ``(nFacets, nDim)``.
 
         Returns
         -------
@@ -408,17 +473,18 @@ class FacetedSurface:
             Whether each point lies beyond the boundary, shape ``(nPairs,)``.
         """
 
-        atAVertex, vertex, onAnEdge, edge = self.closestFeatures(facets, weights)
-        onTheBoundary = np.zeros(len(facets), dtype=bool)
-        onTheBoundary[atAVertex] = ~self.vertexIsInterior[vertex]
-        onTheBoundary[onAnEdge] = ~self.edgeIsInterior[edge]
-
         toPoint = points - np.einsum("pa,pad->pd", weights, coordinatesOfFacet[facets])
-        normal = normalOfFacet[facets]
-        alongTheFacet = toPoint - rowDot(toPoint, normal)[:, None] * normal
-        _, measure = facetNormalAndMeasure(coordinatesOfFacet[facets])
-        facetSize = measure ** (1.0 / (coordinatesOfFacet.shape[2] - 1))
-        return onTheBoundary & (np.sqrt(rowDot(alongTheFacet, alongTheFacet)) > extensionBeyondTheBoundary * facetSize)
+        outward = self._outwardOfBoundarySides(coordinatesOfFacet)
+        distanceAcross = np.zeros(len(facets))
+        atAVertex, vertex, onAnEdge, edge = self.closestFeatures(facets, weights)
+        for atTheFeature, sidesAtFeature in (
+            (atAVertex, self._boundarySidesAtVertex[vertex]),
+            (onAnEdge, self._boundarySidesAtEdge[edge]),
+        ):
+            pairs = sidesAtFeature.tocoo()
+            pointOfPair = np.flatnonzero(atTheFeature)[pairs.row]
+            np.maximum.at(distanceAcross, pointOfPair, rowDot(toPoint[pointOfPair], outward[pairs.col]))
+        return distanceAcross > self.reachBeyondTheBoundary(facets, coordinatesOfFacet)
 
     def acrossAConvexCrease(
         self, fromFacets: np.ndarray, toFacets: np.ndarray, coordinatesOfFacet: np.ndarray, normalOfFacet: np.ndarray
