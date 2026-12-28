@@ -124,9 +124,10 @@ entities that compute for long: there, choose the version that is easier to read
 
     The constants in the code of a function, such as the ``:`` in ``values[:, first:last]``, are shared as well. Python
     exempts them from counting if it loads the code from its compiled ``.pyc`` file, but not if it compiles the source
-    at the start of the run (observed with Python 3.14). So let Python write these files: do not set ``PYTHONDONTWRITEBYTECODE`` for a run from the
-    sources, or compile them before (``python -m compileall edelweissfe``), e.g. where they are mounted read-only into a
-    container. The first run after a change of the source still compiles it.
+    at the start of the run (observed with Python 3.14). So let Python write these files: do not set
+    ``PYTHONDONTWRITEBYTECODE`` for a run from the sources, or compile them before
+    (``python -m compileall edelweissfe``), e.g. where they are mounted read-only into a container. The first run after
+    a change of the source still compiles it.
 
 Thread-local buffers in the element loop
 ----------------------------------------
