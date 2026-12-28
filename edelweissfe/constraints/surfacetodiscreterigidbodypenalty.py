@@ -381,7 +381,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._bodyNormalsOfLocated = self._frozenBodyNormals[located]
         self._planeOffsetsOfLocated = self._frozenPlaneOffsets[located]
         self._areasOfLocated = self.slave.areas[located]
-        self._slaveDofsOfLocated = None
+        self._slaveDofsOfLocated = None  # collected on demand by _slaveDofsOfLocatedPoints()
 
         # A point that lost its triangle has no gap and no force: reset them, so that getGaps() and the pressures do
         # not keep their last values.

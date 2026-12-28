@@ -62,8 +62,8 @@ if TYPE_CHECKING:
     from edelweissfe.numerics.dofvector import DofVector
 
 
-#: The sums of the chunks are added in parts of the vectors of this many degrees of freedom: a part of every sum fits into
-#: the cache of a core.
+#: The vectors are divided into parts of this many degrees of freedom: a chunk records which parts it has reached, and the
+#: threads share the final sum part by part.
 DOFS_PER_PART = 1024
 
 
@@ -87,7 +87,8 @@ def assembleChunkByChunk(
     computeContributions
         The loop over the entities of one chunk, called once per chunk. It is given what it loops over: every entity with
         its degrees of freedom and an array of zeros, one row per vector and one column per degree of freedom of the
-        entity, to which it adds the contributions of the entity::
+        entity, to which it adds the contributions of the entity. They are assembled when the loop asks for the next
+        entity, so it must run to its end (no ``break``)::
 
             def computeContributions(entitiesOfChunk):
                 for entity, dofs, (force, momentum) in entitiesOfChunk:
@@ -105,45 +106,49 @@ def assembleChunkByChunk(
     """
 
     nDof = locations.numbering.nDof
-
     nParts = nDof // DOFS_PER_PART + 1
 
-    def sumOfChunk(chunk) -> tuple[np.ndarray, np.ndarray]:
-        dofsOfEntities = locations.ofEntities(chunk)
+    def assembleChunk(entitiesOfChunk) -> tuple[np.ndarray, np.ndarray]:
+        dofsOfEntities = locations.ofEntities(entitiesOfChunk)
         # A chunk reaches a few parts of the vectors only. The others cost nothing: the operating system hands out the
         # memory of np.zeros where it is first used.
-        sumsOfChunk = np.zeros((nVectors, nDof))
+        vectorsOfChunk = np.zeros((nVectors, nDof))
         isPartReached = np.zeros(nParts, dtype=bool)
-        computeContributions(_entitiesWithTheirContributions(chunk, dofsOfEntities, sumsOfChunk, isPartReached))
-        return isPartReached, sumsOfChunk
+        computeContributions(
+            _entitiesWithTheirContributions(entitiesOfChunk, dofsOfEntities, vectorsOfChunk, isPartReached)
+        )
+        return isPartReached, vectorsOfChunk
 
-    resultsOfChunks = forEachChunk(entities, sumOfChunk)
+    resultsOfChunks = forEachChunk(entities, assembleChunk)
     if not isinstance(resultsOfChunks, list):
         raise TypeError("assembleChunkByChunk: forEachChunk must return the list of what its chunks returned.")
 
     vectors = [locations.constructDofVector() for _ in range(nVectors)]
-    chunksReachingPart = np.array([isPartReached for isPartReached, _ in resultsOfChunks]).T.reshape((nParts, -1))
+    # one row per part, one column per chunk (also without any chunk)
+    isPartReachedByChunk = np.array([isPartReached for isPartReached, _ in resultsOfChunks]).T.reshape((nParts, -1))
 
-    def addSumsOfChunks(parts):
+    def addVectorsOfChunks(parts):
+        # array objects of this thread on the memory all threads share (see "What all threads share" on the
+        # documentation page "Parallelization")
         targets = [vector.view(np.ndarray) for vector in vectors]
-        sumsOfChunks = [sumsOfChunk.view() for _, sumsOfChunk in resultsOfChunks]
+        vectorsOfChunks = [vectorsOfChunk.view() for _, vectorsOfChunk in resultsOfChunks]
         for part in parts:
             first, end = part * DOFS_PER_PART, (part + 1) * DOFS_PER_PART
-            for chunk in np.flatnonzero(chunksReachingPart[part]):
-                for target, sumOfVector in zip(targets, sumsOfChunks[chunk][:, first:end]):
-                    target[first:end] += sumOfVector
+            for chunkNumber in np.flatnonzero(isPartReachedByChunk[part]):
+                for target, partOfVector in zip(targets, vectorsOfChunks[chunkNumber][:, first:end]):
+                    target[first:end] += partOfVector
 
     # now the parallel loop runs over the parts of the vectors, not over the entities
-    forEachChunk(range(nParts), addSumsOfChunks)
+    forEachChunk(range(nParts), addVectorsOfChunks)
 
     return vectors
 
 
 def _entitiesWithTheirContributions(
-    entities: list, dofsOfEntities: list[np.ndarray], sums: np.ndarray, isPartReached: np.ndarray
+    entities: list, dofsOfEntities: list[np.ndarray], vectorsOfChunk: np.ndarray, isPartReached: np.ndarray
 ) -> Iterator[tuple[object, np.ndarray, np.ndarray]]:
     """Loop over the entities of a chunk: hand out each with its degrees of freedom and an array of zeros for its
-    contributions, and add what the loop wrote into this array to the sums before the next entity.
+    contributions, and add what the loop wrote into this array to the vectors of the chunk before the next entity.
 
     Parameters
     ----------
@@ -151,7 +156,7 @@ def _entitiesWithTheirContributions(
         The entities of the chunk.
     dofsOfEntities
         The degrees of freedom of each.
-    sums
+    vectorsOfChunk
         The vectors the chunk sums into, one per row.
     isPartReached
         For each part of the vectors, whether an entity has a degree of freedom in it; set here.
@@ -163,11 +168,12 @@ def _entitiesWithTheirContributions(
         the memory of this array again.
     """
 
-    nVectors = len(sums)
+    nVectors = len(vectorsOfChunk)
     buffer = np.empty(nVectors * max((len(dofs) for dofs in dofsOfEntities), default=0))
 
     for entity, dofs in zip(entities, dofsOfEntities):
         contributions = buffer[: nVectors * len(dofs)].reshape((nVectors, len(dofs)))
         contributions.fill(0.0)
-        yield entity, dofs, contributions
-        addAtDofs(sums, dofs, contributions, isPartReached, DOFS_PER_PART)
+        yield entity, dofs, contributions  # here the body of the loop in computeContributions runs
+        # the assembly, P[dofs] += p_e, for each of the vectors
+        addAtDofs(vectorsOfChunk, dofs, contributions, isPartReached, DOFS_PER_PART)

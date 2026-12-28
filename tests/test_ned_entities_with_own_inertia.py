@@ -157,14 +157,16 @@ class SystemOfMassesOnSprings(DiscreteSystem):
 
         forEachChunk(self.entitiesWithOwnInertia, advance)
 
-    def assembleInternalForceAndMomentumOfEntitiesWithOwnInertia(self, forEachChunk):
-        self.model.calls.append("force and momentum")
+    def assembleInternalForceOfEntitiesWithOwnInertia(self, forEachChunk):
+        self.model.calls.append("force")
         # the residual contribution of the spring, the negative of the force it exerts on the node, with the sign of
         # every element and constraint of EdelweissFE
         stiffness = self.model.springStiffness()
-        return self._onTheNodes(lambda mass: stiffness * mass.displacement), self._onTheNodes(
-            lambda mass: mass.mass * mass.velocity
-        )
+        return self._onTheNodes(lambda mass: stiffness * mass.displacement)
+
+    def assembleLumpedMomentumOfEntitiesWithOwnInertia(self, forEachChunk):
+        self.model.calls.append("momentum")
+        return self._onTheNodes(lambda mass: mass.mass * mass.velocity)
 
     def assembleLumpedMassOfEntitiesWithOwnInertia(self, forEachChunk):
         self.model.calls.append("mass")
@@ -444,8 +446,8 @@ def _run(
 def test_the_calls_of_an_increment_come_in_the_order_of_the_module_documentation():
     """The step starts with a reconnection (the step-start topology update). Then, in every increment: advance the
     entities on the connectivity of the start of the increment; accept their state and reconnect; then, on the new
-    connectivity, evaluate the force and the momentum, the mass, the damping, and the critical time step when its
-    estimate is due: here in every increment, since the entities set the time increment, so that the margin of an
+    connectivity, evaluate the force, the mass, the damping, in the zero increment the momentum, from which the motion
+    starts, and the critical time step when its estimate is due: here in every increment, since the entities set the time increment, so that the margin of an
     estimate is used up after one increment
     (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`). The constraints
     accept their state last, after the evaluation: it is their first at the accepted configuration."""
@@ -456,14 +458,16 @@ def test_the_calls_of_an_increment_come_in_the_order_of_the_module_documentation
         "advance",
         "accept",
         "reconnect",
-        "force and momentum",
+        "force",
         "mass",
         "damping",
         "estimate",
         "accept the constraints",
     ]
-    expected = ["reconnect"]
-    for _ in range(len(solver.history)):
+    zeroIncrement = oneIncrement.copy()
+    zeroIncrement.insert(oneIncrement.index("damping") + 1, "momentum")
+    expected = ["reconnect", *zeroIncrement]
+    for _ in range(len(solver.history) - 1):
         expected += oneIncrement
     assert model.calls[: len(expected)] == expected
 

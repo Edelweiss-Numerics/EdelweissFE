@@ -39,6 +39,10 @@ import numpy as np
 from edelweissfe.numerics.doflocations import DofLocations
 from edelweissfe.numerics.dofnumbering import DofNumbering
 from edelweissfe.numerics.dofvector import DofVector
+from edelweissfe.numerics.parallelizationutilities import (
+    getNumberOfWorkerThreads,
+    mapTasksInParallel,
+)
 from edelweissfe.timesteppers.timestep import TimeStep
 
 if TYPE_CHECKING:
@@ -280,12 +284,7 @@ class DiscreteSystem:
             of a solver that integrates in time; None to leave the entry ``P`` of the node fields as it is.
         """
 
-        for nodeField in self.model.nodeFields.values():
-            self.writeEntryOfNodeField(U, nodeField, "U")
-            if P is not None:
-                self.writeEntryOfNodeField(P, nodeField, "P")
-            if dU is not None:
-                self.writeEntryOfNodeField(dU, nodeField, "dU")
+        self._writeEntriesOfNodeFields({"U": U, "P": P, "dU": dU})
         self.numbering.writeDofVectorToScalarVariables(U)
 
     def writeVelocityAndAccelerationToModel(self, V: DofVector | None, A: DofVector | None):
@@ -302,11 +301,26 @@ class DiscreteSystem:
             The acceleration; None to leave the entry ``A`` as it is.
         """
 
-        for nodeField in self.model.nodeFields.values():
-            if V is not None:
-                self.writeEntryOfNodeField(V, nodeField, "V")
-            if A is not None:
-                self.writeEntryOfNodeField(A, nodeField, "A")
+        self._writeEntriesOfNodeFields({"V": V, "A": A})
+
+    def _writeEntriesOfNodeFields(self, vectorOfEntry: dict[str, DofVector | None]):
+        """Write vectors of the discrete system to entries of all node fields of the model
+        (:meth:`writeEntryOfNodeField`). Every entry of every field is an array of its own, so they are written in
+        parallel.
+
+        Parameters
+        ----------
+        vectorOfEntry
+            The vector for each entry; None to leave the entry as it is.
+        """
+
+        writes = [
+            (vector, nodeField, entry)
+            for nodeField in self.model.nodeFields.values()
+            for entry, vector in vectorOfEntry.items()
+            if vector is not None
+        ]
+        mapTasksInParallel(lambda write: self.writeEntryOfNodeField(*write), writes, getNumberOfWorkerThreads())
 
     def writeZeroVelocityAndAccelerationToModel(self):
         """Write zero to the entries ``V`` and ``A`` of every node field of the model, on every node: the state a
@@ -437,8 +451,9 @@ class DiscreteSystem:
         move: the explicit dynamic solver ``NED`` advances them by the increment of the nodes they couple
         (:meth:`advanceEntitiesWithOwnInertia`), the model reconnects them after every increment, and they return their
         force, their lumped mass and their lumped momentum on the nodes they couple then
-        (:meth:`assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`,
+        (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`,
         :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, :meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`,
+        :meth:`assembleLumpedMomentumOfEntitiesWithOwnInertia`,
         :meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The nodes they couple carry no total solution: their
         values are the coefficients of one increment, and no element assembles a mass there (see
         :meth:`dofsWithNodalInertia`).
@@ -462,7 +477,7 @@ class DiscreteSystem:
         ``NED`` in every increment, after its kinematic update; in the zero increment, which starts a step, with a
         zero increment, from which the entities evaluate the force of their state. The model accepts the advanced state
         and reconnects the entities; their force follows on the new connectivity
-        (:meth:`assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`).
+        (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`).
 
         A finite element model has no such entity: nothing to do.
 
@@ -476,16 +491,15 @@ class DiscreteSystem:
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
         """
 
-    def assembleInternalForceAndMomentumOfEntitiesWithOwnInertia(
+    def assembleInternalForceOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], None]
-    ) -> tuple[DofVector, DofVector] | None:
+    ) -> DofVector | None:
         """The internal force of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), their
-        residual contribution at the state they accepted, and their lumped momentum, both at the nodes they couple now:
-        what ``NED`` evaluates after every increment, once the model has reconnected them, with their lumped mass
+        residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after
+        every increment, once the model has reconnected them, with their lumped mass
         (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), their lumped damping
         (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system
-        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The momentum is what the velocity of these nodes is
-        projected from where the model does not hold it (see :meth:`carriersOfTheMotion`).
+        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
 
         A finite element model has no such entity: None.
 
@@ -496,9 +510,30 @@ class DiscreteSystem:
 
         Returns
         -------
-        tuple[DofVector, DofVector] | None
-            The internal force and the lumped momentum, one value per degree of freedom; None if the model has no such
-            entity.
+        DofVector | None
+            The internal force, one value per degree of freedom; None if the model has no such entity.
+        """
+
+        return None
+
+    def assembleLumpedMomentumOfEntitiesWithOwnInertia(
+        self, forEachChunk: Callable[[list, Callable], None]
+    ) -> DofVector | None:
+        """The lumped momentum of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), at the
+        nodes they couple now: what ``NED`` projects the velocity of these nodes from where the model does not hold it
+        (see :meth:`carriersOfTheMotion`), or, if asked for, in every increment.
+
+        A finite element model has no such entity: None.
+
+        Parameters
+        ----------
+        forEachChunk
+            The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
+
+        Returns
+        -------
+        DofVector | None
+            The lumped momentum, one value per degree of freedom; None if the model has no such entity.
         """
 
         return None
