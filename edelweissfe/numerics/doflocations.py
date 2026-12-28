@@ -35,6 +35,7 @@ local degrees of freedom. In the vocabulary of the textbooks, the LM array: the 
 
 import copy
 from collections import Counter
+from collections.abc import Iterable
 
 import numpy as np
 
@@ -201,6 +202,27 @@ class DofLocations:
         """
 
         return self.ofEntity[entity]
+
+    def ofEntities(self, entities: Iterable) -> list[np.ndarray]:
+        """The indices of the degrees of freedom of several entities, e.g. of a chunk of them in a parallel loop.
+
+        Looked up by ``map``, which refers to :attr:`ofEntity` once. A loop ``for entity in entities:
+        ofEntity[entity]`` counts a reference to it for every entity, and the threads of a parallel loop, which share
+        this one dictionary, would wait for each other at its reference count (documentation page "Parallelization",
+        "What all threads share").
+
+        Parameters
+        ----------
+        entities
+            The entities.
+
+        Returns
+        -------
+        list[numpy.ndarray]
+            The indices of each entity, in the order of the entities.
+        """
+
+        return list(map(self.ofEntity.__getitem__, entities))
 
     def __contains__(self, entity: BaseNodeCouplingEntity) -> bool:
         """Whether the entity is located in these locations, i.e. whether it has rows in the discrete system.

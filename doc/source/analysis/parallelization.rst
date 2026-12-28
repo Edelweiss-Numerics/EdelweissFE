@@ -97,10 +97,47 @@ The particles of a meshfree model need another scheme. A particle in 3D couples 
 part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
 thread soon takes longer than the particles themselves.
 :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it goes,
-and adds these at the end, in parallel.
+and adds these at the end, in parallel, only the parts of the vectors the chunk reached.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.
+
+What all threads share
+----------------------
+
+A thread that only *reads* a shared object can still slow the others down. Python counts how many references to an
+object exist. The count is written whenever a reference is taken or given back, and an object all threads use has one
+count for all of them: the threads take turns at it, however many there are. A loop over particles that does this once
+per particle spends the same time with 48 threads as with 16.
+
+So a function that runs on the threads of the pool takes what is shared once per chunk, and works with objects of its own
+in the loop over the entities:
+
+.. code-block:: python
+
+    def advance(particles):                                  # called once per chunk
+        increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+        for particle, dofs in zip(particles, locations.ofEntities(particles)):
+            particle.updatePhysicsExplicit(increment[dofs], time, dT)
+
+- *Local names.* A variable of the enclosing function, or an attribute such as ``self.time``, is looked up, and its
+  value counted, at every use. A local variable is not: ``increment`` and ``time`` above.
+- *A view of a shared array.* ``dU.view(np.ndarray)`` is a new array object, which belongs to the thread, on the memory
+  all threads share. Indexing it counts references to the view only.
+- *Functions of a module.* ``np.empty`` is looked up in the module ``np`` at every use. Methods of an array of the thread
+  (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a module is needed in
+  the loop, a local name for it, taken before the loop, avoids the lookup.
+- *Many entries of one dictionary.* :meth:`~edelweissfe.numerics.doflocations.DofLocations.ofEntities` looks up the
+  degrees of freedom of a whole chunk at once.
+- *Checks of the input.* They belong before the loop. An ``isinstance`` with an abstract base class takes a lock.
+
+None of this matters for work that is done once per chunk, and none of it is worth making a loop harder to read whose
+entities compute for long. It matters where a loop does little per entity.
+
+The constants in the code of a function, such as the ``:`` in ``values[:, first:last]``, are shared as well. Python
+exempts them from counting if it loads the code from its compiled ``.pyc`` file, but not if it compiles the source at the
+start of the run. So let Python write these files: do not set ``PYTHONDONTWRITEBYTECODE`` for a run from the sources, or
+compile them before (``python -m compileall edelweissfe``), e.g. where they are mounted read-only into a container.
 
 Load balancing of the element loop
 ----------------------------------

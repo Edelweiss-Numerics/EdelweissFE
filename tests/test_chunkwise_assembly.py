@@ -37,13 +37,14 @@ from edelweissfe.numerics.chunkwiseassembly import DOFS_PER_PART, assembleChunkB
 from edelweissfe.numerics.dofvector import DofVector
 
 
-def locationsOf(entities, nDof, dtype, nDofsPerEntity, rng):
+def locationsOf(entities, nDof, nDofsPerEntity, rng):
     """Locations of entities that share degrees of freedom, some of them twice within one entity."""
 
     locations = SimpleNamespace(
         numbering=SimpleNamespace(nDof=nDof),
-        ofEntity={entity: rng.integers(0, nDof, size=nDofsPerEntity(entity)).astype(dtype) for entity in entities},
+        ofEntity={entity: rng.integers(0, nDof, size=nDofsPerEntity(entity)).astype(np.int32) for entity in entities},
     )
+    locations.ofEntities = lambda entities: [locations.ofEntity[entity] for entity in entities]
     locations.constructDofVector = lambda: DofVector(nDof, locations)
     return locations
 
@@ -52,27 +53,29 @@ def loopOver(nChunks):
     """A solver's loop over ``nChunks`` consecutive chunks."""
 
     def forEachChunk(entities, work):
-        return [work(list(chunk)) for chunk in np.array_split(np.array(entities, dtype=object), nChunks)]
+        edges = [len(entities) * i // nChunks for i in range(nChunks + 1)]
+        return [work(entities[first:end]) for first, end in zip(edges[:-1], edges[1:])]
 
     return forEachChunk
 
 
-@pytest.mark.parametrize("dtype", [np.int32, np.int64])
 @pytest.mark.parametrize("nChunks", [1, 3, 50])
-def test_the_vectors_are_the_sums_over_the_entities(dtype, nChunks):
+def test_the_vectors_are_the_sums_over_the_entities(nChunks):
     """Against the sum entity by entity, for more degrees of freedom than one part of the final sum holds, entities of
     different sizes, and more chunks than entities (some chunks are empty)."""
 
     rng = np.random.default_rng(1)
     entities = [f"entity {i}" for i in range(40)]
     nDof = 2 * DOFS_PER_PART + 17
-    locations = locationsOf(entities, nDof, dtype, lambda entity: 5 + len(entity) * 300, rng)
+    locations = locationsOf(entities, nDof, lambda entity: 5 + len(entity) * 300, rng)
     values = {entity: rng.standard_normal((2, len(locations.ofEntity[entity]))) for entity in entities}
 
-    def contribute(entity, first, second):
-        assert not first.any() and not second.any(), "the contributions of another entity were handed on"
-        first += values[entity][0]
-        second += values[entity][1]
+    def contribute(entitiesOfChunk):
+        for entity, dofs, (first, second) in entitiesOfChunk:
+            assert dofs is locations.ofEntity[entity]
+            assert not first.any() and not second.any(), "the contributions of another entity were handed on"
+            first += values[entity][0]
+            second += values[entity][1]
 
     vectors = assembleChunkByChunk(entities, locations, 2, contribute, loopOver(nChunks))
 
@@ -85,21 +88,24 @@ def test_the_vectors_are_the_sums_over_the_entities(dtype, nChunks):
         np.testing.assert_allclose(vector.asPlainArray(), expectedVector, rtol=0.0, atol=1e-12)
 
 
-def test_the_range_of_the_degrees_of_freedom_is_widened():
-    vectors, rangeOfDofs = np.zeros((1, 9)), np.array([9, 0])
-    addAtDofs(vectors, np.array([4, 2, 4]), np.array([[1.0, 2.0, 3.0]]), rangeOfDofs)
-    addAtDofs(vectors, np.array([6]), np.array([[5.0]]), rangeOfDofs)
-    np.testing.assert_array_equal(vectors, [[0.0, 0.0, 2.0, 0.0, 4.0, 0.0, 5.0, 0.0, 0.0]])
-    assert rangeOfDofs.tolist() == [2, 7]
+def test_the_values_are_added_at_the_degrees_of_freedom_and_their_parts_are_marked():
+    vectors, isPartReached = np.zeros((2, 5)), np.zeros(3, dtype=bool)
+    addAtDofs(vectors, np.array([4, 0, 4], np.int32), np.array([[1.0, 2.0, 3.0], [10.0, 20.0, 30.0]]), isPartReached, 2)
+    np.testing.assert_array_equal(isPartReached, [True, False, True])
+    addAtDofs(vectors, np.array([3], np.int32), np.array([[5.0], [50.0]]), isPartReached, 2)
+    np.testing.assert_array_equal(isPartReached, [True, True, True])
+    np.testing.assert_array_equal(vectors, [[2.0, 0.0, 0.0, 5.0, 4.0], [20.0, 0.0, 0.0, 50.0, 40.0]])
 
 
-def test_rows_shorter_than_the_degrees_of_freedom_are_refused():
-    vectors, rangeOfDofs = np.zeros((1, 4)), np.array([4, 0])
+def test_arrays_that_do_not_fit_are_refused():
+    vectors, dofs, isPartReached = np.zeros((1, 4)), np.array([0, 1], dtype=np.int32), np.zeros(2, dtype=bool)
+    with pytest.raises(ValueError, match="one column per degree of freedom"):
+        addAtDofs(vectors, dofs, np.zeros((1, 3)), isPartReached, 2)
     with pytest.raises(ValueError, match="one row of values per vector"):
-        addAtDofs(vectors, np.array([0, 1, 2]), np.zeros((1, 2)), rangeOfDofs)
-    with pytest.raises(ValueError, match="one row of values per vector"):
-        addAtDofs(vectors, np.array([0, 1]), np.zeros((2, 2)), rangeOfDofs)
-    with pytest.raises(TypeError, match="32 or 64 bit integers"):
-        addAtDofs(vectors, np.array([0.0, 1.0]), np.zeros((1, 2)), rangeOfDofs)
+        addAtDofs(vectors, dofs, np.zeros((2, 2)), isPartReached, 2)
+    with pytest.raises(ValueError, match="do not cover the vectors"):
+        addAtDofs(vectors, dofs, np.zeros((1, 2)), isPartReached, 1)
+    with pytest.raises(TypeError, match="32 bit integers"):
+        addAtDofs(vectors, dofs.astype(np.int64), np.zeros((1, 2)), isPartReached, 2)
     with pytest.raises(TypeError, match="contiguous arrays of doubles"):
-        addAtDofs(vectors, np.array([0, 1]), np.zeros((1, 2), dtype=np.float32), rangeOfDofs)
+        addAtDofs(vectors, dofs, np.zeros((1, 2), dtype=np.float32), isPartReached, 2)
