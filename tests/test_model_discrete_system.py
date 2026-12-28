@@ -257,7 +257,7 @@ def test_the_discrete_system_of_a_finite_element_model_has_the_inertia_at_the_no
         system.dofsWithNodalInertia([_FIELD, "rotation"]), np.arange(locations.numbering.nDof)
     )
     # no entity with an inertia of its own, so no lumped mass of such entities, and no material points
-    assert system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: work(entities)) is None
+    assert system.assembleLumpedMassOfEntitiesWithOwnInertia(lambda entities, work: [work(entities)]) is None
     assert system.materialPoints == []
 
 

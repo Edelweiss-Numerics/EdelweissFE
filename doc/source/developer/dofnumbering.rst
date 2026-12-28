@@ -74,6 +74,13 @@ ScatterDofVector
    :undoc-members:
    :show-inheritance:
 
+Chunk-wise assembly of vectors
+------------------------------
+.. automodule:: edelweissfe.numerics.chunkwiseassembly
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 VIJSystemMatrix
 ---------------
 .. automodule:: edelweissfe.numerics.vijsystemmatrix

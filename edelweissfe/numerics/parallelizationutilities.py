@@ -30,6 +30,7 @@ import os
 import queue
 import sys
 import threading
+from collections.abc import Sequence
 
 _threadPools = {}
 _threadPoolsLock = threading.Lock()
@@ -306,9 +307,9 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     Parameters
     ----------
     items
-        The entities, a sized iterable (a list, a dictionary view).
+        The entities, a sequence (a list, a range) or a sized iterable (a dictionary view).
     work
-        Called once per chunk, with a tuple of consecutive items; a worker must write only to what belongs to its items.
+        Called once per chunk, with a slice of ``items``; a worker must write only to what belongs to its items.
     chunksPerThread
         How many chunks each thread is handed.
 
@@ -323,9 +324,15 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     if numThreads == 1:
         return [work(items)]
 
+    if not isinstance(items, Sequence):
+        items = list(items)
     chunkSize = max(1, len(items) // (numThreads * chunksPerThread))
 
-    return mapTasksInParallel(work, chunked_iterable(items, chunkSize), numThreads)
+    # the calling thread only counts the chunks, each worker cuts its own: cutting all of them here is serial work
+    # proportional to the number of entities
+    return mapTasksInParallel(
+        lambda first: work(items[first : first + chunkSize]), range(0, len(items), chunkSize), numThreads
+    )
 
 
 def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int = 4) -> list:

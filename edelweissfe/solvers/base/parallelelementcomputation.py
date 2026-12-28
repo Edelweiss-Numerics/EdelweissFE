@@ -38,6 +38,10 @@ from edelweissfe.numerics.parallelizationutilities import (
     mapChunksOnWorkers,
     mapTasksInParallel,
 )
+from edelweissfe.numerics.scatterdofvector import (
+    ScatterDofVector,
+    ScatterDofVectorTemplate,
+)
 from edelweissfe.numerics.systemmatrixassembly import SystemMatrixAssembly
 from edelweissfe.timesteppers.timestep import TimeStep
 
@@ -130,8 +134,16 @@ _chunksPerThread = 16
 _gatherPlanCache = None
 
 
-def _chunkedGatherPlan(elements: list, locations: DofLocations, scatterOffsetMap: dict, chunkSize: int) -> list:
-    """Build, or reuse, the flat gather index plan for one chunking of the elements.
+def _chunkedGatherPlan(
+    elements: list, locations: DofLocations, chunkSize: int
+) -> tuple[ScatterDofVectorTemplate, list]:
+    """Build, or reuse, the layout of the scatter buffer of the elements and the flat gather index plan for one chunking
+    of them.
+
+    The layout is that of the elements alone, not the one of all located entities
+    (:attr:`~edelweissfe.numerics.doflocations.DofLocations.scatterTemplate`): in a model with particles, whose kernel
+    functions change as they move, that one would have to be made anew in every increment, which costs more than
+    computing the elements.
 
     Each chunk gets the concatenation of its elements' DOF indices, the offsets at which each
     element's slice begins, and the positions its elements occupy in the scatter buffer -- so a
@@ -140,10 +152,9 @@ def _chunkedGatherPlan(elements: list, locations: DofLocations, scatterOffsetMap
 
     The plan is only valid for the element set and DOF layout it was built from. h-adaptivity
     rebuilds the discrete system on every topology change, and a change of the connectivity makes new locations
-    (locations are never changed), each with a fresh scatter layout, so identity of the locations and of the
-    layout is what detects a stale plan. The element count and chunk size are compared as well:
-    those would catch a rebuild that somehow preserved the objects, and a stale plan here
-    would silently gather the wrong degrees of freedom rather than fail.
+    (locations are never changed), so identity of the locations is what detects a stale plan. The element count and
+    chunk size are compared as well: those would catch a rebuild that somehow preserved the objects, and a stale plan
+    here would silently gather the wrong degrees of freedom rather than fail.
 
     Parameters
     ----------
@@ -151,15 +162,14 @@ def _chunkedGatherPlan(elements: list, locations: DofLocations, scatterOffsetMap
         The elements to compute, in the order they will be chunked.
     locations
         The locations of the entities, the plan is built against.
-    scatterOffsetMap
-        The entity-to-``(offset, size)`` layout of the scatter buffer the forces are written to.
     chunkSize
         Number of elements per chunk.
 
     Returns
     -------
-    list
-        One ``(chunkElements, flatIndices, offsets, scatterIndices)`` tuple per chunk.
+    tuple[ScatterDofVectorTemplate, list]
+        The layout of the scatter buffer the forces are written to, and one
+        ``(chunkElements, flatIndices, offsets, scatterIndices)`` tuple per chunk.
     """
 
     global _gatherPlanCache
@@ -168,18 +178,20 @@ def _chunkedGatherPlan(elements: list, locations: DofLocations, scatterOffsetMap
     # The tuple is replaced atomically, so one read is a consistent snapshot.
     cached = _gatherPlanCache
 
-    if (
-        cached is not None
-        and cached[0] is locations
-        and cached[1] == chunkSize
-        and cached[2] == len(elements)
-        # The plan stores positions into the scatter layout, so it is compared in its own right.
-        and cached[5] is scatterOffsetMap
-        # The plan stores the chunked elements, so an equal-length different collection must miss.
-        and cached[4] is elements
-    ):
-        return cached[3]
+    if cached is not None:
+        cachedLocations, cachedChunkSize, nCachedElements, cachedPlan, cachedElements, cachedTemplate = cached
+        if (
+            cachedLocations is locations
+            and cachedChunkSize == chunkSize
+            and nCachedElements == len(elements)
+            # The plan stores the chunked elements, so an equal-length different collection must miss.
+            and cachedElements is elements
+        ):
+            return cachedTemplate, cachedPlan
 
+    scatterTemplate = ScatterDofVectorTemplate(
+        {element: locations[element] for element in elements}, locations.numbering.nDof
+    )
     plan = []
     for chunk in chunked_iterable(elements, chunkSize):
         indicesPerElement = [locations[element] for element in chunk]
@@ -187,13 +199,13 @@ def _chunkedGatherPlan(elements: list, locations: DofLocations, scatterOffsetMap
         np.cumsum([len(indices) for indices in indicesPerElement], out=offsets[1:])
 
         # The chunk's slots in the scatter buffer, in the order of its own force buffer.
-        scatterSlots = [scatterOffsetMap[element] for element in chunk]
+        scatterSlots = [scatterTemplate.offsetMap[element] for element in chunk]
         scatterIndices = np.concatenate([np.arange(offset, offset + size) for offset, size in scatterSlots])
 
         plan.append((chunk, np.concatenate(indicesPerElement), offsets, scatterIndices))
 
-    _gatherPlanCache = (locations, chunkSize, len(elements), plan, elements, scatterOffsetMap)
-    return plan
+    _gatherPlanCache = (locations, chunkSize, len(elements), plan, elements, scatterTemplate)
+    return scatterTemplate, plan
 
 
 def computeElementsInParallelForExplicit(
@@ -225,7 +237,6 @@ def computeElementsInParallelForExplicit(
         The assembled internal force vector, and the summed internal energy.
     """
 
-    scatter_P = P.createScatterVector()
     time = timeStep.totalTime
     dT = timeStep.timeIncrement
 
@@ -239,6 +250,16 @@ def computeElementsInParallelForExplicit(
     # Plain ndarray views, so the gather bypasses the DofVector entity lookup.
     Un1_plain = Un1.asPlainArray()
     dU_plain = dU.asPlainArray()
+
+    numThreads = getNumberOfWorkerThreads()
+
+    # Many small chunks per thread for load balancing: inelastic elements (e.g. at a damage front) are
+    # more expensive and adjacent in element order.
+    chunk_size = (
+        max(1, len(elements) // (numThreads * _chunksPerThread)) if numThreads > 1 else min(len(elements), 4000)
+    )
+    scatterTemplate, plan = _chunkedGatherPlan(elements, Un1.locations, chunk_size)
+    scatter_P = ScatterDofVector(scatterTemplate, P.locations)
 
     def compute_chunk(plannedChunk) -> float:
         chunkElements, flatIndices, offsets, scatterIndices = plannedChunk
@@ -263,15 +284,6 @@ def computeElementsInParallelForExplicit(
         scatter_P[scatterIndices] = Pe
 
         return chunk_psi
-
-    numThreads = getNumberOfWorkerThreads()
-
-    # Many small chunks per thread for load balancing: inelastic elements (e.g. at a damage front) are
-    # more expensive and adjacent in element order.
-    chunk_size = (
-        max(1, len(elements) // (numThreads * _chunksPerThread)) if numThreads > 1 else min(len(elements), 4000)
-    )
-    plan = _chunkedGatherPlan(elements, Un1.locations, scatter_P.offsetMap, chunk_size)
 
     if numThreads == 1:
         # avoid ThreadPoolExecutor/task dispatch overhead when there is nothing to parallelize

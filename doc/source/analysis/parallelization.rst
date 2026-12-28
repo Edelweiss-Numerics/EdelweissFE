@@ -75,21 +75,81 @@ those variables for the run:
     unset OMP_PROC_BIND OMP_PLACES
     PYTHON_GIL=0 OMP_NUM_THREADS=XX edelweissfe INPUT.inp
 
+What all threads share
+----------------------
+
+On a free-threaded interpreter, the loops over elements and particles run Python code on every core at once, and a
+thread that only *reads* a shared object can slow the others down. Python counts how many references to an object exist
+(a reference: a variable, a list entry or an argument that refers to the object). The count is written whenever a
+reference is taken or given back, and an object all threads use has one count for all of them: the threads take turns
+at it. If the loop does little else per particle, more threads do not make it faster: they wait for each other at the
+count. In this loop, ``dU``, ``timeStep`` and ``locations`` come from the enclosing function, and all threads use them
+for every particle:
+
+.. code-block:: python
+
+    def advance(particles):                                  # slow with many threads
+        for particle in particles:
+            particle.updatePhysicsExplicit(dU[locations[particle]], timeStep.totalTime, timeStep.timeIncrement)
+
+A function that runs on the threads of the pool is called once per chunk of particles (a chunk: consecutive particles
+one thread handles in one go). So it takes what is shared once, before its loop, and works in the loop with objects of
+its own:
+
+.. code-block:: python
+
+    def advance(particles):
+        increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+        for particle, dofs in zip(particles, locations.ofEntities(particles)):
+            particle.updatePhysicsExplicit(increment[dofs], time, dT)
+
+- *Local names.* A variable of the enclosing function, or an attribute such as ``timeStep.totalTime``, is looked up, and
+  its value counted, at every use. The local variables ``time`` and ``dT`` are not.
+- *Many entries of one dictionary.* :meth:`~edelweissfe.numerics.doflocations.DofLocations.ofEntities` looks up the
+  degrees of freedom of a whole chunk in one call. The loop ``for entity in entities: ofEntity[entity]`` counts a
+  reference to the dictionary for every entity, also where ``ofEntity`` is a local name: the exception to the first
+  point.
+- *A view of a shared array.* ``dU.view(np.ndarray)`` is a new array object, which belongs to the thread, on the memory
+  all threads share. Indexing it counts references to the view only.
+- *Functions of a module.* ``np.empty`` is looked up in the module ``np``, and counted, at every use. Methods of an
+  array of the thread (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a
+  module is needed in the loop, a local name for it, taken before the loop, avoids the lookup.
+- *Checks of the input.* They belong before the loop: ``isinstance`` with an abstract base class (e.g. ``Sequence``)
+  looks the class up in a table all threads share.
+
+It matters where a loop does little per entity. It does not matter for work that is done once per chunk, or for
+entities that compute for long: there, choose the version that is easier to read.
+
+.. note::
+
+    The constants in the code of a function, such as the ``:`` in ``values[:, first:last]``, are shared as well. Python
+    exempts them from counting if it loads the code from its compiled ``.pyc`` file, but not if it compiles the source
+    at the start of the run (observed with Python 3.14). So let Python write these files: do not set
+    ``PYTHONDONTWRITEBYTECODE`` for a run from the sources, or compile them before
+    (``python -m compileall edelweissfe``), e.g. where they are mounted read-only into a container. The first run after
+    a change of the source still compiles it.
+
 Thread-local buffers in the element loop
 ----------------------------------------
 
-On a free-threaded interpreter the element loop runs Python code on every core at once, and there
-the cost of *sharing* an object becomes visible: a numpy view keeps a reference to the buffer it
-looks into, so taking one view per element into a single buffer shared by all threads makes every
-core update the same reference count, and they end up passing that one cache line back and forth
-instead of computing. The loop looks parallel and does not scale.
+A single buffer for all elements would be an object all threads share: one view per element into it makes every thread
+write its reference count. And two threads that write to neighbouring numbers of one array pass the piece of memory
+that holds both (a cache line) back and forth.
 
 The explicit element loop therefore gives each chunk of elements buffers of its own -- the gathered
 solution and increment, and a force buffer the elements write into -- and places the finished chunk
 into the shared scatter buffer in a single indexed assignment. Per element, nothing shared is
 touched. The positions each chunk writes to are precomputed once, in
 :func:`~edelweissfe.solvers.base.parallelelementcomputation._chunkedGatherPlan`, and reused for as
-long as the mesh and the degree-of-freedom layout stay the same.
+long as the mesh and the degree-of-freedom layout stay the same. The shared buffer holds the elements alone: in a model
+with particles, whose kernel functions change as they move, a layout that also held the particles would have to be made
+anew in every increment, which costs more than computing the elements.
+
+The particles of a meshfree model need another scheme. A particle in 3D couples some hundred nodes, so a buffer with a
+part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
+thread soon takes longer than the particles themselves.
+:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it
+goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.

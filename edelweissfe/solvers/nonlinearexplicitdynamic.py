@@ -171,8 +171,8 @@ what each may change: Marmot's page "Meshfree Particles", section "The explicit 
    the active domain changed. The internal force of the elements is carried to a new numbering element by element;
    nothing is evaluated again;
 3. **evaluate**: on the new kernel functions, the entities return their internal force, their lumped inertia and
-   damping, their lumped momentum and, when its estimate is due, their critical time step
-   (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia`,
+   damping and, when its estimate is due, their critical time step
+   (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia`,
    :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia`,
    :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`,
    :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`), and with the
@@ -1217,7 +1217,7 @@ class NED(NonlinearSolverBase):
     @performancetiming.timeit("entities with own inertia")
     def _evaluateTheNetForceOnTheNewConnectivity(self, step, timeStep: TimeStep, increment: DofVector):
         """Evaluate, at the configuration just accepted and on the connectivity the entities that carry their own
-        inertia reach now, what the next increment starts from: their internal force, their lumped momentum and their
+        inertia reach now, what the next increment starts from: their internal force and their
         lumped inertia and damping (see :meth:`_takeLumpedOperatorsOfEntitiesWithOwnInertia`), their critical time step
         when its estimate is due
         (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.isDue`), and, with the internal force of the
@@ -1246,22 +1246,19 @@ class NED(NonlinearSolverBase):
         dirichlets = step.actions["dirichlet"].values()
         self.locateConstrainedDofs(dirichlets)
 
-        internalForceOfEntities, momentum = system.assembleInternalForceAndMomentumOfEntitiesWithOwnInertia(
-            self.forEachChunk
-        )
+        self._internalForce += system.assembleInternalForceOfEntitiesWithOwnInertia(self.forEachChunk)
         self._takeLumpedOperatorsOfEntitiesWithOwnInertia(
             system.assembleLumpedMassOfEntitiesWithOwnInertia(self.forEachChunk),
             system.assembleLumpedDampingOfEntitiesWithOwnInertia(self.forEachChunk),
         )
-        self._internalForce += internalForceOfEntities
         self._netForce = self.assembleNetForce(
             self._netForce, self._internalForce, self.collectLoads(step.actions), self._U, increment, timeStep
         )
 
         if timeStep.timeIncrement == 0.0:
-            self._startTheMotionOfEntitiesWithOwnInertia(momentum, dirichlets)
+            self._startTheMotionOfEntitiesWithOwnInertia(dirichlets)
         elif self.options["project-velocity-every-increment"]:
-            self._projectTheVelocityOfEntitiesFromTheirMomentum(momentum)
+            self._projectTheVelocityOfEntitiesFromTheirMomentum()
 
         ids = self.ids_inertiaOfEntities
         self._V[ids[self._Minv[ids] == 0.0]] = 0.0
@@ -1301,7 +1298,7 @@ class NED(NonlinearSolverBase):
         if timeStep.timeIncrement > 0.0 and timeStep.number % self.options["output-frequency"] == 0:
             self.reportEnergyBalance(self._V, timeStep)
 
-    def _startTheMotionOfEntitiesWithOwnInertia(self, momentum: DofVector, dirichlets):
+    def _startTheMotionOfEntitiesWithOwnInertia(self, dirichlets):
         """Start the motion of the entities that carry their own inertia, in the zero increment, once their mass is
         evaluated (see the module documentation, "Entities that carry their own inertia"). The net force of the
         model's state (:meth:`formNetForceOfTheModelsState`) is formed again, now with their mass: the nodes of finite
@@ -1314,8 +1311,6 @@ class NED(NonlinearSolverBase):
 
         Parameters
         ----------
-        momentum
-            The lumped momentum of the entities.
         dirichlets
             The Dirichlet boundary conditions of the step.
         """
@@ -1327,22 +1322,19 @@ class NED(NonlinearSolverBase):
 
         if "nodes" not in self.system.carriersOfTheMotion():
             self._netForce[ids] = evaluatedNetForce
-            self._projectTheVelocityOfEntitiesFromTheirMomentum(momentum)
+            self._projectTheVelocityOfEntitiesFromTheirMomentum()
 
         self._energyAtStepStart = self.energyOfTheModelsState()
 
-    def _projectTheVelocityOfEntitiesFromTheirMomentum(self, momentum: DofVector):
+    def _projectTheVelocityOfEntitiesFromTheirMomentum(self):
         """Project the velocity of the nodes of the entities that carry their own inertia from the entities' lumped
-        momentum, :math:`\\boldsymbol{v} = \\boldsymbol{M}^{-1} \\boldsymbol{p}`, at the degrees of freedom of the
-        second-order fields. A first-order field has no momentum: its rate is the one of the forward Euler update,
-        :math:`\\boldsymbol{C}^{-1} \\boldsymbol{f}_\\mathrm{net}`, and is left as it is.
-
-        Parameters
-        ----------
         momentum
-            The lumped momentum of the entities.
-        """
+        (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia`),
+        :math:`\\boldsymbol{v} = \\boldsymbol{M}^{-1} \\boldsymbol{p}`, at the degrees of freedom of the
+        second-order fields. A first-order field has no momentum: its rate is the one of the forward Euler update,
+        :math:`\\boldsymbol{C}^{-1} \\boldsymbol{f}_\\mathrm{net}`, and is left as it is."""
 
+        momentum = self.system.assembleLumpedMomentumOfEntitiesWithOwnInertia(self.forEachChunk)
         ids = self.ids_inertiaOfEntities
         secondOrder = ids[self._secondOrderMask[ids] != 0.0]
         self._V[secondOrder] = momentum[secondOrder] * self._Minv[secondOrder]
@@ -2739,13 +2731,13 @@ class NED(NonlinearSolverBase):
         """
 
         nDof = self.system.numbering.nDof
-        ids = self.ids_inertiaOfEntities
 
         M = self._inertiaOfTheElements.copy()
         damping = self._dampingOfTheElements.copy()
         if self._inertiaOfEntities is not None:
-            M[ids] = self._inertiaOfEntities[ids]
-            damping[ids] = self._dampingOfEntities[ids]
+            # no node carries both, see _takeLumpedOperatorsOfEntitiesWithOwnInertia
+            M += self._inertiaOfEntities
+            damping += self._dampingOfEntities
 
         # Finiteness before field classification: NaN passes every != 0 and < 0 comparison below.
         if not np.all(np.isfinite(damping)):

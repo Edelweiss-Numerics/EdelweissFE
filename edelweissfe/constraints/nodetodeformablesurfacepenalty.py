@@ -83,7 +83,7 @@ from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.facetcontactgeometry import (
-    closestFacetCandidates,
+    FacetSearch,
     closestFacets,
     cosOfSmoothNormalChangeLimit,
     facetNormalAndMeasure,
@@ -535,7 +535,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             # Clamped closest-point search (no dead zone at facet seams, non-negative weights). Facet,
             # weights, and normal are frozen for the whole increment: the gap is linear in the DOFs.
             nSlavesWithDiscardedHistory = 0
-            candidatesPerSlave = closestFacetCandidates(slaveCoords, facetCoords, self.searchDistance)
+            candidatesPerSlave = FacetSearch(facetCoords).closestFacetCandidates(slaveCoords, self.searchDistance)
             closestFacet, closestWeights, closestDistance = closestFacets(slaveCoords, facetCoords, candidatesPerSlave)
             for s in range(self.nSlaves):
                 bestFacet, bestWeights, bestDistance = int(closestFacet[s]), closestWeights[s], closestDistance[s]

@@ -30,6 +30,7 @@
 import os
 import tempfile
 import unittest
+import unittest.mock
 
 import numpy as np
 import pyvista as pv
@@ -355,6 +356,27 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
         np.testing.assert_array_equal(constraint._frozenBodyNormals, [[0.0, 1.0, 0.0]] * constraint.nPoints)
         self._forces(constraint, np.zeros(constraint.nDof))
         np.testing.assert_allclose(constraint.getGaps(), 5.0, rtol=1e-6)
+
+    def test_search_distance_and_threads_do_not_change_the_assignment_within_reach(self):
+        """The points outside the body's box, widened by the search distance, are not searched, the others in chunks:
+        the points in reach have the triangle an unlimited search of all points in one thread gives them."""
+
+        model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=-0.01, supportXMax=1.0)
+        assigned = {}
+        for threads in ("1", "4"):
+            with unittest.mock.patch.dict(os.environ, {"OMP_NUM_THREADS": threads}):
+                for searchDistance in (None, 0.5):
+                    constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=searchDistance)
+                    assigned[threads, searchDistance] = np.column_stack(
+                        [constraint._frozenBodyNormals, constraint._frozenPlaneOffsets]
+                    )
+        distance = np.maximum(constraint.slave.currentPointCoordinates(model)[:, 0] - 1.0, 0.0)
+        inReach = np.hypot(distance, 0.01) <= 0.5
+        self.assertTrue(inReach.any() and (~inReach).any())
+        for threads in ("1", "4"):
+            np.testing.assert_array_equal(assigned[threads, None], assigned["1", None])
+            np.testing.assert_array_equal(assigned[threads, 0.5][inReach], assigned["1", None][inReach])
+            np.testing.assert_array_equal(assigned[threads, 0.5][~inReach], 0.0)
 
     def test_overhanging_points_are_not_supported_by_an_extended_plane(self):
         """A cube overhanging the support's edge at x = 1, slightly above it: beyond the edge, the top

@@ -787,84 +787,84 @@ def tangentDirections(normal: np.ndarray, first: np.ndarray | None = None) -> np
     return np.array([first, np.cross(normal, first)])
 
 
-def closestFacetCandidates(queryPoints: np.ndarray, facetCoords: list, searchDistance: float | None) -> list:
-    """For each query point, the facets that could possibly be its closest one.
+class FacetSearch:
+    """The facets of a surface, prepared to find the ones that could be the closest to a point: their centroids, in a
+    tree that finds the centroids next to a point without visiting all of them, and their radii (the largest distance
+    of a node of a facet from its centroid).
 
-    Replaces an exhaustive slave x facet sweep with a spatial query, WITHOUT changing which facet
-    is selected. The exhaustive form called the clamped closest-point routine once per
-    slave-facet pair -- 778,000 calls on the anchor pry-out model, measured at 5.98 s per
-    connectivity update, which is why the solver had to be told to search only every few hundred
-    increments.
-
-    The bound that makes this exact: let ``F*`` be the truly closest facet, at point-to-closed-
-    domain distance ``d*``, with centroid ``C*`` and radius ``r*`` (its largest centroid-to-vertex
-    distance). A triangle's centroid lies inside its own closed domain, so the distance to the
-    facet owning the nearest centroid is at most ``d0``, the distance to that centroid -- hence
-    ``d* <= d0``. And ``|x - C*| <= d* + r* <= d0 + rMax``. So every facet that could win, or
-    even tie, has its centroid inside a ball of radius ``d0 + rMax``, and querying that ball
-    cannot miss it.
-
-    Candidates are returned in ascending facet index, so the caller's "first strict minimum"
-    selection picks exactly the facet the exhaustive sweep would have. The result is bit-identical,
-    not merely equivalent.
+    Preparing the facets costs more than one search. Facets that do not move relative to the frame the points are given
+    in, those of a rigid body in the frame of the body, are prepared once and searched in every increment; facets that
+    move are prepared anew for the coordinates they have now. Searching changes nothing here, so several threads may
+    search the same facets at the same time.
 
     Parameters
     ----------
-    queryPoints
-        Current coordinates of the points to be projected, shape ``(nPoints, nDim)``. Slave nodes
-        for the node-based formulation, quadrature points for the integrated one.
     facetCoords
-        Current coordinates of each facet's nodes.
-    searchDistance
-        The caller's cut-off, if any. A facet beyond it is rejected anyway, so the query radius
-        is capped accordingly.
-
-    Returns
-    -------
-    list
-        One ascending list of candidate facet indices per query point.
+        The coordinates of each facet's nodes, ``nFacets x nNodesPerFacet x nDim``; may be empty.
     """
 
-    if not facetCoords:
-        return [[] for _ in range(len(queryPoints))]
+    def __init__(self, facetCoords: np.ndarray | list):
+        self.nFacets = len(facetCoords)
+        if self.nFacets:
+            coordinates = np.asarray(facetCoords, dtype=float)
+            self.centroids = coordinates.mean(axis=1)
+            self.radii = np.linalg.norm(coordinates - self.centroids[:, None, :], axis=2).max(axis=1)
+            self._treeOfCentroids = cKDTree(self.centroids)
 
-    stacked = np.asarray(facetCoords, dtype=float)  # (nFacets, nNodesPerFacet, nDim)
-    centroids = stacked.mean(axis=1)
-    radii = np.linalg.norm(stacked - centroids[:, None, :], axis=2).max(axis=1)
-    rMax = float(radii.max())
+    def closestFacetCandidates(self, queryPoints: np.ndarray, searchDistance: float | None) -> list:
+        """For each query point, the facets that could possibly be its closest one.
 
-    tree = cKDTree(centroids)
-    nearestCentroidDistance, _ = tree.query(queryPoints, k=1)
+        Only these need the exact distance; the closest facet, and every facet as close as it, is always among them.
+        Let :math:`d^*` be the distance of the point :math:`x` to its closest facet, with the centroid :math:`C^*` and
+        the radius :math:`r^*`, and :math:`d_0` the distance of the point to the nearest centroid of all facets. The
+        centroid of a facet lies in the facet, so the closest facet is at most as far as that centroid,
+        :math:`d^* \\le d_0`. Its own centroid is at most its radius farther,
+        :math:`|x - C^*| \\le d^* + r^* \\le d_0 + r_\\mathrm{max}`: it lies in the ball of this radius around the
+        point, whose centroids the tree finds.
 
-    radius = nearestCentroidDistance + rMax
-    if searchDistance is not None:
-        # The caller rejects facets beyond searchDistance; no facet within it has its centroid beyond
-        # searchDistance + rMax.
-        radius = np.minimum(radius, searchDistance + rMax)
+        Parameters
+        ----------
+        queryPoints
+            The points, ``nPoints x nDim``: slave nodes for a node-based contact, quadrature points for an integrated
+            one.
+        searchDistance
+            The distance beyond which the caller rejects a facet; None if it rejects none.
 
-    # A few ulps of margin: a facet that exactly ties sits ON the radius, and rounding must not drop it.
-    radius = radius * (1.0 + 8.0 * np.finfo(float).eps)
+        Returns
+        -------
+        list
+            One list of facet indices per query point, in ascending order: a caller that keeps the first of several
+            equally close facets keeps the same one as a comparison of all facets.
+        """
 
-    ballCandidates = tree.query_ball_point(queryPoints, radius)
+        if not self.nFacets:
+            return [[] for _ in range(len(queryPoints))]
 
-    # The ball uses the global rMax, which is loose on a refined surface. Refine per facet: its closed
-    # domain is at least |x - C_i| - r_i away and d* <= d0, so a facet with |x - C_i| - r_i > d0 can
-    # neither win nor tie. Same ulp margin as above.
-    tolerance = 1.0 + 8.0 * np.finfo(float).eps
+        queryPoints = np.asarray(queryPoints)
+        # A few units of round-off: a facet as close as the closest one sits exactly on the bounds below.
+        roundOffFactor = 1.0 + 8.0 * np.finfo(float).eps
 
-    # Evaluated for all (point, ball candidate) pairs at once, with the same arithmetic per pair as
-    # one point at a time.
-    queryPoints = np.asarray(queryPoints)
-    pointIndices, facetIndices = candidatePairs(ballCandidates)
-    centroidDistances = np.linalg.norm(centroids[facetIndices] - queryPoints[pointIndices], axis=1)
-    surviving = centroidDistances - radii[facetIndices] <= nearestCentroidDistance[pointIndices] * tolerance
-    pointIndices, facetIndices = pointIndices[surviving], facetIndices[surviving]
+        distanceToNearestCentroid, _ = self._treeOfCentroids.query(queryPoints, k=1)
+        largestRadius = self.radii.max()
+        ballRadius = distanceToNearestCentroid + largestRadius
+        if searchDistance is not None:
+            ballRadius = np.minimum(ballRadius, searchDistance + largestRadius)
+        facetsInBall = self._treeOfCentroids.query_ball_point(
+            queryPoints, ballRadius * roundOffFactor, return_sorted=True
+        )
 
-    # Ascending facet index per point; the pairs stay grouped by point.
-    order = np.lexsort((facetIndices, pointIndices))
-    survivingFacets = facetIndices[order].tolist()
-    ends = np.cumsum(np.bincount(pointIndices, minlength=len(queryPoints))).tolist()
-    return [survivingFacets[first:end] for first, end in zip([0] + ends[:-1], ends)]
+        # The ball takes the radius of the largest facet. With its own radius, a facet is at least |x - C| - r away: one
+        # for which this is more than d_0 is not the closest. Evaluated for all pairs of a point and a facet at once.
+        pointIndices, facetIndices = candidatePairs(facetsInBall)
+        distancesToCentroids = np.linalg.norm(self.centroids[facetIndices] - queryPoints[pointIndices], axis=1)
+        smallestDistances = distancesToCentroids - self.radii[facetIndices]
+        isCandidate = smallestDistances <= distanceToNearestCentroid[pointIndices] * roundOffFactor
+        pointIndices, facetIndices = pointIndices[isCandidate], facetIndices[isCandidate]
+
+        # The pairs that are left are still ordered by point and, per point, by facet index.
+        candidates = facetIndices.tolist()
+        ends = np.cumsum(np.bincount(pointIndices, minlength=len(queryPoints))).tolist()
+        return [candidates[first:end] for first, end in zip([0] + ends[:-1], ends)]
 
 
 def candidatePairs(candidatesPerPoint: list) -> tuple[np.ndarray, np.ndarray]:
@@ -873,7 +873,7 @@ def candidatePairs(candidatesPerPoint: list) -> tuple[np.ndarray, np.ndarray]:
     Parameters
     ----------
     candidatesPerPoint
-        One list of candidate facet indices per point, as :func:`closestFacetCandidates` returns.
+        One list of candidate facet indices per point, as :meth:`FacetSearch.closestFacetCandidates` returns.
 
     Returns
     -------
@@ -935,7 +935,7 @@ def closestFacets(
     facetCoords
         Current coordinates of each facet's nodes, all of the same shape.
     candidatesPerPoint
-        One list of candidate facet indices per point, see :func:`closestFacetCandidates`.
+        One list of candidate facet indices per point, see :meth:`FacetSearch.closestFacetCandidates`.
 
     Returns
     -------
