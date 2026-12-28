@@ -816,8 +816,9 @@ class FacetSearch:
 
         Only these need the exact distance; the closest facet, and every facet as close as it, is always among them.
         Let :math:`d^*` be the distance of the point :math:`x` to its closest facet, with the centroid :math:`C^*` and
-        the radius :math:`r^*`. The centroid of a facet lies in the facet, so the closest facet is at most as far as
-        the nearest centroid, :math:`d^* \\le d_0`. Its own centroid is at most its radius farther,
+        the radius :math:`r^*`, and :math:`d_0` the distance of the point to the nearest centroid of all facets. The
+        centroid of a facet lies in the facet, so the closest facet is at most as far as that centroid,
+        :math:`d^* \\le d_0`. Its own centroid is at most its radius farther,
         :math:`|x - C^*| \\le d^* + r^* \\le d_0 + r_\\mathrm{max}`: it lies in the ball of this radius around the
         point, whose centroids the tree finds.
 
@@ -841,26 +842,27 @@ class FacetSearch:
 
         queryPoints = np.asarray(queryPoints)
         # A few units of round-off: a facet as close as the closest one sits exactly on the bounds below.
-        withRoundOff = 1.0 + 8.0 * np.finfo(float).eps
+        roundOffFactor = 1.0 + 8.0 * np.finfo(float).eps
 
         distanceToNearestCentroid, _ = self._treeOfCentroids.query(queryPoints, k=1)
         largestRadius = self.radii.max()
         ballRadius = distanceToNearestCentroid + largestRadius
         if searchDistance is not None:
             ballRadius = np.minimum(ballRadius, searchDistance + largestRadius)
-        facetsInBall = self._treeOfCentroids.query_ball_point(queryPoints, ballRadius * withRoundOff)
+        facetsInBall = self._treeOfCentroids.query_ball_point(
+            queryPoints, ballRadius * roundOffFactor, return_sorted=True
+        )
 
         # The ball takes the radius of the largest facet. With its own radius, a facet is at least |x - C| - r away: one
         # for which this is more than d_0 is not the closest. Evaluated for all pairs of a point and a facet at once.
         pointIndices, facetIndices = candidatePairs(facetsInBall)
         distancesToCentroids = np.linalg.norm(self.centroids[facetIndices] - queryPoints[pointIndices], axis=1)
         smallestDistances = distancesToCentroids - self.radii[facetIndices]
-        isCandidate = smallestDistances <= distanceToNearestCentroid[pointIndices] * withRoundOff
+        isCandidate = smallestDistances <= distanceToNearestCentroid[pointIndices] * roundOffFactor
         pointIndices, facetIndices = pointIndices[isCandidate], facetIndices[isCandidate]
 
-        # Ascending facet index per point; the pairs stay grouped by point.
-        order = np.lexsort((facetIndices, pointIndices))
-        candidates = facetIndices[order].tolist()
+        # The pairs that are left are still ordered by point and, per point, by facet index.
+        candidates = facetIndices.tolist()
         ends = np.cumsum(np.bincount(pointIndices, minlength=len(queryPoints))).tolist()
         return [candidates[first:end] for first, end in zip([0] + ends[:-1], ends)]
 

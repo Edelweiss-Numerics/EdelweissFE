@@ -381,9 +381,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._bodyNormalsOfLocated = self._frozenBodyNormals[located]
         self._planeOffsetsOfLocated = self._frozenPlaneOffsets[located]
         self._areasOfLocated = self.slave.areas[located]
-        self._slaveDofsOfLocated = [
-            dofsOfNodes(self.slave.interpolationOfLocatedPoint(k)[0], self.nDim) for k in range(len(located))
-        ]
+        self._slaveDofsOfLocated = None
 
         # A point that lost its triangle has no gap and no force: reset them, so that getGaps() and the pressures do
         # not keep their last values.
@@ -540,10 +538,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
     def localEntriesOfBlock(self) -> tuple[np.ndarray, np.ndarray]:
         """The RP block, then per located contact point its block over its slave degrees of freedom and their coupling
         with the RP, see :mod:`~edelweissfe.constraints.base.rigidbodycontactstiffness`."""
-        return rigidBodyContactLocalEntries(np.arange(self.nSlaveDof, self.nDof), self._slaveDofsOfLocated)
+        return rigidBodyContactLocalEntries(np.arange(self.nSlaveDof, self.nDof), self._slaveDofsOfLocatedPoints())
+
+    def _slaveDofsOfLocatedPoints(self) -> list[np.ndarray]:
+        """The slave degrees of freedom of each located point, as indices into the block. They are collected, point by
+        point, when the stiffness first needs them after an update of the connectivity; an explicit analysis never
+        does."""
+
+        if self._slaveDofsOfLocated is None:
+            self._slaveDofsOfLocated = [
+                dofsOfNodes(self.slave.interpolationOfLocatedPoint(k)[0], self.nDim)
+                for k in range(len(self._locatedPoints))
+            ]
+        return self._slaveDofsOfLocated
 
     def shapeBlock(self, values: np.ndarray) -> RigidBodyContactStiffnessView:
-        return RigidBodyContactStiffnessView(values, self.rpDofCount, [len(dofs) for dofs in self._slaveDofsOfLocated])
+        return RigidBodyContactStiffnessView(
+            values, self.rpDofCount, [len(dofs) for dofs in self._slaveDofsOfLocatedPoints()]
+        )
 
     def computeKernels(
         self,
