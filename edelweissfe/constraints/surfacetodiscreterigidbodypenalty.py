@@ -80,8 +80,8 @@ from edelweissfe.rigidbodies.discreterigidbody import DiscreteRigidBody
 from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.facetcontactgeometry import (
+    FacetSearch,
     candidatePairs,
-    closestFacetCandidates,
     facetClosestPoints,
     rowDot,
 )
@@ -265,6 +265,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         # Validates the rigid surface (closed, triangles only, no zero-area triangles).
         self._rigidTriangles, self._rigidTriangleNormals = rigidBody.referenceTriangles()
+        #: The contact points are searched in the frame of the body, where its triangles never move: they are prepared
+        #: for the search once.
+        self._rigidTriangleSearch = FacetSearch(self._rigidTriangles)
 
         refusePointsMadeForAnotherKindOfModel(contactPoints, model, name)
         self.slave = contactPoints
@@ -453,7 +456,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The index of the triangle of each point, -1 if none is within the search distance.
         """
 
-        candidatesPerPoint = closestFacetCandidates(bodyFramePoints, list(self._rigidTriangles), self.searchDistance)
+        candidatesPerPoint = self._rigidTriangleSearch.closestFacetCandidates(bodyFramePoints, self.searchDistance)
 
         # Beyond an edge or a vertex, several triangles share the same closest point; the one whose plane
         # the point lies farthest in front of measures the gap correctly.

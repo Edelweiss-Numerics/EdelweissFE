@@ -119,8 +119,8 @@ from edelweissfe.solvers.base.criticaltimestep import NextIncrement
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.facetcontactgeometry import (
     FacetedSurface,
+    FacetSearch,
     carriedWithTheFacets,
-    closestFacetCandidates,
     closestFacets,
     facetNormalAndMeasure,
     rowDot,
@@ -1453,13 +1453,14 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         # search distance.
         searchedAtAnyDepth = wasInContact | firstSearch
         candidatesOfPoint = [None] * self.nPoints
+        facetSearch = FacetSearch(facetCoords)
         for points, searchDistance in (
             (np.flatnonzero(searchedAtAnyDepth), None),
             (np.flatnonzero(~searchedAtAnyDepth), self.searchDistance),
         ):
             if len(points):
                 for point, candidates in zip(
-                    points, closestFacetCandidates(coordinatesOfPoint[points], facetCoords, searchDistance)
+                    points, facetSearch.closestFacetCandidates(coordinatesOfPoint[points], searchDistance)
                 ):
                     candidatesOfPoint[point] = candidates
         closestFacet, weights, distance = closestFacets(coordinatesOfPoint, facetCoords, candidatesOfPoint)
@@ -1570,7 +1571,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             The facet each point was paired with.
         candidatesOfPoints
             The candidate facets of each point, see
-            :func:`~edelweissfe.utils.facetcontactgeometry.closestFacetCandidates`.
+            :meth:`~edelweissfe.utils.facetcontactgeometry.FacetSearch.closestFacetCandidates`.
         coordinatesOfFacet
             The coordinates of all master facets.
         normalOfFacet
@@ -1768,7 +1769,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         closestFacet, weights, distance = closestFacets(
             coordinatesOfPoint,
             facetCoords,
-            closestFacetCandidates(coordinatesOfPoint, facetCoords, self.searchDistance),
+            FacetSearch(facetCoords).closestFacetCandidates(coordinatesOfPoint, self.searchDistance),
         )
         tied = closestFacet >= 0
         if self.searchDistance is not None:
@@ -2194,7 +2195,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         if not len(referencePoints):
             return np.zeros(0, dtype=np.intp), np.zeros((0, self._masterNodesOfFacet.shape[1]))
         facets, weights, _ = closestFacets(
-            referencePoints, facetCoords, closestFacetCandidates(referencePoints, facetCoords, None)
+            referencePoints, facetCoords, FacetSearch(facetCoords).closestFacetCandidates(referencePoints, None)
         )
         return facets, weights
 

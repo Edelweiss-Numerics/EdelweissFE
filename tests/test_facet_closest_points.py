@@ -51,7 +51,7 @@ import pytest
 import pyvista as pv
 
 from edelweissfe.utils.facetcontactgeometry import (
-    closestFacetCandidates,
+    FacetSearch,
     closestFacets,
     line2ClosestPoint,
     line2ClosestPoints,
@@ -354,7 +354,7 @@ def test_closest_facets_selects_the_first_strict_minimum(searchDistance):
         ]
     )
 
-    candidatesPerPoint = closestFacetCandidates(queryPoints, facetCoords, searchDistance)
+    candidatesPerPoint = FacetSearch(facetCoords).closestFacetCandidates(queryPoints, searchDistance)
     assert candidatesPerPoint == _closestFacetCandidatesScalar(queryPoints, facetCoords, searchDistance)
 
     closestFacet, closestWeights, closestDistance = closestFacets(queryPoints, facetCoords, candidatesPerPoint)
@@ -372,7 +372,7 @@ def test_closest_facets_in_2d_and_without_candidates():
     rng = np.random.default_rng(5)
     facetCoords = list(rng.standard_normal((50, 2, 2)))
     queryPoints = rng.uniform(-3.0, 3.0, (500, 2))
-    candidatesPerPoint = closestFacetCandidates(queryPoints, facetCoords, None)
+    candidatesPerPoint = FacetSearch(facetCoords).closestFacetCandidates(queryPoints, None)
     candidatesPerPoint[0] = []
 
     closestFacet, closestWeights, closestDistance = closestFacets(queryPoints, facetCoords, candidatesPerPoint)

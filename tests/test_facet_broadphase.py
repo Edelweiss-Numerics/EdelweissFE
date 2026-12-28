@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 
 from edelweissfe.utils.facetcontactgeometry import (
-    closestFacetCandidates,
+    FacetSearch,
     tria3ClosestPoint,
     tria3ClosestPoints,
 )
@@ -82,7 +82,7 @@ def _selectViaBroadphase(queryPoints: np.ndarray, facetCoords: list, searchDista
     """The same selection, restricted to the broadphase's candidates -- i.e. what the constraints
     actually do."""
 
-    candidatesPerPoint = closestFacetCandidates(queryPoints, facetCoords, searchDistance)
+    candidatesPerPoint = FacetSearch(facetCoords).closestFacetCandidates(queryPoints, searchDistance)
     return [
         _firstStrictMinimum(distanceToFacet, candidates, searchDistance)
         for distanceToFacet, candidates in zip(_distancesToEveryFacet(queryPoints, facetCoords), candidatesPerPoint)
@@ -160,7 +160,7 @@ def test_a_tie_keeps_every_tied_facet(gradedSurface):
     # exactly the same distance.
     queryPoints = np.array([[4.0, 4.0, 1.0]])
 
-    candidates = closestFacetCandidates(queryPoints, gradedSurface, None)[0]
+    candidates = FacetSearch(gradedSurface).closestFacetCandidates(queryPoints, None)[0]
 
     distances = np.array([tria3ClosestPoint(queryPoints[0], *gradedSurface[i])[1] for i in candidates])
     tied = [
@@ -185,7 +185,7 @@ def test_the_prune_actually_prunes(gradedSurface):
         )
     )
 
-    candidates = closestFacetCandidates(queryPoints, gradedSurface, None)
+    candidates = FacetSearch(gradedSurface).closestFacetCandidates(queryPoints, None)
     meanCandidates = np.mean([len(c) for c in candidates])
 
     # Over the fine patch, whose facets are 8x smaller than the coarse ones sizing the ball.
@@ -193,4 +193,4 @@ def test_the_prune_actually_prunes(gradedSurface):
 
 
 def test_an_empty_surface_yields_no_candidates():
-    assert closestFacetCandidates(np.zeros((3, 3)), [], None) == [[], [], []]
+    assert FacetSearch([]).closestFacetCandidates(np.zeros((3, 3)), None) == [[], [], []]
