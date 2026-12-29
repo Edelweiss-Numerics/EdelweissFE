@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" role="img" aria-label="The end of a master surface in 2D and the four regions for a contact point: over the master, its extension of length 0.1 h past the boundary, beyond the master, and beside the master.">
+<title>The end of a master surface in 2D and the four regions for a contact point: over the master, its extension of length 0.1 h past the boundary, beyond the master, and beside the master.</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/></marker></defs>
+<rect x="0" y="0" width="860" height="400" fill="#ffffff"/>
+<rect x="20" y="30" width="410" height="160" fill="#dbeefe"/>
+<rect x="20" y="190" width="410" height="190" fill="#d0d7de"/>
+<rect x="430" y="30" width="110" height="350" fill="#a8d1fb"/>
+<rect x="540" y="30" width="300" height="260" fill="#dafbe1"/>
+<rect x="540" y="290" width="300" height="90" fill="#ffebe9"/>
+<line x1="20" y1="190" x2="430" y2="190" stroke="#1f2328" stroke-width="4"/>
+<line x1="430" y1="190" x2="540" y2="190" stroke="#1f2328" stroke-width="3" stroke-dasharray="7 5"/>
+<line x1="540" y1="190" x2="840" y2="190" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="540" y1="290" x2="840" y2="290" stroke="#8c959f" stroke-width="1.2"/>
+<circle cx="150" cy="190" r="5.5" fill="#1f2328"/>
+<circle cx="430" cy="190" r="5.5" fill="#1f2328"/>
+<line x1="150" y1="168" x2="430" y2="168" stroke="#1f2328" stroke-width="1.3" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="290" y="161" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#1f2328" text-anchor="middle" >last facet, size h</text>
+<line x1="430" y1="168" x2="540" y2="168" stroke="#1f2328" stroke-width="1.3" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="485.0" y="161" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#1f2328" text-anchor="middle" >0.1 h</text>
+<line x1="558" y1="190" x2="558" y2="290" stroke="#1f2328" stroke-width="1.3" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="568" y="245.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#1f2328" text-anchor="start" >0.1 h</text>
+<line x1="70" y1="190" x2="70" y2="135" stroke="#1f2328" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="82" y="148" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="start" >normal</text>
+<line x1="430" y1="190" x2="478" y2="190" stroke="#cf222e" stroke-width="2.4" marker-end="url(#r)"/>
+<text x="460" y="210" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#cf222e" text-anchor="middle" >&#957;</text>
+<text x="225" y="58" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle" >over the master</text>
+<text x="225" y="78" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >outside: approaching</text>
+<text x="225" y="255" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle" >master body</text>
+<text x="225" y="277" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >inside: in contact, or found inside</text>
+<text x="225" y="294" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >if not seen outside before</text>
+<text x="485.0" y="58" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle" >extension</text>
+<text x="485.0" y="78" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >as over the</text>
+<text x="485.0" y="94" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >master</text>
+<text x="690" y="58" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle" >beyond the master</text>
+<text x="690" y="78" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >not paired, seen outside:</text>
+<text x="690" y="94" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >back over the master, in contact</text>
+<text x="690" y="325" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f2328" text-anchor="middle" >beside the master</text>
+<text x="690" y="345" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >not paired, not seen outside:</text>
+<text x="690" y="361" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#1f2328" text-anchor="middle" >back over the master, found inside</text>
+</svg>

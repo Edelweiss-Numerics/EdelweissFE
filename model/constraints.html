@@ -1809,19 +1809,23 @@ mechanism, the measurements, and why no choice of nodal weights can repair it ar
 basis, so the two constraints agree to 13 digits and there is nothing to gain – but on
 <strong>non-matching</strong> meshes the integrated formulation is a substantial improvement at any element
 order, linear included, as the figure in <a class="reference internal" href="../theory/contact.html#integrated-contact"><span class="std std-ref">Integrated contact: distributing with the parent face’s basis</span></a> shows.</p>
-<p>The constraint is one contact for every kind of contact point (<a class="reference internal" href="../theory/contact.html#contact-one-constraint"><span class="std std-ref">One contact for every kind of contact point</span></a>): the
-quadrature points of the slave facets (<code class="docutils literal notranslate"><span class="pre">contactPoints=quadraturePoints</span></code>, the default) and the slave
-nodes, each standing for its tributary area (<code class="docutils literal notranslate"><span class="pre">contactPoints=nodes</span></code>). Points that approach the master within
-<code class="docutils literal notranslate"><span class="pre">searchDistance</span></code> are paired with it; a point found inside without having been seen approaching gets no force, is
-reported, and counts as found inside until it is seen outside again. A point in contact slides from facet to facet,
-but not across a convex crease; in every update it walks over the master until its facet no longer changes, so that
-an update repeated at the same configuration, as a resumed run repeats one, pairs it the same. The master may have
-corners: at its creases – a crest, a re-entrant root – the gap is the distance to the crease, signed by its
-pseudonormal (<a class="reference internal" href="../theory/contact.html#contact-corners"><span class="std std-ref">Corners of the master: creases, the signed distance and the pseudonormal</span></a>). A new mesh of the master keeps what the pairing learnt about the points;
-regenerated contact points are paired as at the first update. An overlap at the start within <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code> (a
-deeper one is found inside, and reported) is either an interference fit, pushed apart at once or
-over <code class="docutils literal notranslate"><span class="pre">initialOverlapRampTime</span></code> (<code class="docutils literal notranslate"><span class="pre">initialOverlap=pushApart</span></code>, the default), or an error of the geometry, such as flat
-faces in a curved hole, kept as the stress-free state (<code class="docutils literal notranslate"><span class="pre">initialOverlap=adjust</span></code>; <a class="reference internal" href="../theory/contact.html#contact-initial-overlap"><span class="std std-ref">An initial overlap</span></a>).</p>
+<p>The constraint is one contact for every kind of contact point (<a class="reference internal" href="../theory/contact.html#contact-one-constraint"><span class="std std-ref">One contact for every kind of contact point</span></a>): the quadrature points of
+the slave facets (<code class="docutils literal notranslate"><span class="pre">contactPoints=quadraturePoints</span></code>, the default) and the slave nodes, each standing for its tributary
+area (<code class="docutils literal notranslate"><span class="pre">contactPoints=nodes</span></code>). Points that approach the master within <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code> are paired with it; a point
+found inside without having been seen approaching gets no force, is reported, and counts as found inside until it is
+seen outside again. A point that has slid past the edge of the master by more than a tenth of the size of the facet
+there – the contact facet, not the element – is not paired. It enters contact when it comes back over the master,
+unless at the update before it was farther away than <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code>, or deeper below the surface than this tenth;
+then it is found inside (<a class="reference internal" href="../theory/contact.html#contact-corners"><span class="std std-ref">Corners of the master: creases, the signed distance and the pseudonormal</span></a>). The contact does not conserve the energy when points cross the edge
+of the master, which is reported once: let the master surface go on farther than the bodies slide. A point in contact
+slides from facet to facet, but not across a convex crease; in every update it walks over the master until its facet no
+longer changes, so that an update repeated at the same configuration, as a resumed run repeats one, pairs it the same.
+The master may have corners: at its creases – a crest, a re-entrant root – the gap is the distance to the crease,
+signed by its pseudonormal (<a class="reference internal" href="../theory/contact.html#contact-corners"><span class="std std-ref">Corners of the master: creases, the signed distance and the pseudonormal</span></a>). A new mesh of the master keeps what the pairing learnt about the
+points; regenerated contact points are paired as at the first update. An overlap at the start within <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code>
+(a deeper one is found inside, and reported) is either an interference fit, pushed apart at once or over
+<code class="docutils literal notranslate"><span class="pre">initialOverlapRampTime</span></code> (<code class="docutils literal notranslate"><span class="pre">initialOverlap=pushApart</span></code>, the default), or an error of the geometry, such as flat faces
+in a curved hole, kept as the stress-free state (<code class="docutils literal notranslate"><span class="pre">initialOverlap=adjust</span></code>; <a class="reference internal" href="../theory/contact.html#contact-initial-overlap"><span class="std std-ref">An initial overlap</span></a>).</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">type=tied</span></code> the constraint ties its points to the master surface instead (<a class="reference internal" href="../theory/contact.html#contact-tie"><span class="std std-ref">A tie: contact that never opens and never slides</span></a>). Mind the two
 <code class="docutils literal notranslate"><span class="pre">type=</span></code>: here it is the law of <code class="docutils literal notranslate"><span class="pre">surfaceToDeformableSurfacePenalty</span></code> (<code class="docutils literal notranslate"><span class="pre">linear</span></code>, <code class="docutils literal notranslate"><span class="pre">quadratic</span></code> or <code class="docutils literal notranslate"><span class="pre">tied</span></code>), while
 <code class="docutils literal notranslate"><span class="pre">*constraint,</span> <span class="pre">type=tie</span></code> is a different constraint, the tie by elimination below. With <code class="docutils literal notranslate"><span class="pre">type=tied</span></code>, each point within

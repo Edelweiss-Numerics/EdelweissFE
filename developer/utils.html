@@ -195,6 +195,9 @@
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit"><code class="docutils literal notranslate"><span class="pre">cosOfSmoothNormalChangeLimit</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface"><code class="docutils literal notranslate"><span class="pre">FacetedSurface</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.acrossAConvexCrease"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.acrossAConvexCrease()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.beyondTheExtension()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.closestFeatures"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.closestFeatures()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.extensionLength()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.features"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.features()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.gapsAndGradients()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet"><code class="docutils literal notranslate"><span class="pre">FacetedSurface.patchOfFacet()</span></code></a></li>
@@ -1364,9 +1367,10 @@ tiling.</p>
 <p>A surface that is not closed has a <strong>boundary</strong>: the edges met by one facet only (in 3D), the vertices met by one
 segment (in 2D). A surface that ends does not say what lies beyond it, and the ring of facets around a vertex on
 its boundary is incomplete, so that the vertex’s pseudonormal does not tell the side either. Beyond its boundary,
-the surface is taken to go on as it ends: in the plane of its last facet, and a crease that ends on the boundary
-goes on along its last edge – that vertex takes the pseudonormal of the edge. No other feature on the boundary is
-a crease.</p>
+the surface is taken to go on as it ends, for a short way, its <em>extension</em> (<a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength"><code class="xref py py-meth docutils literal notranslate"><span class="pre">extensionLength()</span></code></a>): in the plane
+of its last facet, and a crease that ends on the boundary goes on along its last edge – that vertex takes the
+pseudonormal of the edge. No other feature on the boundary is a crease. A point beyond the extension
+(<a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension"><code class="xref py py-meth docutils literal notranslate"><span class="pre">beyondTheExtension()</span></code></a>) has no surface under it.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>nodesOfFacet</strong> (<em>ndarray</em>) – The vertices of each facet, as indices into the nodes of the surface, shape <code class="docutils literal notranslate"><span class="pre">(nFacets,</span> <span class="pre">3)</span></code> (Tria3) or
@@ -1380,13 +1384,22 @@ makes them.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.acrossAConvexCrease" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.acrossAConvexCrease"><code class="xref py py-obj docutils literal notranslate"><span class="pre">acrossAConvexCrease</span></code></a>(fromFacets, toFacets, ...)</p></td>
 <td><p>Whether going from one facet to another crosses a convex crease of the surface: their normals differ by more than <a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit" title="edelweissfe.utils.facetcontactgeometry.cosOfSmoothNormalChangeLimit"><code class="xref py py-data docutils literal notranslate"><span class="pre">cosOfSmoothNormalChangeLimit</span></code></a> allows, and the second facet lies behind the plane of the first (its centroid does) -- the surface turns away, as from the top of a block to its side, or from one side of a thin body to the other.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.features" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">features</span></code></a>(coordinatesOfFacet, normalOfFacet)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension"><code class="xref py py-obj docutils literal notranslate"><span class="pre">beyondTheExtension</span></code></a>(points, facets, weights, ...)</p></td>
+<td><p>Whether points lie beyond the boundary of the surface, farther than its extension there: the closest point <span class="math notranslate nohighlight">\(\boldsymbol{x}_c\)</span> lies on the boundary (on an edge met by one facet only, or at a vertex of such an edge), and</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.closestFeatures" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.closestFeatures"><code class="xref py py-obj docutils literal notranslate"><span class="pre">closestFeatures</span></code></a>(facets, weights)</p></td>
+<td><p>The features the closest points of points in their facets lie on: a vertex, where all weights but one are zero, or an edge (3D), where one weight is zero; elsewhere the closest point lies inside its facet.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength"><code class="xref py py-obj docutils literal notranslate"><span class="pre">extensionLength</span></code></a>(facets, coordinatesOfFacet)</p></td>
+<td><p>How far the surface goes on beyond its boundary at facets on it: <code class="xref py py-data docutils literal notranslate"><span class="pre">relativeExtensionBeyondTheBoundary</span></code> times the size of the facet (<code class="xref py py-func docutils literal notranslate"><span class="pre">facetSize()</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.features" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">features</span></code></a>(coordinatesOfFacet, normalOfFacet)</p></td>
 <td><p>The pseudonormals of the edges and the vertices, and which of them lie on a crease, in the configuration given.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients"><code class="xref py py-obj docutils literal notranslate"><span class="pre">gapsAndGradients</span></code></a>(points, facets, weights, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients"><code class="xref py py-obj docutils literal notranslate"><span class="pre">gapsAndGradients</span></code></a>(points, facets, weights, ...)</p></td>
 <td><p>The gaps of points to the closest points of their facets, negative inside the body, and their gradients with respect to the points.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">patchOfFacet</span></code></a>(facet)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">patchOfFacet</span></code></a>(facet)</p></td>
 <td><p>The facets that share a vertex with a facet, the facet itself included -- one ring of facets around it, the facets a point on it slides onto first.</p></td>
 </tr>
 </tbody>
@@ -1410,6 +1423,86 @@ front of the plane of the first.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>True for the pairs across a convex crease.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension">
+<span class="sig-name descname"><span class="pre">beyondTheExtension</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">facets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinatesOfFacet</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/facetcontactgeometry.html#FacetedSurface.beyondTheExtension"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension" title="Link to this definition"></a></dt>
+<dd><p>Whether points lie beyond the boundary of the surface, farther than its extension there: the closest point
+<span class="math notranslate nohighlight">\(\boldsymbol{x}_c\)</span> lies on the boundary (on an edge met by one facet only, or at a vertex of such an
+edge), and</p>
+<div class="math notranslate nohighlight">
+\[e = \max_s \, (\boldsymbol{x} - \boldsymbol{x}_c) \cdot \boldsymbol{\nu}_s &gt; 0.1 \, h ,\]</div>
+<p>with the length of the extension on the right-hand side (<a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength"><code class="xref py py-meth docutils literal notranslate"><span class="pre">extensionLength()</span></code></a>). <span class="math notranslate nohighlight">\(e\)</span> is the distance
+across the boundary: <span class="math notranslate nohighlight">\(\boldsymbol{\nu}_s\)</span> is the unit vector in the plane of the facet, normal to its
+side <span class="math notranslate nohighlight">\(s\)</span> on the boundary and pointing away from the facet, and <span class="math notranslate nohighlight">\(s\)</span> runs over the boundary sides that
+meet in the closest feature, one at an edge, more at a vertex. A point beside a crease that ends on the boundary
+is far from the surface, but not across its boundary.</p>
+<p>A surface that ends does not say what lies beyond it. <a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGradients"><code class="xref py py-meth docutils literal notranslate"><span class="pre">gapsAndGradients()</span></code></a> takes it to go on in the plane
+of its last facet, which keeps the contact of a point that rests on the boundary, or slides a little past it.
+A point farther out has no surface under it: measured along the plane of the last facet, its gap is that to a
+surface that is not there, and the forces of its spring act on the nodes of the boundary, with a lever as long
+as the point is far.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> (<em>ndarray</em>) – The points, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,</span> <span class="pre">nDim)</span></code>.</p></li>
+<li><p><strong>facets</strong> (<em>ndarray</em>) – The facet of each point, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,)</span></code>.</p></li>
+<li><p><strong>weights</strong> (<em>ndarray</em>) – The weights of the closest point of each point in its facet, as <code class="xref py py-func docutils literal notranslate"><span class="pre">closestFacets()</span></code> returns them.</p></li>
+<li><p><strong>coordinatesOfFacet</strong> (<em>ndarray</em>) – The node coordinates of all facets, shape <code class="docutils literal notranslate"><span class="pre">(nFacets,</span> <span class="pre">nVerticesPerFacet,</span> <span class="pre">nDim)</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Whether each point lies beyond the extension, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,)</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.utils.facetcontactgeometry.FacetedSurface.closestFeatures">
+<span class="sig-name descname"><span class="pre">closestFeatures</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">facets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/facetcontactgeometry.html#FacetedSurface.closestFeatures"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.closestFeatures" title="Link to this definition"></a></dt>
+<dd><p>The features the closest points of points in their facets lie on: a vertex, where all weights but one are
+zero, or an edge (3D), where one weight is zero; elsewhere the closest point lies inside its facet.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>facets</strong> (<em>ndarray</em>) – The facet of each point, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,)</span></code>.</p></li>
+<li><p><strong>weights</strong> (<em>ndarray</em>) – The weights of the closest point of each point in its facet, as <code class="xref py py-func docutils literal notranslate"><span class="pre">closestFacets()</span></code> returns them: an
+exact zero marks a closest point on the facet’s boundary.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Whether the closest point lies at a vertex (nPairs,), the vertex of each of those, whether it lies on an
+edge (nPairs,), and the edge of each of those.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength">
+<span class="sig-name descname"><span class="pre">extensionLength</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">facets</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinatesOfFacet</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/utils/facetcontactgeometry.html#FacetedSurface.extensionLength"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.extensionLength" title="Link to this definition"></a></dt>
+<dd><p>How far the surface goes on beyond its boundary at facets on it:
+<code class="xref py py-data docutils literal notranslate"><span class="pre">relativeExtensionBeyondTheBoundary</span></code> times the size of the facet (<code class="xref py py-func docutils literal notranslate"><span class="pre">facetSize()</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>facets</strong> (<em>ndarray</em>) – The facets, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,)</span></code>.</p></li>
+<li><p><strong>coordinatesOfFacet</strong> (<em>ndarray</em>) – The node coordinates of all facets, shape <code class="docutils literal notranslate"><span class="pre">(nFacets,</span> <span class="pre">nVerticesPerFacet,</span> <span class="pre">nDim)</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The lengths, shape <code class="docutils literal notranslate"><span class="pre">(nPairs,)</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>numpy.ndarray</p>
@@ -1461,7 +1554,8 @@ closer to the feature than <span class="math notranslate nohighlight">\(\sqrt{\e
 precision: the gradient is the unit pseudonormal.</p></li>
 <li><p>Everywhere else – inside the facet, on a seam of a smooth surface, on the boundary of a surface that ends
 where no crease ends – the distance along the facet’s normal, and the normal as its gradient: beyond its
-boundary, the surface goes on in the plane of its last facet.</p></li>
+boundary, the surface goes on in the plane of its last facet, here without an end: a point beyond its
+extension (<a class="reference internal" href="#edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension" title="edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension"><code class="xref py py-meth docutils literal notranslate"><span class="pre">beyondTheExtension()</span></code></a>) is the caller’s to leave out.</p></li>
 </ul>
 <p>The gap is continuous where the closest point keeps its rule, but not where the rule changes: on a closed
 surface (or across interior features of an open one), where the closest point moves from a crease onto a feature

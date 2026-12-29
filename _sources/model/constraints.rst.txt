@@ -261,19 +261,23 @@ basis, so the two constraints agree to 13 digits and there is nothing to gain --
 **non-matching** meshes the integrated formulation is a substantial improvement at any element
 order, linear included, as the figure in :ref:`integrated-contact` shows.
 
-The constraint is one contact for every kind of contact point (:ref:`contact-one-constraint`): the
-quadrature points of the slave facets (``contactPoints=quadraturePoints``, the default) and the slave
-nodes, each standing for its tributary area (``contactPoints=nodes``). Points that approach the master within
-``searchDistance`` are paired with it; a point found inside without having been seen approaching gets no force, is
-reported, and counts as found inside until it is seen outside again. A point in contact slides from facet to facet,
-but not across a convex crease; in every update it walks over the master until its facet no longer changes, so that
-an update repeated at the same configuration, as a resumed run repeats one, pairs it the same. The master may have
-corners: at its creases -- a crest, a re-entrant root -- the gap is the distance to the crease, signed by its
-pseudonormal (:ref:`contact-corners`). A new mesh of the master keeps what the pairing learnt about the points;
-regenerated contact points are paired as at the first update. An overlap at the start within ``searchDistance`` (a
-deeper one is found inside, and reported) is either an interference fit, pushed apart at once or
-over ``initialOverlapRampTime`` (``initialOverlap=pushApart``, the default), or an error of the geometry, such as flat
-faces in a curved hole, kept as the stress-free state (``initialOverlap=adjust``; :ref:`contact-initial-overlap`).
+The constraint is one contact for every kind of contact point (:ref:`contact-one-constraint`): the quadrature points of
+the slave facets (``contactPoints=quadraturePoints``, the default) and the slave nodes, each standing for its tributary
+area (``contactPoints=nodes``). Points that approach the master within ``searchDistance`` are paired with it; a point
+found inside without having been seen approaching gets no force, is reported, and counts as found inside until it is
+seen outside again. A point that has slid past the edge of the master by more than a tenth of the size of the facet
+there -- the contact facet, not the element -- is not paired. It enters contact when it comes back over the master,
+unless at the update before it was farther away than ``searchDistance``, or deeper below the surface than this tenth;
+then it is found inside (:ref:`contact-corners`). The contact does not conserve the energy when points cross the edge
+of the master, which is reported once: let the master surface go on farther than the bodies slide. A point in contact
+slides from facet to facet, but not across a convex crease; in every update it walks over the master until its facet no
+longer changes, so that an update repeated at the same configuration, as a resumed run repeats one, pairs it the same.
+The master may have corners: at its creases -- a crest, a re-entrant root -- the gap is the distance to the crease,
+signed by its pseudonormal (:ref:`contact-corners`). A new mesh of the master keeps what the pairing learnt about the
+points; regenerated contact points are paired as at the first update. An overlap at the start within ``searchDistance``
+(a deeper one is found inside, and reported) is either an interference fit, pushed apart at once or over
+``initialOverlapRampTime`` (``initialOverlap=pushApart``, the default), or an error of the geometry, such as flat faces
+in a curved hole, kept as the stress-free state (``initialOverlap=adjust``; :ref:`contact-initial-overlap`).
 
 With ``type=tied`` the constraint ties its points to the master surface instead (:ref:`contact-tie`). Mind the two
 ``type=``: here it is the law of ``surfaceToDeformableSurfacePenalty`` (``linear``, ``quadratic`` or ``tied``), while
