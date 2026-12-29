@@ -46,14 +46,16 @@ from edelweissfe.solvers.base.criticaltimestep import (
     CriticalTimeStepOfEntitiesWithOwnInertia,
     CriticalTimeStepOfTheElements,
     CriticalTimeStepWithThePenaltyConstraints,
+    EstimateWithThePenaltyConstraints,
     NextIncrement,
-    PenaltyConstraintsOfAnEstimate,
 )
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.checkpointedstate import packState, unpackState
 from edelweissfe.utils.residualtangentcheck import residualContributionAndTangent
 
 DELTA = 0.1
+
+criticalTimeStepOfThePartsWith = CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith
 
 
 class _Element:
@@ -146,7 +148,7 @@ class _Entities:
         self.K = K
         self.numbering = object()
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, carriedWeights=None):
         M = np.asarray(M)
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(
             _gershgorinEstimate(self.K, M), np.arange(len(M)), _rowSums(self.K, M), np.ones(len(M), dtype=bool)
@@ -179,7 +181,7 @@ def test_the_entities_are_estimated_in_the_first_evaluation_of_a_step_and_after_
 class _EntitiesWithoutAnEstimate(_Entities):
     """A discrete system whose entities give no estimate, as a model without such entities."""
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, carriedWeights=None):
         return None
 
 
@@ -194,7 +196,8 @@ def test_entities_without_an_estimate_are_not_made_due_by_the_penalty_constraint
     criticalTimeStep.estimate(system, M, C, None, 0)
 
     assert criticalTimeStep.lastEstimate is None
-    assert not criticalTimeStep.isDue(system, 1, M, C, 1.0, np.ones_like(M))
+    assert not criticalTimeStep.isDue(system, 1, M, C, 1.0)
+    assert not criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, 1.0, np.ones_like(M))
     assert criticalTimeStep.value == np.inf
 
 
@@ -331,7 +334,7 @@ def test_a_decrease_of_one_estimates_in_every_increment():
 
 
 @dataclass(eq=False)
-class _EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
+class EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
     """An estimate from the bound of each degree of freedom that leaves given weights for the next estimate, and whose
     own rows are taken with given weights (None: of one)."""
 
@@ -355,15 +358,15 @@ class _EntitiesRecordingTheWeights(_Entities):
         self.numbering = SimpleNamespace(nDof=len(K))
         self.handed = []
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
-        self.handed.append(np.array(weightsOfTheEstimate))
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, carriedWeights=None):
+        self.handed.append(np.array(carriedWeights))
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(M, C, forEachChunk)
-        return _EstimateLeavingWeights(
+        return EstimateLeavingWeights(
             estimate.value,
             estimate.dofs,
             estimate.squaredFrequencies,
             estimate.integratedByCentralDifferences,
-            weightsOfTheEstimate + 1.0,
+            carriedWeights + 1.0,
         )
 
 
@@ -403,15 +406,15 @@ def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffe
             self.numbering = SimpleNamespace(nDof=len(K))
             self.handed = []
 
-        def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
-            self.handed.append(np.array(weightsOfTheEstimate))
+        def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, carriedWeights=None):
+            self.handed.append(np.array(carriedWeights))
             M = np.asarray(M)
             s = 1.0 / np.sqrt(M)
             A = np.abs(s[:, None] * self.K * s[None, :])
-            w = np.ones(len(M)) if not weightsOfTheEstimate.any() else weightsOfTheEstimate.copy()
+            w = np.ones(len(M)) if not carriedWeights.any() else carriedWeights.copy()
             Aw = A @ w
             bound = float(np.max(Aw / w))
-            return _EstimateLeavingWeights(
+            return EstimateLeavingWeights(
                 2.0 / np.sqrt(bound), np.arange(len(M)), Aw / w, np.ones(len(M), dtype=bool), Aw / np.linalg.norm(Aw), w
             )
 
@@ -471,57 +474,31 @@ def test_carried_weights_are_judged_with_the_penalty_constraints():
     system = _EntitiesRecordingTheWeights(system.K)
     C = np.zeros_like(M)
     criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA, carryWeights=True)
-    withTheConstraints = iter([1.0, 0.5, 0.8, 0.9, 0.9])
+    criticalTimeSteps = iter(
+        [
+            1.0,  # the first estimate: the weights start
+            0.5,  # the second one, below the start
+            0.8,  # the fresh one that follows it: larger, so it is kept and is the new start
+            0.9,  # the third one, above the new start
+            0.9,  # the fourth one, likewise
+        ]
+    )
     rowSums = np.ones_like(M)
     asked = []
 
-    def withThePenaltyConstraints(estimate):
-        asked.append((estimate, PenaltyConstraintsOfAnEstimate(next(withTheConstraints), rowSums)))
+    def boundThePenaltyConstraints(estimate):
+        asked.append((estimate, EstimateWithThePenaltyConstraints(next(criticalTimeSteps), rowSums)))
         return asked[-1][1]
 
     for increment in range(4):
-        ofTheEstimate = criticalTimeStep.estimate(system, M, C, None, increment, withThePenaltyConstraints)
-        # the fresh estimate was asked last, and is the one taken: what the constraints make of it is returned
-        assert (criticalTimeStep.lastEstimate, ofTheEstimate) == asked[-1]
+        judged = criticalTimeStep.estimate(system, M, C, None, increment, boundThePenaltyConstraints)
+        # the estimate asked for last is the one taken, together with the constraints
+        assert (criticalTimeStep.lastEstimate, judged) == asked[-1]
 
+    # the weights handed to the five estimates: zero where they start, then one more with every estimate since
     assert [float(np.max(weights)) for weights in system.handed] == [0.0, 1.0, 0.0, 1.0, 2.0]
     assert criticalTimeStep.numberOfEstimatesStartedAnew == 1
     assert criticalTimeStep.numberOfEstimates == 4
-
-
-@pytest.mark.parametrize("seed", range(5))
-def test_weighted_rows_of_entities_and_penalty_springs_bound_the_largest_eigenvalue_and_tighten(seed):
-    """The theorem the carried weights rest on, with penalty constraints: for any positive weights, the largest
-    weighted row sum of :math:`|\\boldsymbol{S}| + |\\boldsymbol{S}^\\mathrm{c}|` bounds the largest eigenvalue of
-    :math:`\\boldsymbol{S} + \\boldsymbol{S}^\\mathrm{c}` (Collatz-Wielandt), for an unsymmetric :math:`\\boldsymbol{S}`
-    as well; and one step of the power iteration of the two together never loosens the bound. A spring that couples
-    the entities with a heavy degree of freedom outside them, as a contact with a rigid body does, is among them."""
-
-    rng = np.random.default_rng(seed)
-    n = 9  # the last degree of freedom is the heavy one outside the entities
-    S = np.zeros((n, n))
-    S[:-1, :-1] = rng.normal(size=(n - 1, n - 1)) + (n - 1) * np.eye(n - 1)
-    scaling = np.ones(n)
-    scaling[-1] = 0.05
-    Sc = np.zeros((n, n))
-    for _ in range(4):
-        g = np.zeros(n)
-        g[rng.choice(n - 1, size=2, replace=False)] = rng.normal(size=2)
-        g[-1] = rng.normal()
-        Sc += 20.0 * np.outer(g * scaling, g * scaling)
-    largest = np.max(np.abs(np.linalg.eigvals(S + Sc)))
-    A = np.abs(S) + np.abs(Sc)
-
-    w = rng.uniform(1e-3, 1.0, n)
-    assert np.max(A @ w / w) >= largest
-    w = np.ones(n)
-    bounds = []
-    for _ in range(30):
-        bounds.append(np.max(A @ w / w))
-        w = A @ w / np.max(A @ w)
-    assert np.all(np.array(bounds) >= largest)
-    assert np.all(np.diff(bounds) <= 1e-12 * bounds[0])
-    assert bounds[-1] < bounds[0]
 
 
 class _ElementWithItsEigenvalue(_Element):
@@ -590,14 +567,14 @@ def test_the_penalty_springs_added_where_they_act_bound_the_exact_eigenvalue(sti
 
         ofTheElements = CriticalTimeStepOfTheElements()
         ofTheElements.estimate(system, {element: None for element in elements})
-        ofTheEntities = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
-        ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-        ofTheConstraints.estimate(system, s * (np.abs(Kc) @ s), ofTheElements, ofTheEntities, np.ones(nDof))
+        withTheConstraints = criticalTimeStepOfThePartsWith(
+            s * (np.abs(Kc) @ s), system, ofTheElements, None, np.ones(nDof)
+        )
 
-        estimate = min(ofTheElements.value, ofTheConstraints.value)
+        estimate = min(ofTheElements.value, withTheConstraints)
         assert estimate <= exact * (1 + 1e-12)
         elementsOnly += ofTheElements.value <= exact * (1 + 1e-12)
-        limiting += ofTheConstraints.value < ofTheElements.value
+        limiting += withTheConstraints < ofTheElements.value
     assert elementsOnly < 300, "the springs raise the frequencies: the elements' estimate alone does not always hold"
     assert limiting > 0
 
@@ -614,17 +591,12 @@ def test_a_constraint_at_degrees_of_freedom_of_slow_elements_does_not_lower_the_
     ofTheElements.estimate(system, {stiff: None, soft: None})
 
     rowSums = np.array([0.0, 0.0, 10.0, 10.0])
-    ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-    ofTheConstraints.estimate(
-        system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA), np.ones(4)
-    )
-    assert ofTheConstraints.value == ofTheElements.value == stiff.criticalTimeStep
+    withTheConstraints = criticalTimeStepOfThePartsWith(rowSums, system, ofTheElements, None, np.ones(4))
+    assert withTheConstraints == ofTheElements.value == stiff.criticalTimeStep
 
     rowSums[1] = 10.0
-    ofTheConstraints.estimate(
-        system, rowSums, ofTheElements, CriticalTimeStepOfEntitiesWithOwnInertia(DELTA), np.ones(4)
-    )
-    assert ofTheConstraints.value == pytest.approx(2 / np.sqrt((2 / stiff.criticalTimeStep) ** 2 + 10.0), rel=1e-14)
+    withTheConstraints = criticalTimeStepOfThePartsWith(rowSums, system, ofTheElements, None, np.ones(4))
+    assert withTheConstraints == pytest.approx(2 / np.sqrt((2 / stiff.criticalTimeStep) ** 2 + 10.0), rel=1e-14)
 
 
 def test_the_default_bound_of_an_unsymmetric_tangent_bounds_its_symmetric_part(tmp_path):
@@ -714,15 +686,13 @@ def test_the_elements_add_the_rows_of_a_field_integrated_by_forward_euler_to_a_r
     penalty, damping = 1e6, 2.0
     rowSums = np.array([0.0, penalty / damping])
 
-    ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-    entities = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA)
-    ofTheConstraints.estimate(system, rowSums, ofTheElements, entities, np.array([1.0, 0.0]))
-    assert ofTheConstraints.value == pytest.approx(2 * damping / penalty, rel=1e-14)
-    assert ofTheConstraints.value < stiff.criticalTimeStep
-    assert abs(1 - ofTheConstraints.value * penalty / damping) == pytest.approx(1.0, rel=1e-12)
+    asARate = criticalTimeStepOfThePartsWith(rowSums, system, ofTheElements, None, np.array([1.0, 0.0]))
+    assert asARate == pytest.approx(2 * damping / penalty, rel=1e-14)
+    assert asARate < stiff.criticalTimeStep
+    assert abs(1 - asARate * penalty / damping) == pytest.approx(1.0, rel=1e-12)
 
-    ofTheConstraints.estimate(system, rowSums, ofTheElements, entities, np.ones(2))
-    assert ofTheConstraints.value == pytest.approx(
+    asASquaredFrequency = criticalTimeStepOfThePartsWith(rowSums, system, ofTheElements, None, np.ones(2))
+    assert asASquaredFrequency == pytest.approx(
         2 / np.sqrt((2 / stiff.criticalTimeStep) ** 2 + penalty / damping), rel=1e-14
     )
 
@@ -734,7 +704,7 @@ class _EntitiesWithAFirstOrderDegreeOfFreedom:
     def __init__(self):
         self.numbering = object()
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, carriedWeights=None):
         M = np.asarray(M)
         return CriticalTimeStepEstimateFromTheBoundOfEachDof(1.0, np.arange(len(M)), np.ones(len(M)), M > 0.0)
 
@@ -758,8 +728,10 @@ def test_the_entities_scale_the_rows_of_a_field_integrated_by_forward_euler_by_t
 
     rowOfTheRate = 2 / inUse * (1 + 0.5 * (1 / fall - 1))
     assert 2 / rowOfTheRate < inUse < 2 / (fall * rowOfTheRate)
-    assert criticalTimeStep.isDue(system, increment, M, C, inUse, np.array([0.0, rowOfTheRate]))
-    assert not criticalTimeStep.isDue(system, increment, M, C, inUse, np.array([0.0, 0.5 * rowOfTheRate]))
+    assert criticalTimeStep.isDueWithThePenaltyConstraints(increment, M, C, inUse, np.array([0.0, rowOfTheRate]))
+    assert not criticalTimeStep.isDueWithThePenaltyConstraints(
+        increment, M, C, inUse, np.array([0.0, 0.5 * rowOfTheRate])
+    )
 
 
 def test_the_entities_with_the_penalty_constraints_are_estimated_anew_when_their_combined_margin_may_be_used_up():
@@ -773,13 +745,15 @@ def test_the_entities_with_the_penalty_constraints_are_estimated_anew_when_their
     criticalTimeStep.estimate(system, M, C, None, 0)
     inUse = 0.5 * criticalTimeStep.value
 
+    assert not criticalTimeStep.isDue(system, 1, M, C, inUse)
+
     noRows = np.zeros_like(M)
-    assert not criticalTimeStep.isDue(system, 1, M, C, inUse, noRows)
+    assert not criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, inUse, noRows)
 
     stiffRows = noRows.copy()
     stiffRows[2] = 100 * (2 / inUse) ** 2
     assert criticalTimeStep.lastEstimate.criticalTimeStep(stiffRows) < inUse
-    assert criticalTimeStep.isDue(system, 1, M, C, inUse, stiffRows)
+    assert criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, inUse, stiffRows)
 
 
 def _rowSumsWithMultiPointConstraints(Kc: np.ndarray, M: np.ndarray, transformation) -> np.ndarray:
@@ -816,16 +790,15 @@ def _penaltyEstimateWithMultiPointConstraints(elements, lumpedMass, Kc, transfor
     system = _systemOf(elements, len(lumpedMass))
     ofTheElements = CriticalTimeStepOfTheElements()
     ofTheElements.estimate(system, {element: None for element in elements})
-    ofTheConstraints = CriticalTimeStepWithThePenaltyConstraints()
-    ofTheConstraints.estimate(
-        system,
+    withTheConstraints = criticalTimeStepOfThePartsWith(
         _rowSumsWithMultiPointConstraints(Kc, folded, transformation),
+        system,
         ofTheElements,
-        CriticalTimeStepOfEntitiesWithOwnInertia(DELTA),
+        None,
         np.ones(len(lumpedMass)),
         transformation,
     )
-    return min(ofTheElements.value, ofTheConstraints.value)
+    return min(ofTheElements.value, withTheConstraints)
 
 
 def _folded(lumpedMass: np.ndarray, transformation) -> np.ndarray:

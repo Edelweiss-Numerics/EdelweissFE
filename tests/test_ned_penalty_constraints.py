@@ -59,7 +59,6 @@ from edelweissfe.points.node import Node
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.sets.nodeset import NodeSet
 from edelweissfe.solvers.base.criticaltimestep import (
-    CriticalTimeStepEstimate,
     CriticalTimeStepWithThePenaltyConstraints,
 )
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
@@ -206,8 +205,8 @@ def test_a_step_that_asks_for_more_than_the_springs_allow_is_unstable_without_th
 
     monkeypatch.setattr(
         CriticalTimeStepWithThePenaltyConstraints,
-        "estimate",
-        lambda self, *args: self._take(CriticalTimeStepEstimate(np.inf)),
+        "criticalTimeStepOfThePartsWith",
+        staticmethod(lambda *args: np.inf),
     )
     withoutTheEstimate = run(massesOnSprings(masses, ground, tie), 40 * exact, 2 * exact)
     assert all(timeIncrement in (0.0, 2 * exact) for timeIncrement, _ in withoutTheEstimate.history[:-1])

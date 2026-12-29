@@ -330,7 +330,8 @@ class BoxInTheBodyFrame:
             One truth value per point.
         """
 
-        return self.meetsTheBoundingBoxesOf(points[:, None, :])
+        points = self.inTheBodyFrame(points)
+        return np.all((points >= self.lowest) & (points <= self.highest), axis=1)
 
     def meetsTheBoundingBoxesOf(self, groups: np.ndarray) -> np.ndarray:
         """Whether the box and the bounding box of each group of points, along the axes of the frame of the body, have a

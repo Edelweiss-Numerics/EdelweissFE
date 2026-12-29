@@ -58,10 +58,11 @@ same contract in a few lines of Python, and the tests check ``NED``'s path for i
 * a multi-point constraint whose slave is a degree of freedom of the entities is refused.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import numpy as np
 import pytest
+from test_critical_time_step import EstimateLeavingWeights
 
 from edelweissfe.config.configurator import loadConfiguration
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
@@ -83,9 +84,6 @@ from edelweissfe.numerics.dofvector import DofVector
 from edelweissfe.points.node import Node
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.sets.nodeset import NodeSet
-from edelweissfe.solvers.base.criticaltimestep import (
-    CriticalTimeStepEstimateFromTheBoundOfEachDof,
-)
 from edelweissfe.solvers.nonlinearexplicitdynamic import NED
 from edelweissfe.steps.adaptivestepforexplicitsimulations import (
     AdaptiveStepForExplicitSimulations,
@@ -134,22 +132,6 @@ class MassOnASpring(PointMass):
             self.velocity = dU / timeIncrement
 
 
-@dataclass(eq=False)
-class EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
-    """An estimate from the bound of each degree of freedom that leaves given weights for the next estimate, and whose
-    rows are taken with given weights (None: of one), as an estimate with carried weights."""
-
-    weightsItLeaves: np.ndarray | None = None
-    weightsOfItsRows: np.ndarray | None = None
-
-    @property
-    def weightsOfTheRows(self) -> np.ndarray | None:
-        return self.weightsOfItsRows
-
-    def weightsForTheNextEstimate(self, rowSumsOfThePenaltyConstraints):
-        return self.weightsItLeaves
-
-
 class SystemOfMassesOnSprings(DiscreteSystem):
     """The discrete system of a model whose entities are :class:`MassOnASpring` s: no finite element integrates a mass,
     every entity carries its own inertia. It records the calls ``NED`` makes, in ``model.calls``."""
@@ -193,13 +175,9 @@ class SystemOfMassesOnSprings(DiscreteSystem):
             self._onTheNodes(lambda mass: np.full(mass.nDof, mass.damping)),
         )
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(
-        self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
-    ):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, lumpedMass, lumpedDamping, forEachChunk, carriedWeights=None):
         self.model.calls.append("estimate")
-        self.model.weightsOfTheEstimates.append(
-            None if weightsOfTheEstimate is None else np.array(weightsOfTheEstimate)
-        )
+        self.model.handedWeights.append(None if carriedWeights is None else np.array(carriedWeights))
         stiffness = self.model.springStiffness()
 
         # each entity on its spring alone, from the mass and the damping the solver has just assembled: omega^2 = k / m
@@ -216,7 +194,7 @@ class SystemOfMassesOnSprings(DiscreteSystem):
             np.concatenate([self.locations[entity] for entity in entities]),
             np.repeat(squaredFrequencies, [entity.nDof for entity in entities]),
             np.ones(sum(entity.nDof for entity in entities), dtype=bool),
-            None if weightsOfTheEstimate is None else weightsOfTheEstimate + 1.0,
+            None if carriedWeights is None else carriedWeights + 1.0,
             self.model.weightsOfTheRows,
         )
 
@@ -244,7 +222,7 @@ class ModelOfMassesOnSprings(FEModel):
         super().__init__(2)
         self.calls = []
         #: The weights every estimate was handed (None without ``carry-critical-time-step-weights``).
-        self.weightsOfTheEstimates = []
+        self.handedWeights = []
         #: The weights every estimate takes its rows with, one per degree of freedom; None: of one.
         self.weightsOfTheRows = None
         #: The Newmark parameters the solver gave last; those an implicit dynamic step would have left.
@@ -331,11 +309,9 @@ class SystemOfMassesOnSpringsWhoseCriticalTimeStepIsNotANumber(SystemOfMassesOnS
     """Masses on springs whose critical time step is not a number, as from a stiffness or a mass that is not
     finite."""
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(
-        self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
-    ):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, lumpedMass, lumpedDamping, forEachChunk, carriedWeights=None):
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
-            lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
+            lumpedMass, lumpedDamping, forEachChunk, carriedWeights
         )
         return replace(estimate, value=np.nan, squaredFrequencies=np.full_like(estimate.squaredFrequencies, np.nan))
 
@@ -350,11 +326,9 @@ class ModelOfMassesOnSpringsWhoseCriticalTimeStepIsNotANumber(ModelOfMassesOnSpr
 class SystemOfMassesOnSpringsReportingNoCriticalTimeStep(SystemOfMassesOnSprings):
     """Masses on springs that report no critical time step (an infinite one), as entities whose stiffness gives none."""
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(
-        self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
-    ):
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, lumpedMass, lumpedDamping, forEachChunk, carriedWeights=None):
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
-            lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
+            lumpedMass, lumpedDamping, forEachChunk, carriedWeights
         )
         return replace(estimate, value=np.inf, squaredFrequencies=np.zeros_like(estimate.squaredFrequencies))
 
@@ -371,12 +345,10 @@ class SystemWhoseCarriedWeightsFallBehind(SystemOfMassesOnSprings):
     start from (weights zero) is that of the springs, the next one (weights one) is larger, the one after it (weights
     two) below the start."""
 
-    def criticalTimeStepOfEntitiesWithOwnInertia(
-        self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
-    ):
-        factor = {0.0: 1.0, 1.0: 1.5, 2.0: 0.5}[float(np.max(weightsOfTheEstimate))]
+    def criticalTimeStepOfEntitiesWithOwnInertia(self, lumpedMass, lumpedDamping, forEachChunk, carriedWeights=None):
+        factor = {0.0: 1.0, 1.0: 1.5, 2.0: 0.5}[float(np.max(carriedWeights))]
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
-            lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
+            lumpedMass, lumpedDamping, forEachChunk, carriedWeights
         )
         return replace(
             estimate, value=factor * estimate.value, squaredFrequencies=estimate.squaredFrequencies / factor**2
@@ -614,7 +586,7 @@ IN_EVERY_INCREMENT = {"critical-time-step-decrease-per-increment": 1.0}
 def test_without_carried_weights_the_estimate_gets_none():
     model, _ = _run(10 * CRITICAL_TIME_STEP, **IN_EVERY_INCREMENT)
 
-    assert model.weightsOfTheEstimates and all(weights is None for weights in model.weightsOfTheEstimates)
+    assert model.handedWeights and all(weights is None for weights in model.handedWeights)
 
 
 def test_carried_weights_are_handed_from_estimate_to_estimate_starting_at_zero():
@@ -623,8 +595,8 @@ def test_carried_weights_are_handed_from_estimate_to_estimate_starting_at_zero()
 
     model, _ = _run(10 * CRITICAL_TIME_STEP, **IN_EVERY_INCREMENT, **{"carry-critical-time-step-weights": True})
 
-    assert len(model.weightsOfTheEstimates) > 2
-    for number, weights in enumerate(model.weightsOfTheEstimates):
+    assert len(model.handedWeights) > 2
+    for number, weights in enumerate(model.handedWeights):
         np.testing.assert_array_equal(weights, np.full(len(weights), float(number)))
 
 
@@ -641,7 +613,7 @@ def test_carried_weights_that_give_an_estimate_below_their_start_start_anew():
         **{"carry-critical-time-step-weights": True, "courant-number": courantNumber},
     )
 
-    handed = [float(np.max(weights)) for weights in model.weightsOfTheEstimates]
+    handed = [float(np.max(weights)) for weights in model.handedWeights]
     assert len(handed) > 6
     assert handed == [float(number % 3) for number in range(len(handed))]
     timeIncrements = np.array([timeIncrement for timeIncrement, _ in solver.history])
@@ -727,9 +699,9 @@ def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_e
         },
     )
 
-    rowSums = solver._rowSumsOfThePenaltyConstraints(
+    rowSums = solver._penaltyConstraintsAt(
         solver._U, solver.system.locations.constructDofVector(), solver._zeroLengthTimeStepAtTheModelsState(model)
-    )
+    ).rowSums(weights)
     ofTheSpring = CONTACT_PENALTY / MASS
     alongX = [0, 2]
     expected = ofTheSpring * (np.array([2.0, 2.0]) if weights is None else np.array([5.0, 1.25]))
@@ -916,7 +888,7 @@ def test_a_constraint_on_finite_elements_in_a_hybrid_model_receives_their_displa
         def __init__(self):
             FEModel.__init__(self, 2)
             self.calls = []
-            self.weightsOfTheEstimates = []
+            self.handedWeights = []
             self.weightsOfTheRows = None
             self.newmarkParametersOfEntities = (0.25, 0.5)
             self._buildCount = 0

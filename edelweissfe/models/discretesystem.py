@@ -566,7 +566,7 @@ class DiscreteSystem:
         lumpedMass: DofVector,
         lumpedDamping: DofVector,
         forEachChunk: Callable[[list, Callable], list],
-        weightsOfTheEstimate: np.ndarray | None = None,
+        carriedWeights: np.ndarray | None = None,
     ) -> "CriticalTimeStepEstimateOfTheDofs | None":
         """An estimate of the critical time step of the explicit scheme for the entities that carry their own inertia
         (:attr:`entitiesWithOwnInertia`) at their current configuration, a lower bound of it. A property of their
@@ -600,7 +600,7 @@ class DiscreteSystem:
             Their lumped damping, likewise.
         forEachChunk
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
-        weightsOfTheEstimate
+        carriedWeights
             The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet.
             None for the estimate with its own start weights alone.
 

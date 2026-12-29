@@ -406,12 +406,15 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
         model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=0.01, supportXMax=1.0)
         constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=0.3)
         self.assertTrue(0 < len(constraint._locatedPoints) < constraint.nPoints)
+
+        # another constraint, whose own search finds no point: the body is far away
         restored = self._constraint(model, slaveSurface, rigidBody, searchDistance=0.3)
         displacement = model.nodeFields["displacement"]
         displacement["U"][displacement.indexOfNode(rigidBody.rpNode)] = [0.0, -5.0, 0.0]
         restored.updateConnectivity(model)
         self.assertEqual(len(restored._locatedPoints), 0)
 
+        # the checkpoint gives it the assignment of the first one
         restored.setRestartData(constraint.getRestartData())
 
         U = np.zeros(constraint.nDof)

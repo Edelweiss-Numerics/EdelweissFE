@@ -110,7 +110,7 @@ When the critical time step is estimated, and where ``NED`` does it:
 **Lowered only, or followed.** By default, the time increment is lowered only, never raised within a step; with
 ``follow-critical-time-step``, it follows the critical time step up as well as down, at the cost of the safety margin
 that lowering only keeps against a stiff state that returns; the penalty constraints are then bounded over the states
-the next increment can reach as well (:meth:`NED._estimateThePenaltyConstraints`). Both, and when to choose which, are
+the next increment can reach as well (:meth:`NED._boundThePenaltyConstraintsWith`). Both, and when to choose which, are
 explained under :ref:`ned-time-increment-lowered-or-followed`.
 
 **Three cadences, all in increments.** ``output-frequency`` is how often progress is logged and
@@ -357,8 +357,9 @@ from edelweissfe.solvers.base.criticaltimestep import (
     CriticalTimeStepOfEntitiesWithOwnInertia,
     CriticalTimeStepOfTheElements,
     CriticalTimeStepWithThePenaltyConstraints,
+    EstimateWithThePenaltyConstraints,
     NextIncrement,
-    PenaltyConstraintsOfAnEstimate,
+    PenaltyConstraintsAtAState,
 )
 from edelweissfe.solvers.base.nonlinearsolverbase import NonlinearSolverBase
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -954,8 +955,8 @@ class NED(NonlinearSolverBase):
         no node, so the force the next increment integrates, evaluated before it on the old pairing, stays as it is,
         and so does the critical time step of the constraints, taken with that force. With
         ``follow-critical-time-step``, the constraints are bounded over the next increment once more, on the new pairing
-        (:meth:`_estimateThePenaltyConstraintsOverTheNextIncrement`), and the critical time step is enforced: the next
-        increment evaluates its force on the new pairing.
+        (:meth:`_criticalTimeStepOverTheNextIncrement`), and the critical time step is enforced: the next increment
+        evaluates its force on the new pairing.
 
         Parameters
         ----------
@@ -988,12 +989,18 @@ class NED(NonlinearSolverBase):
         self.updateDiscreteSystem(model, change)
 
         if self.options["follow-critical-time-step"]:
-            self._estimateThePenaltyConstraintsOverTheNextIncrement(
-                step,
-                self._U,
-                self.system.locations.constructDofVector(),
-                self._zeroLengthTimeStepAtTheModelsState(model),
+            constraints = self._penaltyConstraintsAt(
+                self._U, self.system.locations.constructDofVector(), self._zeroLengthTimeStepAtTheModelsState(model)
             )
+            if constraints is not None:
+                self._criticalTimeStepWithThePenaltyConstraints.lowerTo(
+                    self._criticalTimeStepOverTheNextIncrement(
+                        constraints,
+                        self._criticalTimeStepOfTheEntities.lastEstimate,
+                        self._criticalTimeStepOfTheModel(),
+                        step,
+                    )
+                )
             self._enforceTheCriticalTimeStep(step, "The contact search", 2)
 
     def isOutputIncrement(self, timeStep: TimeStep) -> bool:
@@ -1093,9 +1100,7 @@ class NED(NonlinearSolverBase):
             # The penalty constraints with the stiffness they had in the net force just evaluated, which the next
             # increment integrates; with entities that carry their own inertia, the net force and its estimate follow
             # at acceptance, on the connectivity they reach.
-            self._estimateThePenaltyConstraints(
-                step, self._rowSumsOfThePenaltyConstraints(U, self._dU, timeStep), U, self._dU, timeStep
-            )
+            self._estimateThePenaltyConstraints(step, self._penaltyConstraintsAt(U, self._dU, timeStep))
             self._enforceTheCriticalTimeStep(step, "The penalty constraints", 2)
 
     def acceptIncrement(self, step, model: FEModel, timeStep: TimeStep):
@@ -1269,38 +1274,38 @@ class NED(NonlinearSolverBase):
         # The critical time steps, after the net force and the velocity. For the entities the order is not required:
         # their estimate needs only their lumped inertia and damping, just assembled, and nothing in the net force
         # depends on it. The penalty constraints are bounded with the stiffness they had in the net force, with the same
-        # arguments, and with follow-critical-time-step over the next increment as well, after the entities, since their
-        # estimate adds to the entities' last one. The time increment is set once, from both: what they decide is the
-        # time increment of the next increment, which integrates that force.
-        rowSumsOfThePenaltyConstraints = self._rowSumsOfThePenaltyConstraints(self._U, increment, timeStep)
-        criticalTimeStep = self._criticalTimeStepOfTheEntities
-        entitiesAreDue = criticalTimeStep.isDue(
-            system,
-            timeStep.number,
-            self._inertiaOfEntities,
-            self._dampingOfEntities,
-            self._timeIncrementInUse(step) / self.options["courant-number"],
-            rowSumsOfThePenaltyConstraints,
-        )
-        rowSumsOverTheNextIncrement = None
+        # arguments, and with follow-critical-time-step over the next increment as well. They add to the estimate of the
+        # entities: to the last one, if it still holds with them, or else to the new one. The time increment is set once,
+        # from both: what they decide is the time increment of the next increment, which integrates that force.
+        constraints = self._penaltyConstraintsAt(self._U, increment, timeStep)
+        entities = self._criticalTimeStepOfTheEntities
+
+        def boundThePenaltyConstraints(estimateOfTheEntities):
+            return self._boundThePenaltyConstraintsWith(estimateOfTheEntities, constraints, step)
+
+        now = (timeStep.number, self._inertiaOfEntities, self._dampingOfEntities)
+        criticalTimeStepInUse = self._timeIncrementInUse(step) / self.options["courant-number"]
+        entitiesAreDue = entities.isDue(system, *now, criticalTimeStepInUse)
+        withTheConstraints = None
+        if not entitiesAreDue and constraints is not None:
+            withTheConstraints = boundThePenaltyConstraints(entities.lastEstimate)
+            entitiesAreDue = entities.isDueWithThePenaltyConstraints(
+                *now, criticalTimeStepInUse, withTheConstraints.rowSums
+            )
         if entitiesAreDue:
             with performancetiming.timeit("critical time step of entities"):
-                penaltyConstraintsOfTheEstimate = criticalTimeStep.estimate(
+                withTheConstraints = entities.estimate(
                     system,
                     self._inertiaOfEntities,
                     self._dampingOfEntities,
                     self.forEachChunk,
                     timeStep.number,
-                    lambda estimate: self._penaltyConstraintsOf(estimate, step, self._U, increment, timeStep),
+                    None if constraints is None else boundThePenaltyConstraints,
                 )
-            if penaltyConstraintsOfTheEstimate is not None:
-                # with carried weights, the rows that add to the new estimate are those taken with its weights, which
-                # the estimate was judged with
-                rowSumsOfThePenaltyConstraints = penaltyConstraintsOfTheEstimate.rowSums
-                rowSumsOverTheNextIncrement = penaltyConstraintsOfTheEstimate.rowSumsOverTheNextIncrement
-        self._estimateThePenaltyConstraints(
-            step, rowSumsOfThePenaltyConstraints, self._U, increment, timeStep, rowSumsOverTheNextIncrement
-        )
+        if constraints is None:
+            self._criticalTimeStepWithThePenaltyConstraints.forget()
+        else:
+            self._criticalTimeStepWithThePenaltyConstraints.take(withTheConstraints.criticalTimeStep)
         self._enforceTheCriticalTimeStep(
             step,
             (
@@ -1412,188 +1417,132 @@ class NED(NonlinearSolverBase):
         enforced = timeStepper.enforcedTimeIncrement
         return enforced if enforced is not None else timeStepper.increment * step.length
 
-    def _penaltyConstraintsOf(
+    def _penaltyConstraintsAt(
+        self, U: DofVector, dU: DofVector, timeStep: TimeStep
+    ) -> PenaltyConstraintsAtAState | None:
+        """The penalty constraints of the discrete system at the state they are evaluated in, for the critical time step.
+
+        Parameters
+        ----------
+        U
+            The solution the constraints were evaluated with in the net force.
+        dU
+            The increment they were evaluated with.
+        timeStep
+            The time step they were evaluated with: the increment, or one of zero length at the state of the model
+            (:meth:`_zeroLengthTimeStepAtTheModelsState`).
+
+        Returns
+        -------
+        PenaltyConstraintsAtAState | None
+            The constraints; None if the discrete system has none.
+        """
+
+        if not self.system.constraints:
+            return None
+        massScaling = np.sqrt(self._Minv)
+        for dirichlet in self._stepActions["dirichlet"].values():
+            massScaling[dirichlet.constrainedDofIndices] = 0.0
+        dofsOfConstraint = {
+            constraint: self._explicitEvaluationPlanOf(constraint)[1] for constraint in self.system.constraints
+        }
+        return PenaltyConstraintsAtAState(dofsOfConstraint, massScaling, self.mpcTransformation, U, dU, timeStep)
+
+    def _boundThePenaltyConstraintsWith(
         self,
-        estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs,
+        estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs | None,
+        constraints: PenaltyConstraintsAtAState,
         step,
-        U: DofVector,
-        dU: DofVector,
-        timeStep: TimeStep,
-    ) -> PenaltyConstraintsOfAnEstimate:
-        """What the penalty constraints make of an estimate of the entities that carry their own inertia: the critical
-        time step of the parts with the constraints as it would set the time increment -- at the state, and with
-        ``follow-critical-time-step`` also over the states the next increment can reach from it
-        (:meth:`_estimateThePenaltyConstraintsOverTheNextIncrement`) --, and the row sums of the constraints it was
-        taken with, those of the weights of the estimate. It is what carried weights are judged by, and continued with
-        (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.estimate`): a
-        contact that could close within the next increment at degrees of freedom whose weights do not fit it counts
-        before it closes.
+    ) -> EstimateWithThePenaltyConstraints:
+        """The critical time step of the parts with the penalty constraints that would set the time increment, with a given
+        estimate of the entities that carry their own inertia: at the state of the constraints, and with
+        ``follow-critical-time-step`` also over the next increment (:meth:`_criticalTimeStepOverTheNextIncrement`).
 
         Parameters
         ----------
         estimateOfTheEntities
-            The estimate of the entities.
+            The estimate of the entities, the last one or one that is being taken, whose weights the row sums of the
+            constraints are taken with. None in a model without them.
+        constraints
+            The constraints at the state they were evaluated in.
         step
             The step being solved.
-        U
-            The solution the constraints were evaluated with in the net force.
-        dU
-            The increment they were evaluated with.
-        timeStep
-            The time step they were evaluated with.
 
         Returns
         -------
-        PenaltyConstraintsOfAnEstimate
-            The critical time step and the row sums; the value of the estimate, and no row sums, if the discrete system
-            has no constraints.
+        EstimateWithThePenaltyConstraints
+            The critical time step, and the row sums of the constraints at the state.
         """
 
-        weightsOfTheRows = estimateOfTheEntities.weightsOfTheRows
-        rowSums = self._rowSumsOfThePenaltyConstraintsWith(weightsOfTheRows, U, dU, timeStep)
-        if rowSums is None:
-            return PenaltyConstraintsOfAnEstimate(estimateOfTheEntities.value, None)
-
-        def withTheRowSums(rowSumsOfThePenaltyConstraints: np.ndarray) -> float:
-            return CriticalTimeStepWithThePenaltyConstraints.ofThePartsWith(
-                self.system,
-                rowSumsOfThePenaltyConstraints,
-                self._criticalTimeStepOfTheElements,
-                estimateOfTheEntities,
-                self._secondOrderMask,
-                self.mpcTransformation,
+        rowSums = constraints.rowSums(None if estimateOfTheEntities is None else estimateOfTheEntities.weightsOfTheRows)
+        criticalTimeStep = self._criticalTimeStepOfThePartsWith(rowSums, estimateOfTheEntities)
+        if self.options["follow-critical-time-step"]:
+            ofTheModel = min(
+                self._criticalTimeStepOfTheElements.value,
+                np.inf if estimateOfTheEntities is None else estimateOfTheEntities.value,
+                criticalTimeStep,
             )
+            criticalTimeStep = min(
+                criticalTimeStep,
+                self._criticalTimeStepOverTheNextIncrement(constraints, estimateOfTheEntities, ofTheModel, step),
+            )
+        return EstimateWithThePenaltyConstraints(criticalTimeStep, rowSums)
 
-        criticalTimeStep = withTheRowSums(rowSums)
-        if not self.options["follow-critical-time-step"]:
-            return PenaltyConstraintsOfAnEstimate(criticalTimeStep, rowSums)
-        nextIncrement = self._theLargestNextIncrement(
-            step,
-            timeStep,
-            min(self._criticalTimeStepOfTheElements.value, estimateOfTheEntities.value, criticalTimeStep),
-        )
-        rowSumsOverTheNextIncrement = self._rowSumsOfThePenaltyConstraintsWith(
-            weightsOfTheRows, U, dU, timeStep, nextIncrement
-        )
-        return PenaltyConstraintsOfAnEstimate(
-            min(criticalTimeStep, withTheRowSums(rowSumsOverTheNextIncrement)), rowSums, rowSumsOverTheNextIncrement
-        )
-
-    def _rowSumsOfThePenaltyConstraints(
-        self, U: DofVector, dU: DofVector, timeStep: TimeStep, nextIncrement: NextIncrement | None = None
-    ) -> np.ndarray | None:
-        """The row sums of the penalty constraints that add to the last estimates of the parts: taken with the weights
-        of the last estimate of the entities that carry their own inertia
-        (:meth:`_rowSumsOfThePenaltyConstraintsWith`).
-
-        Parameters
-        ----------
-        U
-            The solution the constraints were evaluated with in the net force.
-        dU
-            The increment they were evaluated with.
-        timeStep
-            The time step they were evaluated with: the increment, or one of zero length at the state of the model
-            (:meth:`_zeroLengthTimeStepAtTheModelsState`).
-        nextIncrement
-            The states the next increment can reach (:meth:`_theLargestNextIncrement`); None for the state alone.
-
-        Returns
-        -------
-        numpy.ndarray | None
-            The row sums, one per degree of freedom; None if the discrete system has no constraints.
-        """
-
-        return self._rowSumsOfThePenaltyConstraintsWith(
-            self._criticalTimeStepOfTheEntities.weightsOfTheLastEstimate(self.system), U, dU, timeStep, nextIncrement
-        )
-
-    def _rowSumsOfThePenaltyConstraintsWith(
+    def _criticalTimeStepOverTheNextIncrement(
         self,
-        weightsOfTheRows: np.ndarray | None,
-        U: DofVector,
-        dU: DofVector,
-        timeStep: TimeStep,
-        nextIncrement: NextIncrement | None = None,
-    ) -> np.ndarray | None:
-        """The row sums of the absolute value of the penalty constraints' stiffness, scaled by the lumped coefficient
-        the increment divides by on both sides, :math:`r_i = \\sum_j |K^\\mathrm{c}_{ij}| / \\sqrt{M_i M_j}`: what the
-        constraints add to the squared frequency of every degree of freedom integrated by central differences, and to
-        the rate of every one integrated by forward Euler, where :math:`M` is the lumped damping (see
-        :doc:`/theory/criticaltimestep`, "Penalty constraints"). Every constraint of the discrete system bounds its own,
-        at the state given, or over the next increment if it is given, with the column weights :math:`1/\\sqrt{M_j}`
-        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`); the
-        rows are then scaled by :math:`1/\\sqrt{M_i}`. A penalty couples one field with itself (the displacement, a tied
-        nonlocal field), so a row holds the columns of its own order only.
-
-        Given weights :math:`w_i` of the rows, the row sums are those of the weighted matrix, :math:`r_i = \\sum_j
-        |K^\\mathrm{c}_{ij}|\\, w_j / (w_i \\sqrt{M_i M_j})`: the column weights are :math:`w_j/\\sqrt{M_j}`, and the rows
-        are scaled by :math:`1/(w_i \\sqrt{M_i})`
-        (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints`, "With the
-        weights of the entities").
-
-        The coefficients are those the increment divides by: the inertia on the degrees of freedom integrated by central
-        differences, the damping on those integrated by forward Euler; a degree of freedom with a prescribed motion has
-        no equation of motion and neither oscillates nor lets a spring oscillate it: its weight and its row are zero. A
-        multi-point-constraint slave moves with its masters: its weight is the sum of theirs, by the absolute value of
-        its coefficients, and its row is folded onto them likewise.
+        constraints: PenaltyConstraintsAtAState,
+        estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs | None,
+        criticalTimeStepOfTheModel: float,
+        step,
+    ) -> float:
+        """The critical time step of the parts with the penalty constraints bounded over the states the next increment can
+        reach, up to the largest time increment the critical time step of the model allows
+        (:meth:`_theLargestNextIncrement`). The increment the step then takes is at most that long, so it stays within
+        the states bounded, and the stiffness the next increment evaluates its force with is in the time increment that
+        force is averaged with, as far as the bound over the states holds (:doc:`/theory/criticaltimestep`, "Over the
+        next increment"). After a refinement, whose net force starts at zero (:meth:`onNewNumbering`), the acceleration
+        holds the damping only, and the first increment is bounded by the velocity part alone; the forces enter from
+        the next increment on.
 
         Parameters
         ----------
-        weightsOfTheRows
-            The weights :math:`w_i`, positive, one per degree of freedom; None for weights of one.
-        U
-            The solution the constraints were evaluated with in the net force.
-        dU
-            The increment they were evaluated with.
-        timeStep
-            The time step they were evaluated with: the increment, or one of zero length at the state of the model
-            (:meth:`_zeroLengthTimeStepAtTheModelsState`).
-        nextIncrement
-            The states the next increment can reach (:meth:`_theLargestNextIncrement`); None for the state alone.
+        constraints
+            The constraints at the state the next increment starts from.
+        estimateOfTheEntities
+            The estimate of the entities that carry their own inertia; None in a model without them.
+        criticalTimeStepOfTheModel
+            The critical time step of the model at that state.
+        step
+            The step being solved.
 
         Returns
         -------
-        numpy.ndarray | None
-            The row sums, one per degree of freedom; None if the discrete system has no constraints.
+        float
+            The critical time step.
         """
 
-        constraints = self.system.constraints
-        if not constraints:
-            return None
+        rowSums = constraints.rowSums(
+            None if estimateOfTheEntities is None else estimateOfTheEntities.weightsOfTheRows,
+            self._theLargestNextIncrement(step, constraints.timeStep, criticalTimeStepOfTheModel),
+        )
+        return self._criticalTimeStepOfThePartsWith(rowSums, estimateOfTheEntities)
 
-        scaling = np.sqrt(self._Minv)
-        for dirichlet in self._stepActions["dirichlet"].values():
-            scaling[dirichlet.constrainedDofIndices] = 0.0
+    def _criticalTimeStepOfThePartsWith(
+        self, rowSums: np.ndarray, estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs | None
+    ) -> float:
+        """The critical time step of the elements as last estimated and of the given estimate of the entities, with the row
+        sums of the penalty constraints added
+        (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith`).
+        """
 
-        scalingOfTheRows = scaling
-        if weightsOfTheRows is not None:
-            scalingOfTheRows = scaling / weightsOfTheRows
-            scaling = scaling * weightsOfTheRows
-
-        weights = scaling
-        if self.mpcTransformation is not None:
-            weights = self.mpcTransformation.slaveWeightsOfAbsoluteCoefficients(scaling)
-
-        rowSums = np.zeros_like(scaling)
-        with performancetiming.timeit("critical time step of penalty constraints"):
-            for constraint in constraints:
-                _, indices, _ = self._explicitEvaluationPlanOf(constraint)
-                bound = np.zeros(constraint.nDof)
-                constraint.addBoundOfAbsoluteStiffnessTimes(
-                    U[constraint],
-                    dU[constraint],
-                    weights[indices],
-                    bound,
-                    timeStep,
-                    None if nextIncrement is None else nextIncrement.restrictedTo(constraint),
-                )
-                np.add.at(rowSums, indices, bound)
-
-        if self.mpcTransformation is not None:
-            rowSums = self.mpcTransformation.foldRowSumsOfAbsoluteCoefficients(rowSums)
-
-        return scalingOfTheRows * rowSums
+        return CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith(
+            rowSums,
+            self.system,
+            self._criticalTimeStepOfTheElements,
+            estimateOfTheEntities,
+            self._secondOrderMask,
+            self.mpcTransformation,
+        )
 
     def _zeroLengthTimeStepAtTheModelsState(self, model: FEModel) -> TimeStep:
         """A time step of zero length at the state the model holds, for what is evaluated there with no increment: the
@@ -1631,111 +1580,34 @@ class NED(NonlinearSolverBase):
         self.locateConstrainedDofs(step.actions["dirichlet"].values())
         noIncrement = self.system.locations.constructDofVector()
         timeStep = self._zeroLengthTimeStepAtTheModelsState(model)
-        self._estimateThePenaltyConstraints(
-            step, self._rowSumsOfThePenaltyConstraints(self._U, noIncrement, timeStep), self._U, noIncrement, timeStep
-        )
+        self._estimateThePenaltyConstraints(step, self._penaltyConstraintsAt(self._U, noIncrement, timeStep))
 
-    def _estimateThePenaltyConstraints(
-        self,
-        step,
-        rowSumsOfThePenaltyConstraints: np.ndarray | None,
-        U: DofVector,
-        dU: DofVector,
-        timeStep: TimeStep,
-        rowSumsOverTheNextIncrement: np.ndarray | None = None,
-    ):
+    def _estimateThePenaltyConstraints(self, step, constraints: PenaltyConstraintsAtAState | None):
         """Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the
-        parts and the row sums of the constraints at the state they were evaluated in
-        (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints`); forget the
-        last one if the discrete system has no constraints (any more), so that it does not hold the time increment down.
-        With ``follow-critical-time-step``, then also over the next increment, from the same state
-        (:meth:`_estimateThePenaltyConstraintsOverTheNextIncrement`).
+        parts (:meth:`_boundThePenaltyConstraintsWith`); forget the last one if the discrete system has no constraints
+        (any more), so that it does not hold the time increment down.
 
         Parameters
         ----------
         step
             The step being solved.
-        rowSumsOfThePenaltyConstraints
-            The row sums of the constraints at the state (:meth:`_rowSumsOfThePenaltyConstraints`); None without
-            constraints.
-        U
-            The solution the constraints were evaluated with.
-        dU
-            The increment they were evaluated with.
-        timeStep
-            The time step they were evaluated with.
-        rowSumsOverTheNextIncrement
-            The row sums of the constraints over the next increment, where they are bounded already (with the estimate
-            of the entities, :meth:`_penaltyConstraintsOf`); None to bound them here.
+        constraints
+            The constraints at the state they were evaluated in (:meth:`_penaltyConstraintsAt`); None without any.
         """
 
-        if rowSumsOfThePenaltyConstraints is None:
-            self._criticalTimeStepWithThePenaltyConstraints.forget()
-            return
-        self._criticalTimeStepWithThePenaltyConstraints.estimate(
-            self.system,
-            rowSumsOfThePenaltyConstraints,
-            self._criticalTimeStepOfTheElements,
-            self._criticalTimeStepOfTheEntities,
-            self._secondOrderMask,
-            self.mpcTransformation,
-        )
-        if self.options["follow-critical-time-step"]:
-            self._estimateThePenaltyConstraintsOverTheNextIncrement(step, U, dU, timeStep, rowSumsOverTheNextIncrement)
+        ofTheParts = self._criticalTimeStepWithThePenaltyConstraints
+        if constraints is None:
+            ofTheParts.forget()
+        else:
+            entities = self._criticalTimeStepOfTheEntities.lastEstimate
+            ofTheParts.take(self._boundThePenaltyConstraintsWith(entities, constraints, step).criticalTimeStep)
 
-    def _estimateThePenaltyConstraintsOverTheNextIncrement(
-        self, step, U: DofVector, dU: DofVector, timeStep: TimeStep, rowSums: np.ndarray | None = None
-    ):
-        """Lower the critical time step of the parts with the penalty constraints to the one over the states the next
-        increment can reach, up to the largest time increment the critical time step of the model allows now
-        (:meth:`_theLargestNextIncrement`, and ``estimateOverTheNextIncrement`` of
-        :class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints`): the bound can
-        only lower it, so the increment the step then takes is within the states bounded. The stiffness
-        that the next increment evaluates its force with is then in the time increment that force is averaged with,
-        and nothing is half an increment late, as far as the bound over the states holds
-        (:doc:`/theory/criticaltimestep`, "Over the next increment"). After a refinement, whose net force starts at
-        zero (:meth:`onNewNumbering`), the acceleration holds the damping only, and the first increment is bounded by
-        the velocity part alone; the forces enter from the next increment on.
-
-        Parameters
-        ----------
-        step
-            The step being solved.
-        U
-            The solution the next increment starts from.
-        dU
-            The increment the constraints are evaluated with there.
-        timeStep
-            The time step of that state: the increment that ended at it, or one of zero length
-            (:meth:`_zeroLengthTimeStepAtTheModelsState`).
-        rowSums
-            The row sums of the constraints over the next increment, where they are bounded already; None to bound
-            them here.
-        """
-
-        if rowSums is None:
-            rowSums = self._rowSumsOfThePenaltyConstraints(
-                U, dU, timeStep, self._theLargestNextIncrement(step, timeStep)
-            )
-        if rowSums is None:
-            return
-        self._criticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement(
-            self.system,
-            rowSums,
-            self._criticalTimeStepOfTheElements,
-            self._criticalTimeStepOfTheEntities,
-            self._secondOrderMask,
-            self.mpcTransformation,
-        )
-
-    def _theLargestNextIncrement(
-        self, step, timeStep: TimeStep, criticalTimeStepOfTheModel: float | None = None
-    ) -> NextIncrement:
+    def _theLargestNextIncrement(self, step, timeStep: TimeStep, criticalTimeStepOfTheModel: float) -> NextIncrement:
         """The states the next increment can reach (:class:`~edelweissfe.solvers.base.criticaltimestep.NextIncrement`),
-        up to the largest time increment the step could take next, :math:`\\Delta t_\\mathrm{max}`: the largest one
-        the critical time step of the model as last estimated allows (:attr:`_largestTimeIncrement`), at most
-        ``maxInc``. Its two parts are the velocity of the last increment and the acceleration at its end
-        (:meth:`accelerationAtTheEndOfTheIncrement`, the damping included), with the length of that increment.
+        up to the largest time increment the step could take next, :math:`\\Delta t_\\mathrm{max}`: the
+        ``courant-number`` fraction of the critical time step of the model, at most ``maxInc``. Its two parts are the
+        velocity of the last increment and the acceleration at its end (:meth:`accelerationAtTheEndOfTheIncrement`, the
+        damping included), with the length of that increment.
 
         Parameters
         ----------
@@ -1745,8 +1617,7 @@ class NED(NonlinearSolverBase):
             The time step of the state the next increment starts from: the increment that ended at it, or one of zero
             length (:meth:`_zeroLengthTimeStepAtTheModelsState`), after the last increment accepted, if any.
         criticalTimeStepOfTheModel
-            The critical time step of the model the largest time increment follows from; None: as last estimated
-            (:meth:`_criticalTimeStepOfTheModel`).
+            The critical time step of the model.
 
         Returns
         -------
@@ -1754,8 +1625,6 @@ class NED(NonlinearSolverBase):
             The next increment, its parts vectors of the discrete system.
         """
 
-        if criticalTimeStepOfTheModel is None:
-            criticalTimeStepOfTheModel = self._criticalTimeStepOfTheModel()
         timeIncrement = min(
             self.options["courant-number"] * criticalTimeStepOfTheModel, step.timeStepper.maxIncrement * step.length
         )

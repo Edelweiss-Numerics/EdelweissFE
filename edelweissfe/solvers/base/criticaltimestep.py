@@ -49,8 +49,9 @@ part (:class:`CriticalTimeStepOfAPart`) comes with its own policy of when its es
   up**;
 * :class:`CriticalTimeStepWithThePenaltyConstraints`: the parts with the penalty constraints, estimated **after every
   evaluation of the net force**, from the stiffness the constraints had in it, and, where the time increment follows
-  the critical time step, also over the states the next increment can reach (:class:`NextIncrement`). This third value
-  is not the constraints' own critical time step (see the class).
+  the critical time step, also over the states the next increment can reach (:class:`NextIncrement`). The row sums of
+  the constraints come from :class:`PenaltyConstraintsAtAState`. This third value is not the constraints' own critical
+  time step (see the class).
 
 The theory, and what the estimates do not see, are explained in :doc:`/theory/criticaltimestep`.
 """
@@ -61,6 +62,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+import edelweissfe.utils.performancetiming as performancetiming
 from edelweissfe.numerics.dofvector import DofVector
 from edelweissfe.timesteppers.timestep import TimeStep
 
@@ -87,10 +89,8 @@ class CriticalTimeStepEstimate:
 
     @property
     def weightsOfTheRows(self) -> np.ndarray | None:
-        """The weights :math:`w_i` the estimate takes its own row sums with, where they are not all one: the row sums of
-        the penalty constraints that are added to it are then to be taken with the same weights, :math:`r_i = \\sum_j
-        |S^\\mathrm{c}_{ij}|\\, w_j / w_i` (:class:`CriticalTimeStepWithThePenaltyConstraints`, "With the weights of
-        the entities").
+        """The weights the estimate takes its own row sums with. The row sums of the penalty constraints that are added
+        to it are to be taken with the same weights (:doc:`/theory/criticaltimestep`, "With carried weights").
 
         Returns
         -------
@@ -194,18 +194,15 @@ class CriticalTimeStepEstimateFromTheBoundOfEachDof(CriticalTimeStepEstimateOfTh
 
 
 @dataclass(frozen=True, eq=False)
-class PenaltyConstraintsOfAnEstimate:
-    """What the penalty constraints make of an estimate of the entities that carry their own inertia: what carried
-    weights are judged by and continued with (:meth:`CriticalTimeStepOfEntitiesWithOwnInertia.estimate`), and what the
-    solver then estimates the parts with the penalty constraints from, without bounding the constraints again."""
+class EstimateWithThePenaltyConstraints:
+    """An estimate of the entities that carry their own inertia, taken together with the penalty constraints: what
+    carried weights are judged by and continued with (:meth:`CriticalTimeStepOfEntitiesWithOwnInertia.estimate`)."""
 
-    #: The critical time step of the parts with the penalty constraints as it would set the time increment: at the
-    #: state, and over the next increment as well where the time increment follows the critical time step.
+    #: The critical time step of the parts with the penalty constraints that would set the time increment: at the state,
+    #: and where the time increment follows the critical time step also over the next increment.
     criticalTimeStep: float
     #: The row sums of the constraints at the state, taken with the weights of the estimate; None without constraints.
     rowSums: np.ndarray | None
-    #: Their row sums over the states the next increment can reach, likewise; None where they are not bounded there.
-    rowSumsOverTheNextIncrement: np.ndarray | None = None
 
 
 class CriticalTimeStepOfAPart:
@@ -491,30 +488,25 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
     every increment; where another part sets it, they are estimated only every so many increments, as many as their
     margin allows at the rate :math:`\\delta`.
 
-    **Carried weights** (option ``carry-critical-time-step-weights``). The estimate of the entities is made from a
-    Collatz-Wielandt bound with weights constant per field
-    (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`). With carried
-    weights, every estimate takes the weights the last one left and leaves the next ones
-    (:meth:`CriticalTimeStepEstimate.weightsForTheNextEstimate`), one step of the power iteration towards the Perron
-    vector, where the bound is exact. The penalty constraints take part in it: their row sums are taken with the weights
-    of the estimate (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), and the weights the estimate leaves are the
-    image of the entities and the constraints together. Any positive weights bound the largest eigenvalue from above,
-    but weights refined at another configuration can bound it less tightly than the weights constant per field they
-    started from when the stiffness changed faster than the weights followed, e.g. where entities reach nodes whose
-    weights the power iteration has made small, or where a contact closes there. So an estimate with carried weights
-    whose critical time step with the penalty constraints is below the one of the estimate the weights started from
-    checks a fresh estimate from weights constant per field, and keeps the larger of the two together with its weights
-    (starting the weights anew only when the fresh estimate beats the carried one). The critical time step with the
-    constraints is the one that would set the time increment: where it follows the critical time step, the one over the
-    states the next increment can reach as well (:class:`CriticalTimeStepWithThePenaltyConstraints`, "Over the next
-    increment"), so that a contact about to close where the weights are small is met by a fresh estimate, not by a time
-    increment that collapses for the increments the weights need to follow. Every estimate is thus, with the
-    penalty constraints, at least the one the weights started from: with the time increment lowered only,
-    it never falls below the smallest estimate with weights constant per field of the step; followed
-    (``follow-critical-time-step``), it can fall below the estimate without carried weights of the same configuration,
-    down to the one the weights started from. The weights start anew -- constant per field -- also with every numbering
-    (the nodes they belong to may have changed) and every step (a material property may have changed), and after a
-    resume: they are not part of the checkpoint.
+    **Carried weights** (option ``carry-critical-time-step-weights``).
+
+    - *What is carried.* Every estimate takes the weights the last one left and leaves the next ones
+      (:meth:`CriticalTimeStepEstimate.weightsForTheNextEstimate`): one step of the power iteration towards the Perron
+      vector, where the Collatz-Wielandt bound is exact. Without the option, the weights are constant per field.
+    - *The penalty constraints take part.* Their row sums are taken with the weights of the estimate
+      (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), and the weights it leaves are the image of the entities and
+      the constraints together (:doc:`/theory/criticaltimestep`, "With carried weights").
+    - *When the weights start anew.* Any positive weights give a bound, but weights refined at another configuration can
+      give a less tight one than weights constant per field, e.g. where a contact closes at nodes whose weights have
+      become small. So an estimate whose critical time step with the constraints is below the one its weights started
+      from is followed by a fresh estimate from weights constant per field, and the larger of the two is kept with its
+      weights. The critical time step with the constraints is the one that would set the time increment: with
+      ``follow-critical-time-step``, also over the states the next increment can reach.
+    - *What this guarantees.* With the time increment lowered only, it never falls below the smallest estimate with
+      weights constant per field of the step. Followed, it can fall below the estimate without carried weights of the
+      same configuration, down to the one the weights started from.
+    - *Also started anew:* with every numbering, with every step, and after a resume, since the weights are not part of
+      the checkpoint.
 
     Parameters
     ----------
@@ -542,10 +534,9 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         self._increment = None
         self._inertia = None
         self._damping = None
-        #: With carried weights, the weights the last estimate left for the next one, a vector of its numbering, zero
-        #: where a degree of freedom has none yet; None without carried weights, and before the first estimate on a
-        #: numbering.
-        self._weightsOfTheEstimate = None
+        #: The weights the last estimate left for the next one, a vector of its numbering, zero where a degree of freedom
+        #: has none yet; None without carried weights, and before the first estimate on a numbering.
+        self._carriedWeights = None
         #: With carried weights, the critical time step of the estimate the weights started from, the first one after
         #: they were set to zero, with weights constant per field; with the penalty constraints.
         self._valueTheWeightsStartedFrom = np.inf
@@ -559,8 +550,10 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         lumpedDamping: DofVector,
         forEachChunk,
         increment: int,
-        withThePenaltyConstraints: Callable[[CriticalTimeStepEstimate], PenaltyConstraintsOfAnEstimate] | None = None,
-    ) -> PenaltyConstraintsOfAnEstimate | None:
+        boundThePenaltyConstraints: (
+            Callable[[CriticalTimeStepEstimateOfTheDofs | None], EstimateWithThePenaltyConstraints] | None
+        ) = None,
+    ) -> EstimateWithThePenaltyConstraints:
         """Estimate the critical time step of the entities at their current configuration; with carried weights, from
         the weights the last estimate left, started anew where the estimate with the penalty constraints falls below
         the one the weights started from (see the class documentation, "Carried weights").
@@ -577,72 +570,53 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             The solver's loop over chunks of independent entities.
         increment
             The number of the increment just accepted.
-        withThePenaltyConstraints
-            What carried weights need of the penalty constraints: for an estimate of the entities, the critical time
-            step of the parts with the constraints as it would set the time increment (over the next increment as
-            well, where the time increment follows the critical time step), and the row sums of the constraints, taken
-            with the weights of the estimate (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`). None for a model
-            without penalty constraints: the critical time step is then the estimate's own.
+        boundThePenaltyConstraints
+            Bounds the penalty constraints with the weights of an estimate, and takes the two together. None for a model
+            without penalty constraints.
 
         Returns
         -------
-        PenaltyConstraintsOfAnEstimate | None
-            What the penalty constraints make of the estimate taken; None where it was not asked for: without carried
-            weights, and for a discrete system whose entities give no estimate.
+        EstimateWithThePenaltyConstraints
+            The estimate taken, together with the penalty constraints.
         """
 
         if self.carryWeights and self._numbering is not system.numbering:
-            self._weightsOfTheEstimate = np.zeros(system.numbering.nDof)
-        weights = self._weightsOfTheEstimate
-        startsTheWeights = weights is not None and not weights.any()
+            self._carriedWeights = np.zeros(system.numbering.nDof)
+        weights = self._carriedWeights
 
         estimate = system.criticalTimeStepOfEntitiesWithOwnInertia(lumpedInertia, lumpedDamping, forEachChunk, weights)
-        withTheConstraints = None
+        judged = self._judge(estimate, boundThePenaltyConstraints)
         if estimate is not None and weights is not None:
-            if withThePenaltyConstraints is None:
-
-                def withThePenaltyConstraints(estimateOfTheEntities):
-                    return PenaltyConstraintsOfAnEstimate(estimateOfTheEntities.value, None)
-
-            withTheConstraints = withThePenaltyConstraints(estimate)
-            if startsTheWeights:
-                self._valueTheWeightsStartedFrom = withTheConstraints.criticalTimeStep
-            elif withTheConstraints.criticalTimeStep < self._valueTheWeightsStartedFrom:
-                anew = system.criticalTimeStepOfEntitiesWithOwnInertia(
+            if not weights.any():
+                self._valueTheWeightsStartedFrom = judged.criticalTimeStep
+            elif judged.criticalTimeStep < self._valueTheWeightsStartedFrom:
+                fresh = system.criticalTimeStepOfEntitiesWithOwnInertia(
                     lumpedInertia, lumpedDamping, forEachChunk, np.zeros_like(weights)
                 )
-                anewWithTheConstraints = withThePenaltyConstraints(anew)
-                self._valueTheWeightsStartedFrom = anewWithTheConstraints.criticalTimeStep
+                judgedFresh = self._judge(fresh, boundThePenaltyConstraints)
+                self._valueTheWeightsStartedFrom = judgedFresh.criticalTimeStep
                 self.numberOfEstimatesStartedAnew += 1
-                if anewWithTheConstraints.criticalTimeStep > withTheConstraints.criticalTimeStep:
-                    estimate, withTheConstraints = anew, anewWithTheConstraints
-            self._weightsOfTheEstimate = estimate.weightsForTheNextEstimate(withTheConstraints.rowSums)
+                if judgedFresh.criticalTimeStep > judged.criticalTimeStep:
+                    estimate, judged = fresh, judgedFresh
+            self._carriedWeights = estimate.weightsForTheNextEstimate(judged.rowSums)
         self._take(estimate)
         self._numbering = system.numbering
         self._increment = increment
         self._inertia = np.array(lumpedInertia)
         self._damping = np.array(lumpedDamping)
-        return withTheConstraints
+        return judged
 
-    def weightsOfTheLastEstimate(self, system) -> np.ndarray | None:
-        """The weights the row sums of the penalty constraints are to be taken with, so that they add to the last
-        estimate (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`).
+    @staticmethod
+    def _judge(
+        estimate: CriticalTimeStepEstimateOfTheDofs | None,
+        boundThePenaltyConstraints: Callable | None,
+    ) -> EstimateWithThePenaltyConstraints:
+        """An estimate together with the penalty constraints; the estimate alone in a model without them (see
+        :meth:`estimate`)."""
 
-        Parameters
-        ----------
-        system
-            The discrete system.
-
-        Returns
-        -------
-        numpy.ndarray | None
-            The weights, one per degree of freedom; None for weights of one: without an estimate on the numbering of
-            the discrete system, and for an estimate with weights of one.
-        """
-
-        if self.lastEstimate is None or self._numbering is not system.numbering:
-            return None
-        return self.lastEstimate.weightsOfTheRows
+        if boundThePenaltyConstraints is None:
+            return EstimateWithThePenaltyConstraints(np.inf if estimate is None else estimate.value, None)
+        return boundThePenaltyConstraints(estimate)
 
     def criticalTimeStepAtWorst(self, increment: int, lumpedInertia: DofVector, lumpedDamping: DofVector) -> float:
         """The critical time step at worst, :math:`L`, after the increment ``increment``, :math:`n` increments after the
@@ -704,9 +678,9 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         lumpedInertia: DofVector,
         lumpedDamping: DofVector,
         criticalTimeStepInUse: float,
-        rowSumsOfThePenaltyConstraints: np.ndarray | None = None,
     ) -> bool:
-        """Whether the entities are to be estimated anew after the increment ``increment``.
+        """Whether the entities are to be estimated anew after the increment ``increment``, whatever the penalty
+        constraints add (:meth:`isDueWithThePenaltyConstraints`).
 
         Parameters
         ----------
@@ -720,22 +694,14 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             Their lumped damping now.
         criticalTimeStepInUse
             The critical time step the time increment in use is the ``courant-number`` fraction of.
-        rowSumsOfThePenaltyConstraints
-            The row sums of the penalty constraints in this increment
-            (:class:`CriticalTimeStepWithThePenaltyConstraints`), if the model has penalty constraints.
 
         Returns
         -------
         bool
             True in the first evaluation of a step, after a new numbering, when the last estimate includes a damping of
             the internal force, when a degree of freedom has an inertia (or a damping alone) it did not have at the last
-            estimate, and when the critical time step at worst
-            (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints
-            that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared
-            frequencies may have grown by the square of the inverse of the same factor as in
-            :meth:`criticalTimeStepAtWorst`, their rates of a field integrated by forward Euler by its inverse. The
-            penalty constraints make nothing due where the last estimate is none (a discrete system whose entities give
-            no estimate).
+            estimate, and when the critical time step at worst (:meth:`criticalTimeStepAtWorst`) has fallen below the one
+            in use.
         """
 
         if self._numbering is not system.numbering:
@@ -749,13 +715,41 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         hasDampingAlone = ~hasInertia & (damping > 0.0)
         if np.any(hasInertia & ~hadInertia) or np.any(hasDampingAlone & ~hadDampingAlone):
             return True
-        if self.criticalTimeStepAtWorst(increment, lumpedInertia, lumpedDamping) < criticalTimeStepInUse:
-            return True
-        if (
-            rowSumsOfThePenaltyConstraints is None
-            or self.lastEstimate is None
-            or not np.any(rowSumsOfThePenaltyConstraints[self.lastEstimate.dofs] > 0.0)
-        ):
+        return bool(self.criticalTimeStepAtWorst(increment, lumpedInertia, lumpedDamping) < criticalTimeStepInUse)
+
+    def isDueWithThePenaltyConstraints(
+        self,
+        increment: int,
+        lumpedInertia: DofVector,
+        lumpedDamping: DofVector,
+        criticalTimeStepInUse: float,
+        rowSumsOfThePenaltyConstraints: np.ndarray,
+    ) -> bool:
+        """Whether the entities, not due alone (:meth:`isDue`), are to be estimated anew because of the penalty constraints
+        that couple their degrees of freedom: whether their critical time step at worst with the row sums of the
+        constraints of now is below the one in use.
+
+        Parameters
+        ----------
+        increment
+            The number of the increment just accepted.
+        lumpedInertia
+            The lumped inertia of the entities now.
+        lumpedDamping
+            Their lumped damping now.
+        criticalTimeStepInUse
+            The critical time step the time increment in use is the ``courant-number`` fraction of.
+        rowSumsOfThePenaltyConstraints
+            The row sums of the penalty constraints now, taken with the weights of the last estimate.
+
+        Returns
+        -------
+        bool
+            True if they are due; never where the last estimate is none (a discrete system whose entities give no
+            estimate).
+        """
+
+        if self.lastEstimate is None or not np.any(rowSumsOfThePenaltyConstraints[self.lastEstimate.dofs] > 0.0):
             return False
         # With the entities' critical time step fallen to fall times, their squared frequencies have grown by at most
         # 1/fall^2 and their rates (of the degrees of freedom integrated by forward Euler) by at most 1/fall; so their
@@ -763,8 +757,8 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         # by fall^2 at the degrees of freedom with an inertia, by fall at those with a damping alone.
         massFactor, stiffnessFactor = self._fallSinceTheEstimate(increment, lumpedInertia, lumpedDamping)
         fall = massFactor * stiffnessFactor
-        scalingOfTheRows = np.where(hasInertia, fall**2, fall)
-        return (
+        scalingOfTheRows = np.where(np.asarray(lumpedInertia) > 0.0, fall**2, fall)
+        return bool(
             fall * self.lastEstimate.criticalTimeStep(scalingOfTheRows * rowSumsOfThePenaltyConstraints)
             < criticalTimeStepInUse
         )
@@ -849,6 +843,100 @@ class NextIncrement:
         return states
 
 
+class PenaltyConstraintsAtAState:
+    """The penalty constraints at a state the solver evaluates them in, and what they add there to the squared
+    frequencies of the degrees of freedom they couple: the row sums of the absolute value of their stiffness
+    (:meth:`rowSums`).
+
+    Parameters
+    ----------
+    dofsOfConstraint
+        The constraints, each with the indices of its degrees of freedom in the numbering.
+    massScaling
+        :math:`1/\\sqrt{M_i}` per degree of freedom, with the lumped coefficient the increment divides by: the inertia
+        where it is integrated by central differences, the damping where by forward Euler. Zero at a degree of freedom
+        with a prescribed motion, which neither oscillates nor lets a spring oscillate it, and at a slave of a
+        multi-point constraint.
+    mpcTransformation
+        The condensation of the multi-point constraints of the discrete system; None if it has none.
+    U
+        The solution the constraints are evaluated with.
+    dU
+        The increment they are evaluated with.
+    timeStep
+        The time step they are evaluated with.
+    """
+
+    def __init__(
+        self,
+        dofsOfConstraint: dict,
+        massScaling: np.ndarray,
+        mpcTransformation,
+        U: DofVector,
+        dU: DofVector,
+        timeStep: TimeStep,
+    ):
+        self._dofsOfConstraint = dofsOfConstraint
+        self._massScaling = massScaling
+        self._mpcTransformation = mpcTransformation
+        self._U = U
+        self._dU = dU
+        self.timeStep = timeStep
+
+    def rowSums(self, weightsOfTheRows: np.ndarray | None, nextIncrement: NextIncrement | None = None) -> np.ndarray:
+        """The row sums of the absolute value of the constraints' stiffness, scaled by the lumped mass on both sides, with
+        weights :math:`w_i` of the rows,
+
+        .. math::
+
+            r_i = \\frac{1}{w_i \\sqrt{M_i}} \\sum_j |K^\\mathrm{c}_{ij}| \\frac{w_j}{\\sqrt{M_j}}
+
+        (:doc:`/theory/criticaltimestep`, "Penalty constraints" and "With carried weights"). Every constraint bounds its
+        own, at the state or over the next increment
+        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`). A
+        penalty couples one field with itself, so a row holds the columns of its own order of integration only. A
+        multi-point-constraint slave moves with its masters: its column is scaled by the sum of theirs, by the absolute
+        value of its coefficients, and its row is folded onto them likewise.
+
+        Parameters
+        ----------
+        weightsOfTheRows
+            The weights :math:`w_i`, positive, one per degree of freedom; None for weights of one.
+        nextIncrement
+            The states the next increment can reach; None for the state alone.
+
+        Returns
+        -------
+        numpy.ndarray
+            The row sums, one per degree of freedom.
+        """
+
+        scalingOfTheColumns = scalingOfTheRows = self._massScaling
+        if weightsOfTheRows is not None:
+            scalingOfTheColumns = self._massScaling * weightsOfTheRows
+            scalingOfTheRows = self._massScaling / weightsOfTheRows
+        if self._mpcTransformation is not None:
+            scalingOfTheColumns = self._mpcTransformation.slaveWeightsOfAbsoluteCoefficients(scalingOfTheColumns)
+
+        rowSums = np.zeros_like(self._massScaling)
+        with performancetiming.timeit("critical time step of penalty constraints"):
+            for constraint, dofs in self._dofsOfConstraint.items():
+                bound = np.zeros(constraint.nDof)
+                constraint.addBoundOfAbsoluteStiffnessTimes(
+                    self._U[constraint],
+                    self._dU[constraint],
+                    scalingOfTheColumns[dofs],
+                    bound,
+                    self.timeStep,
+                    None if nextIncrement is None else nextIncrement.restrictedTo(constraint),
+                )
+                np.add.at(rowSums, dofs, bound)
+
+        if self._mpcTransformation is not None:
+            rowSums = self._mpcTransformation.foldRowSumsOfAbsoluteCoefficients(rowSums)
+        return scalingOfTheRows * rowSums
+
+
 class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     """The critical time step of the parts with the penalty constraints -- contacts, supports and ties held by a
     penalty: the estimate of each part (:class:`CriticalTimeStepEstimateOfTheDofs`) with the row sums of the
@@ -874,16 +962,11 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`): the constraints' rate is bounded, the elements' own is
     not, as without the constraints.
 
-    **With the weights of the entities.** The row sums of a nonnegative matrix :math:`\\boldsymbol{A}` bound its
-    largest eigenvalue with any positive weights, :math:`\\rho(\\boldsymbol{A}) \\le \\max_i \\sum_j A_{ij} w_j / w_i`
-    (Collatz-Wielandt). Where the estimate of the entities takes its own row sums with weights
-    (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`: with carried weights), the rows of the constraints are taken
-    with the same weights, :math:`r_i = \\sum_j |S^\\mathrm{c}_{ij}|\\, w_j / w_i`, at every degree of freedom the
-    constraints couple, those outside the entities included (the reference point of a rigid body in contact with them
-    has a weight as well). The rows of the entities and of their constraints are then rows of one weighted matrix, and
-    its largest row bounds the two together, whatever the weights. The elements take the same rows: their argument
-    bounds the constraint, with the part of the mass it is lent, by its row sums with any positive weights
-    (:doc:`/theory/criticaltimestep`, "Penalty constraints").
+    **With the weights of the entities.** Where the estimate of the entities takes its own row sums with weights
+    (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), the rows of the constraints are taken with the same ones, at
+    every degree of freedom the constraints couple, those outside the entities included: the two are then rows of one
+    weighted matrix, whose largest row bounds the two together (:doc:`/theory/criticaltimestep`, "With carried
+    weights").
 
     **The value is not the constraints' own.** It is the critical time step of the parts *with* the constraints' rows
     added at the degrees of freedom they couple, so it is never above the parts' own estimates as they were when it was
@@ -912,7 +995,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     raised as soon as the stiffness falls, and stiffness that is new in :math:`\\boldsymbol{f}_{n+1}` would meet the
     raised increment. So the estimate at the state is followed by one over the states the next increment can reach
     (:class:`NextIncrement`, up to the largest time increment the estimate at the state allows), and the smaller of the
-    two is kept (:meth:`estimateOverTheNextIncrement`): :math:`\\Delta t_{n+1}` is then within the critical time step of
+    two is kept: :math:`\\Delta t_{n+1}` is then within the critical time step of
     both forces it is averaged in, :math:`\\boldsymbol{f}_n` and :math:`\\boldsymbol{f}_{n+1}`, as far as the bound over
     the states holds (:doc:`/theory/criticaltimestep`, "Over the next increment"). Where the connectivity changes
     between the force and the next increment -- after a contact search --, the bound over the next increment is taken
@@ -922,124 +1005,60 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
     def __init__(self):
         super().__init__("the parts with the penalty constraints")
 
-    def estimate(
-        self,
-        system,
-        rowSumsOfThePenaltyConstraints: np.ndarray,
-        elements: CriticalTimeStepOfTheElements,
-        entities: CriticalTimeStepOfEntitiesWithOwnInertia,
-        integratedByCentralDifferences: np.ndarray,
-        mpcTransformation=None,
-    ):
-        """Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the
-        parts.
+    def take(self, criticalTimeStep: float):
+        """Take a new critical time step of the parts with the penalty constraints.
 
         Parameters
         ----------
-        system
-            The discrete system.
-        rowSumsOfThePenaltyConstraints
-            The row sums :math:`r_i` of the penalty constraints, one per degree of freedom of the numbering, folded onto
-            the masters of multi-point constraints.
-        elements
-            The critical time step of the finite elements, as last estimated.
-        entities
-            The critical time step of the entities that carry their own inertia, as last estimated.
-        integratedByCentralDifferences
-            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
-            Euler or not at all: whether the elements add its row to a squared frequency or to a rate.
-        mpcTransformation
-            The condensation of the multi-point constraints of the discrete system; None if it has none
-            (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).
+        criticalTimeStep
+            The critical time step (:meth:`criticalTimeStepOfThePartsWith`).
         """
 
-        self._take(
-            CriticalTimeStepEstimate(
-                self.ofThePartsWith(
-                    system,
-                    rowSumsOfThePenaltyConstraints,
-                    elements,
-                    entities.lastEstimate,
-                    integratedByCentralDifferences,
-                    mpcTransformation,
-                )
-            )
-        )
+        self._take(CriticalTimeStepEstimate(criticalTimeStep))
 
-    def estimateOverTheNextIncrement(
-        self,
-        system,
-        rowSumsOverTheNextIncrement: np.ndarray,
-        elements: CriticalTimeStepOfTheElements,
-        entities: CriticalTimeStepOfEntitiesWithOwnInertia,
-        integratedByCentralDifferences: np.ndarray,
-        mpcTransformation=None,
-    ):
-        """Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints
-        over the states the next increment can reach, if that is smaller: the next increment is averaged with the force
-        of the state as well (see "Over the next increment"). It refines the last estimate, and is not counted as one
-        of its own.
+    def lowerTo(self, criticalTimeStep: float):
+        """Lower the last critical time step, if the one given is smaller: the same net force bounded over the next
+        increment on a new pairing of the constraints. Not counted as an estimate of its own.
 
         Parameters
         ----------
-        system
-            The discrete system.
-        rowSumsOverTheNextIncrement
-            The row sums :math:`r_i` of the penalty constraints over the states the next increment can reach
-            (:class:`NextIncrement`), as for :meth:`estimate`.
-        elements
-            The critical time step of the finite elements, as last estimated.
-        entities
-            The critical time step of the entities that carry their own inertia, as last estimated.
-        integratedByCentralDifferences
-            One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for
-            :meth:`estimate`.
-        mpcTransformation
-            The condensation of the multi-point constraints of the discrete system; None if it has none.
+        criticalTimeStep
+            The critical time step (:meth:`criticalTimeStepOfThePartsWith`).
         """
 
-        overTheNextIncrement = self.ofThePartsWith(
-            system,
-            rowSumsOverTheNextIncrement,
-            elements,
-            entities.lastEstimate,
-            integratedByCentralDifferences,
-            mpcTransformation,
-        )
-        if overTheNextIncrement < self.value:
-            self.lastEstimate = CriticalTimeStepEstimate(overTheNextIncrement)
+        if criticalTimeStep < self.value:
+            self.lastEstimate = CriticalTimeStepEstimate(criticalTimeStep)
 
     @staticmethod
-    def ofThePartsWith(
-        system,
+    def criticalTimeStepOfThePartsWith(
         rowSumsOfThePenaltyConstraints: np.ndarray,
+        system,
         elements: CriticalTimeStepOfTheElements,
         estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs | None,
         integratedByCentralDifferences: np.ndarray,
-        mpcTransformation,
+        mpcTransformation=None,
     ) -> float:
-        """The critical time step of the parts with the row sums of the penalty constraints added (see
-        :meth:`estimate`): of the elements as last estimated, and of the entities that carry their own inertia with the
-        estimate given -- their last one, or the one being taken, whose weights are to be judged with the constraints
-        (:meth:`CriticalTimeStepOfEntitiesWithOwnInertia.estimate`).
+        """The critical time step of the parts with the row sums of the penalty constraints added.
 
         Parameters
         ----------
+        rowSumsOfThePenaltyConstraints
+            The row sums :math:`r_i` of the penalty constraints, one per degree of freedom of the numbering, taken with
+            the weights of the estimate of the entities (:meth:`PenaltyConstraintsAtAState.rowSums`).
         system
             The discrete system.
-        rowSumsOfThePenaltyConstraints
-            The row sums of the constraints, scaled by the lumped mass, one per degree of freedom, taken with the
-            weights of the estimate of the entities.
         elements
-            The critical time step of the elements, as last estimated.
+            The critical time step of the finite elements, as last estimated.
         estimateOfTheEntities
-            The estimate of the entities that carry their own inertia; None in a model without them.
+            The estimate of the entities that carry their own inertia: the last one, or one that is being taken. None in
+            a model without them.
         integratedByCentralDifferences
-            One where a degree of freedom is integrated by central differences, zero elsewhere: the elements add its row
-            to a squared frequency there, to a rate where it is integrated by forward Euler; the entities know the order
-            of their own blocks.
+            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward
+            Euler or not at all: whether the elements add its row to a squared frequency or to a rate. The entities know
+            the order of their own blocks.
         mpcTransformation
-            The condensation of the multi-point constraints; None without.
+            The condensation of the multi-point constraints of the discrete system; None if it has none
+            (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).
 
         Returns
         -------
@@ -1047,13 +1066,7 @@ class CriticalTimeStepWithThePenaltyConstraints(CriticalTimeStepOfAPart):
             The critical time step.
         """
 
-        return min(
-            elements.estimateFromTheBoundOfEachDof(
-                system, integratedByCentralDifferences, mpcTransformation
-            ).criticalTimeStep(rowSumsOfThePenaltyConstraints),
-            (
-                np.inf
-                if estimateOfTheEntities is None
-                else estimateOfTheEntities.criticalTimeStep(rowSumsOfThePenaltyConstraints)
-            ),
-        )
+        estimates = [elements.estimateFromTheBoundOfEachDof(system, integratedByCentralDifferences, mpcTransformation)]
+        if estimateOfTheEntities is not None:
+            estimates.append(estimateOfTheEntities)
+        return min(estimate.criticalTimeStep(rowSumsOfThePenaltyConstraints) for estimate in estimates)
