@@ -1839,7 +1839,9 @@ block; the others take no part until a later search finds them within reach. A b
 large slave surface, e.g. a projectile a slab. So the search looks only at the points in the bounding box of the body,
 widened by ``searchDistance``
 (:meth:`~edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin`), and only the points with a
-triangle are kept: the cost of an update follows the points near the body, not all points of the surface.
+triangle are kept. Whether a point is in the box is asked for every point of a surface of finite elements, but only for
+the points of the particles near the body on a surface of particles; the search itself, and what is kept, follow the
+number of points near the body, not the size of the surface.
 The rigid surface must be closed and free of zero-area triangles, so that the outward normals are
 defined; both are checked when the constraint is created.
 

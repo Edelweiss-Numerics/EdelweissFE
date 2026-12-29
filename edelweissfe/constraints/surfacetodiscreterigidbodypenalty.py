@@ -315,6 +315,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._frozenBodyNormals = np.zeros((0, self.nDim))
         self._frozenPlaneOffsets = np.zeros(0)
 
+        # The points located in the block: those that had a triangle when the constraint was last located.
         self._locatedPoints = np.zeros(0, dtype=np.intp)
 
         # Per-point results of the current evaluation, for output; zero for every point that is not located.
@@ -387,8 +388,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._nodes = slaveNodes + [self.rpNode]
         self.nSlaveDof = self.nDim * len(slaveNodes)
 
-        self._bodyNormalsOfLocated = self._frozenBodyNormals
-        self._planeOffsetsOfLocated = self._frozenPlaneOffsets
         self._areasOfLocated = self.slave.areas[located]
         self._slaveDofsOfLocated = None  # collected on demand by _slaveDofsOfLocatedPoints()
 
@@ -631,9 +630,9 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         )
 
         # n = R N, for row vectors N @ R^T; the lever arm r = x - x_RP; the gap g = n.r - d.
-        normals = self._bodyNormalsOfLocated @ rotationMatrix.T
+        normals = self._frozenBodyNormals @ rotationMatrix.T
         leverArms = pointCoordinates - rpCurrentPosition
-        gaps = np.einsum("pj,pj->p", normals, leverArms) - self._planeOffsetsOfLocated
+        gaps = np.einsum("pj,pj->p", normals, leverArms) - self._frozenPlaneOffsets
         return gaps, normals, leverArms, dPhysicalSpin_dTheta
 
     def _springsOfClosedPoints(self, gaps: np.ndarray, normals: np.ndarray) -> PenaltySprings | None:

@@ -271,7 +271,7 @@ def dofsOfNodes(nodes: np.ndarray, nComponents: int) -> np.ndarray:
     return (np.asarray(nodes)[:, None] * nComponents + np.arange(nComponents)).ravel()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class BoxInTheBodyFrame:
     """A box fixed to a rigid body, with its edges along the axes of the frame of the body: the region around the body
     in which a contact search looks for contact points (:meth:`ContactPoints.currentPointsWithin`).

@@ -494,10 +494,9 @@ class DiscreteSystem:
     ) -> DofVector | None:
         """The internal force of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), their
         residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after
-        every increment, once the model has reconnected them, with their lumped mass
-        (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), their lumped damping
-        (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system
-        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
+        every increment, once the model has reconnected them, with their lumped mass and damping
+        (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled
+        system (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
 
         A finite element model has no such entity: None.
 

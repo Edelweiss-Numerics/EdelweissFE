@@ -420,7 +420,8 @@ def floatsOfThisThread(*values: float) -> tuple[float, ...]:
         The same numbers, as objects no other thread knows.
     """
 
-    return tuple(value * 1.0 for value in values)  # the result of an operation is a new object
+    # The result of an operation is a new object; float(value) would return the shared one, if it is a float already.
+    return tuple(value * 1.0 for value in values)
 
 
 def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> list:
