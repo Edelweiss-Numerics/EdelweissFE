@@ -154,6 +154,30 @@ class DiscreteSystem:
 
         return self.locations.constraints
 
+    @property
+    def holdsTangents(self) -> bool:
+        """Whether the force of some entities contains tangents of their material that they hold while Newton's method
+        iterates, e.g. in the stabilization of a particle. An implicit solver then solves an increment in passes, and
+        says between them which tangents to hold, see :class:`~edelweissfe.solvers.base.newtonpasses.NewtonPasses`. No
+        entity of a finite element model does.
+
+        Returns
+        -------
+        bool
+            True if there are such entities.
+        """
+
+        return False
+
+    def holdTangentsOfAcceptedState(self):
+        """Let the entities that hold tangents (:attr:`holdsTangents`) hold those of the last accepted state, from which
+        an increment starts. Called at the start of every attempt of an increment. Nothing to do in a finite element
+        model."""
+
+    def holdTangentsOfCurrentState(self):
+        """Let the entities that hold tangents (:attr:`holdsTangents`) hold those of the state at which they were evaluated
+        last. Called when a pass of Newton's method has converged. Nothing to do in a finite element model."""
+
     def withNewLocations(self) -> "DiscreteSystem":
         """The discrete system after a change of the connectivity that leaves the numbering as it is, e.g. the contact
         search of a constraint: the same numbering, and the locations of the constraints that are active now (see

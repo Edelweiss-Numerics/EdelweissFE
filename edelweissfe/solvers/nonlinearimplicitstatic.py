@@ -38,6 +38,7 @@ from scipy.sparse import csr_matrix
 
 import edelweissfe.utils.performancetiming as performancetiming
 from edelweissfe.config.linsolve import createLinearSolver
+from edelweissfe.config.phenomena import getFieldSize
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.models.change import Change
 from edelweissfe.models.femodel import FEModel
@@ -55,6 +56,7 @@ from edelweissfe.solvers.base.convergencecriteria import (
 )
 from edelweissfe.solvers.base.convergencetable import ConvergenceTable
 from edelweissfe.solvers.base.dirichlet import applyDirichletToStiffness
+from edelweissfe.solvers.base.newtonpasses import NewtonPasses, loadOfField
 from edelweissfe.solvers.base.nonlinearsolverbase import NonlinearSolverBase
 from edelweissfe.stepactions.base.stepactionbase import StepActionBase
 from edelweissfe.timesteppers.timestep import TimeStep
@@ -63,6 +65,7 @@ from edelweissfe.utils.exceptions import (
     DivergingSolution,
     IncrementFailed,
     ReachedMaxIterations,
+    ReachedMaxPasses,
 )
 from edelweissfe.utils.fieldoutput import FieldOutputController
 from edelweissfe.utils.schema import schemaField
@@ -258,6 +261,22 @@ class NISTSchema:
         dtype=bool,
         default=False,
     )
+    maxPasses: int | None = schemaField(
+        description=(
+            "Entities that hold tangents (e.g. stabilized particles): the largest number of passes of Newton's method "
+            "through an increment, at least 1. Without such entities, there is always one pass."
+        ),
+        dtype=int,
+        default=10,
+    )
+    residualToleranceAfterLastPass: float | None = schemaField(
+        description=(
+            "Entities that hold tangents: the largest residual, relative to the largest load of the field so far, with "
+            "which the state of the last pass is accepted if it is not in equilibrium with its own tangents."
+        ),
+        dtype=float,
+        default=0.01,
+    )
     convergenceCriterion: str | None = schemaField(
         description=(
             "The convergence criterion of the Newton iterations, legacy (the original EdelweissFE one) or abaqus "
@@ -400,6 +419,8 @@ class NIST(NonlinearSolverBase):
         "lineSearchEveryIterations": 2,
         "lineSearchStepLengths": "0.8, 1.0, 1.2",
         "fallBackToQuasiNewton": False,
+        "maxPasses": 10,
+        "residualToleranceAfterLastPass": 0.01,
         "convergenceCriterion": "legacy",
         "iterationsForAlternativeTolerance": 15,
         "zeroFluxThreshold": None,
@@ -419,7 +440,7 @@ class NIST(NonlinearSolverBase):
 
     #: The predictor's state between increments: the last accepted increment and its dU, for a quadratic
     #: extrapolation the accepted increment before it and its dU, and the digest of the numbering of the degrees of
-    #: freedom these dU are vectors of; and the state of the convergence criterion.
+    #: freedom these dU are vectors of; the state of the convergence criterion; and the largest load of every field.
     checkpointedState = {
         "prevTimeStep": TimeStep,
         "dUOfLastIncrement": np.ndarray,
@@ -427,6 +448,7 @@ class NIST(NonlinearSolverBase):
         "dUOfIncrementBeforeLast": np.ndarray,
         "dofNumberingOfLastIncrement": str,
         "convergenceCriterion": ConvergenceCriterionBase,
+        "largestLoadOfField": dict,
     }
 
     def __init__(self, jobInfo, journal, **kwargs):
@@ -466,6 +488,9 @@ class NIST(NonlinearSolverBase):
         self.dofNumberingOfLastIncrement = None
         #: The convergence criterion of the current step, created when the step begins (None before).
         self.convergenceCriterion = None
+        #: The largest load of every field in the accepted increments, the measure of the residual that the last pass may
+        #: leave (see :meth:`checkResidualAfterLastPass`); None as long as no entity holds tangents.
+        self.largestLoadOfField = None
 
     def applyOptionsOverride(self, fieldValues: dict) -> None:
         """Apply an override of this solver's options, see
@@ -671,6 +696,9 @@ class NIST(NonlinearSolverBase):
                 raise ValueError("lineSearchAfterIterations must not be negative")
             if self.options["lineSearchEveryIterations"] < 1:
                 raise ValueError("lineSearchEveryIterations must be at least 1")
+
+        if self.options["maxPasses"] < 1:
+            raise ValueError("maxPasses must be at least 1")
 
         # A step starts without a predictor state; a resumed step takes over the checkpointed one.
         self.prevTimeStep = None
@@ -1311,11 +1339,11 @@ class NIST(NonlinearSolverBase):
                 - the new solution vector
                 - the solution increment
                 - the new reaction vector
-                - the number of required iterations
-                - the history of residuals per field
+                - the number of required iterations, those of the longest pass (see
+                  :class:`~edelweissfe.solvers.base.newtonpasses.NewtonPasses`)
+                - the history of residuals per field, in the last pass
         """
 
-        iterationCounter = 0
         incrementResidualHistory = {field: [] for field in self.system.numbering.idcsOfFieldsInDofVector}
 
         R = self.system.locations.constructDofVector()
@@ -1333,6 +1361,9 @@ class NIST(NonlinearSolverBase):
 
             self.applyStepActionsAtIncrementStart(model, timeStep, stepActions)
 
+        # Before the first evaluation of the attempt: a dynamic solver computes its initial accelerations next.
+        self.system.holdTangentsOfAcceptedState()
+
         self.initializeIncrement(U_n, stepActions, model, timeStep)
 
         with performancetiming.timeit("predictor"):
@@ -1341,6 +1372,7 @@ class NIST(NonlinearSolverBase):
             )
 
         quasiNewton = QuasiNewtonFallback(self.options["fallBackToQuasiNewton"])
+        passes = NewtonPasses(self.system, self.options["maxPasses"])
 
         while True:
             P, K, F = self.assembleResidualAndTangent(
@@ -1355,7 +1387,11 @@ class NIST(NonlinearSolverBase):
             #     K: zero row i, set K[i, i] = 1, and eliminate column i: R[r] -= K[r, i] R[i]
             #        for every other row r, then K[r, i] = 0   (see applyDirichletToStiffness)
             # Together these give  ddU[i] = R[i]  exactly, and keep a symmetric K symmetric.
-            if iterationCounter == 0 and not isExtrapolatedIncrement and self.firstIterateNeedsCorrection(dirichlets):
+            if (
+                passes.iterationsInTotal == 0
+                and not isExtrapolatedIncrement
+                and self.firstIterateNeedsCorrection(dirichlets)
+            ):
                 # First iteration: the constrained DOFs still move by their prescribed increment.
                 R = self.applyDirichletToResidual(timeStep, R, dirichlets)
             else:
@@ -1364,17 +1400,30 @@ class NIST(NonlinearSolverBase):
                     R[dirichlet.constrainedDofIndices] = 0.0
 
                 converged, nodesWithLargestResidual = self.checkConvergence(
-                    R, ddU, dU, F, FConstraints, iterationCounter, incrementResidualHistory
+                    R, ddU, dU, F, FConstraints, passes.iteration, incrementResidualHistory
                 )
 
                 if converged:
-                    break
+                    if passes.stateHasItsOwnTangents:
+                        break
+                    # The same state once more, with its own tangents. The growths of the residual count per pass.
+                    passes.renewTangents()
+                    for fieldHistory in incrementResidualHistory.values():
+                        fieldHistory.clear()
+                    continue
+
+                if passes.tangentsAreRenewed:
+                    if passes.isLast:
+                        self.checkResidualAfterLastPass(P, incrementResidualHistory)
+                        break
+                    passes.beginNextPass()
+                    quasiNewton = QuasiNewtonFallback(self.options["fallBackToQuasiNewton"])
 
                 self.checkDivergingSolutionOrFallBack(
                     quasiNewton, incrementResidualHistory, maxGrowingIter, nodesWithLargestResidual
                 )
 
-                if iterationCounter == maxIter:
+                if passes.iteration == maxIter:
                     self.printResidualOutlierNodes(nodesWithLargestResidual)
                     raise ReachedMaxIterations("Reached max. iterations in current increment, cutting back")
 
@@ -1382,7 +1431,7 @@ class NIST(NonlinearSolverBase):
 
             ddU = self.solveForCorrection(K_, R, dirichlets)
 
-            if self.lineSearchIsDue(iterationCounter):
+            if self.lineSearchIsDue(passes.iteration):
 
                 def largestResidualAt(stepLength):
                     # the trial state at this step length along the correction, without the Dirichlet degrees of
@@ -1410,11 +1459,78 @@ class NIST(NonlinearSolverBase):
                 stepLength = 1.0
 
             ddU = self.applyCorrection(dU, ddU, stepLength)
-            iterationCounter += 1
+            passes.countIteration()
 
         self.finalizeIncrement(model)
 
-        return U_np, dU, P, iterationCounter, incrementResidualHistory
+        if self.system.holdsTangents:
+            self.largestLoadOfField = self.largestLoadIncluding(P)
+            self.journal.message(
+                "{:} pass(es), {:} iteration(s) in total".format(passes.number, passes.iterationsInTotal),
+                self.identification,
+                2,
+            )
+
+        return U_np, dU, P, passes.iterationsOfLongestPass, incrementResidualHistory
+
+    def largestLoadIncluding(self, P: DofVector) -> dict[str, float]:
+        """The largest load of every field (:func:`~edelweissfe.solvers.base.newtonpasses.loadOfField`) in the accepted
+        increments and in the current state.
+
+        Parameters
+        ----------
+        P
+            The internal forces of the current state.
+
+        Returns
+        -------
+        dict[str,float]
+            The largest load per field.
+        """
+
+        largestLoadSoFar = self.largestLoadOfField or {}
+
+        return {
+            field: max(
+                largestLoadSoFar.get(field, 0.0),
+                loadOfField(P[indices], getFieldSize(field, self.system.model.domainSize)),
+            )
+            for field, indices in self.system.numbering.idcsOfFieldsInDofVector.items()
+        }
+
+    def checkResidualAfterLastPass(self, P: DofVector, incrementResidualHistory: dict):
+        """Decide about a state that the last pass has found, but that is not in equilibrium with its own tangents:
+        where the tangent of a material jumps, there may be no state that is. It is accepted, and reported, if the residual of
+        every field is converged, or at most the fraction ``residualToleranceAfterLastPass`` of the largest load of the
+        field so far.
+
+        Parameters
+        ----------
+        P
+            The internal forces of the state.
+        incrementResidualHistory
+            The convergence state of every field, the last one that of this state.
+
+        Raises
+        ------
+        ReachedMaxPasses
+            If the residual is larger: the increment is cut back.
+        """
+
+        largestLoad = self.largestLoadIncluding(P)
+        for field, history in incrementResidualHistory.items():
+            state = history[-1]
+            if state.fluxResidualConverged:
+                continue
+            tolerated = self.options["residualToleranceAfterLastPass"] * largestLoad[field]
+            finding = (
+                "not in equilibrium with its own tangents after {:} pass(es) ({:}: residual {:.3e}, tolerated "
+                "{:.3e})".format(self.options["maxPasses"], field, state.fluxResidual, tolerated)
+            )
+            if state.fluxResidual > tolerated:
+                raise ReachedMaxPasses("State {:}, cutting back".format(finding))
+            self.journal.message("State accepted, but {:}".format(finding), self.identification, 1)
+            self.incrementStatus["notes"] = "accepted after the last pass"
 
     def firstIterateNeedsCorrection(self, dirichlets: list) -> bool:
         """Whether the first iterate of an increment without a prediction -- the converged state of the last increment

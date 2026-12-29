@@ -79,6 +79,11 @@ class ReachedMaxIterations(Exception):
     """The maximum number of nonlinear iterations as attained."""
 
 
+class ReachedMaxPasses(ReachedMaxIterations):
+    """The maximum number of passes of Newton's method was attained, without a state that is close enough to an
+    equilibrium with its own tangents."""
+
+
 class ReachedMaxIncrements(Exception):
     """The maximum number of incremeents within a step as attained."""
 

@@ -318,6 +318,42 @@ extrapolated. The convergence becomes linear, but a tangent that is not updated 
 
     >>options, name=theSolver, lineSearch=True, lineSearchAfterIterations=2, lineSearchEveryIterations=1, fallBackToQuasiNewton=True
 
+.. _passes-of-newtons-method:
+
+Passes of Newton's method
+-------------------------
+
+The force of an entity may contain a tangent of its material, as the stabilization of some particles in EdelweissMeshfree
+does. A material that yields or softens changes this tangent abruptly between loading and unloading. The force would then
+jump from one iterate to the next, and Newton's method could alternate between two states without end. Such entities
+therefore *hold* the tangent while Newton's method iterates, and the implicit solvers solve the increment in passes:
+
+1. The first pass holds the tangents of the last accepted state. Newton's method iterates until it converges.
+2. The tangents are renewed: the entities now hold those of the state just found.
+3. The residual is evaluated once more, at the same displacements. If it is still converged, the state is in equilibrium
+   with its own tangents, and the increment is done. Otherwise the next pass starts from this state, with the renewed
+   tangents, and the procedure continues with step 2 when it has converged.
+
+Only the held tangents are fixed during a pass; the stress always belongs to the current iterate.
+
+Where a tangent jumps, there may be no state in equilibrium with its own tangents. The number of passes is therefore
+limited to ``maxPasses`` (default 10), and what remains is compared with the *load of the field*: half the sum of the
+magnitudes of its nodal internal forces, in the direction in which it is largest, i.e. what enters the body on one side
+and leaves it on the other. The state of the last pass is accepted if its residual is at most
+``residualToleranceAfterLastPass`` (default 0.01) of the largest load so far; otherwise the increment is cut back. The
+largest load is taken, not the current one or the mean flux of the convergence criteria: these vanish when the body
+breaks, and with them any tolerance relative to them. Once the body carries little, an accepted residual can therefore
+be of the size of the load itself. Every increment accepted in this way is reported in the journal, with the residual,
+and in the notes of the status file.
+
+The step options ``maxIter``, ``maxGrowIter`` and ``criticalIter``, the line search, the fallback to the quasi-Newton
+method and the tolerances that depend on the number of the iteration count the iterations of each pass anew. A model
+without entities that hold tangents, as every finite element model, is solved in one pass; ``maxPasses`` and
+``residualToleranceAfterLastPass`` have no effect there.
+
+.. automodule:: edelweissfe.solvers.base.newtonpasses
+   :members:
+
 Convergence criteria of the implicit solvers
 --------------------------------------------
 
