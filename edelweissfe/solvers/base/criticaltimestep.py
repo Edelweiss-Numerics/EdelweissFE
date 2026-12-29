@@ -624,7 +624,7 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         self._damping = np.array(lumpedDamping)
         return withTheConstraints
 
-    def weightsOfTheRows(self, system) -> np.ndarray | None:
+    def weightsOfTheLastEstimate(self, system) -> np.ndarray | None:
         """The weights the row sums of the penalty constraints are to be taken with, so that they add to the last
         estimate (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`).
 

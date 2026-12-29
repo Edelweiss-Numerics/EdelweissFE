@@ -1505,7 +1505,7 @@ class NED(NonlinearSolverBase):
         """
 
         return self._rowSumsOfThePenaltyConstraintsWith(
-            self._criticalTimeStepOfTheEntities.weightsOfTheRows(self.system), U, dU, timeStep, nextIncrement
+            self._criticalTimeStepOfTheEntities.weightsOfTheLastEstimate(self.system), U, dU, timeStep, nextIncrement
         )
 
     def _rowSumsOfThePenaltyConstraintsWith(
