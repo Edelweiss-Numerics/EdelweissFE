@@ -1230,6 +1230,21 @@ the master surface does not say what lies: if it comes back over the master from
 no force. The same holds for a point that has been farther away than the search distance: an update looks no farther for
 a point that is not in contact, so one repeated at the same configuration would not see it any more.
 
+**What an open boundary cannot tell.** A block slides on a table of which only the top is the master surface. Past the
+edge nothing holds the block, and it may sink a little. When it slides back, the side of the table would stop it, but
+the contact does not know of a side: the points come back below the top, and get the spring of that depth at once, with
+an energy no force has done work for. Without that spring, the contact would lose its load in another case, which looks
+the same to it: a block longer than the table, whose points come in over the edge all the time, each as deep as its
+neighbours that carry the load. So an open boundary does not conserve the energy when points cross it. The limit of
+:math:`0.1 \, h` keeps this energy small: a point found deeper than that beside the master comes back without a force.
+This is a limit of the model, not of the pairing: the master surface is incomplete there. Complete it where bodies
+cross its boundary:
+
+- let the master surface go on, farther than the bodies slide;
+- if one body is longer than the other, make the longer one the master: the points of the shorter one stay over it;
+- if a body can come from the side, add the sides of the master body to its surface; the edge is then a crease (below),
+  not a boundary.
+
 Measured along a facet normal, a point *beside* a crest -- beyond the edge of the crest's flat, below its
 plane, but outside the tooth -- has a negative gap and is pushed into the concrete by a crest that is not
 there. Measured as the distance to the edge, its gap is positive. Inside a re-entrant root, the distance to

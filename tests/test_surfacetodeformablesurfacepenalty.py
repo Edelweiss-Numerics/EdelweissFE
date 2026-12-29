@@ -256,16 +256,19 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             constraint.getGaps(), 0.0, err_msg="unassigned points must not retain a stale gap"
         )
 
-    def _twoElementMasterModel(self, penetration: float) -> tuple:
-        """Two hexa20 cubes side by side in x forming the master surface, and one hexa20 cube
-        straddling their seam as the slave, overlapping by ``penetration``.
+    def _rowsOfCubesModel(self, startsOfTheMasters: list, startsOfTheSlaves: list, penetration: float) -> tuple:
+        """Hexa20 cubes side by side in x, whose Ymin faces form the master surface, over hexa20 cubes side by side in
+        x, whose Ymax faces form the slave surface, overlapping by ``penetration``. The cubes do not share nodes: their
+        coincident faces are topologically separate.
 
-        The point of the second master element is that its Ymin face is a *different* parent face:
-        a contact point sliding in +x crosses from one parent face to the other, which is the
-        reassignment that :meth:`test_reprojection_across_parent_faces_leaves_the_gap_unchanged`
-        pins. The two cubes do not share nodes -- their coincident faces are topologically
-        separate -- which is exactly the situation the closest-point search sees on a real mesh
-        once each element has contributed its own facets.
+        Parameters
+        ----------
+        startsOfTheMasters
+            Where the cubes of the master start in x.
+        startsOfTheSlaves
+            Where the cubes of the slave start in x.
+        penetration
+            How far the slave overlaps the master.
 
         Returns
         -------
@@ -275,27 +278,27 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
         model = FEModel(3)
         label = 1
-        elements = {}
+        masters, slaves = [], []
         with model.topology.changes():
-            for key, shift in (
-                ("masterLeft", np.array([0.0, 0.0, 0.0])),
-                ("masterRight", np.array([_SIDE, 0.0, 0.0])),
-                ("slave", np.array([0.5 * _SIDE, -_SIDE + penetration, 0.0])),
+            for elements, starts, y in (
+                (masters, startsOfTheMasters, 0.0),
+                (slaves, startsOfTheSlaves, -_SIDE + penetration),
             ):
-                nodes = []
-                for x in _hexa20Coordinates(0.0):
-                    node = Node(label, x + shift)
-                    model.nodes[label] = node
-                    nodes.append(node)
-                    label += 1
-                (elNumber,) = model.topology.reserveElementNumbers(1)
-                element = DisplacementElement("C3D20", elNumber)
-                element.setNodes(nodes)
-                model.createElement(element)
-                elements[key] = element
+                for start in starts:
+                    nodes = []
+                    for x in _hexa20Coordinates(0.0):
+                        node = Node(label, x + np.array([start, y, 0.0]))
+                        model.nodes[label] = node
+                        nodes.append(node)
+                        label += 1
+                    (elNumber,) = model.topology.reserveElementNumbers(1)
+                    element = DisplacementElement("C3D20", elNumber)
+                    element.setNodes(nodes)
+                    model.createElement(element)
+                    elements.append(element)
 
-            model.surfaces["masterFace"] = {_YMIN: ElementSet("m", [elements["masterLeft"], elements["masterRight"]])}
-            model.surfaces["slaveFace"] = {_YMAX: ElementSet("s", [elements["slave"]])}
+            model.surfaces["masterFace"] = {_YMIN: ElementSet("m", masters)}
+            model.surfaces["slaveFace"] = {_YMAX: ElementSet("s", slaves)}
 
             masterSetName, _ = buildContactFacets(
                 model, "masterFace", "mst", "midside", "facetConsistent", self.journal
@@ -303,6 +306,24 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             slaveSetName, _ = buildContactFacets(model, "slaveFace", "slv", "midside", "facetConsistent", self.journal)
 
         return model, model.elementSets[slaveSetName], model.elementSets[masterSetName]
+
+    def _twoElementMasterModel(self, penetration: float) -> tuple:
+        """Two hexa20 cubes side by side in x forming the master surface, and one hexa20 cube
+        straddling their seam as the slave, overlapping by ``penetration``.
+
+        The point of the second master element is that its Ymin face is a *different* parent face:
+        a contact point sliding in +x crosses from one parent face to the other, which is the
+        reassignment that :meth:`test_reprojection_across_parent_faces_leaves_the_gap_unchanged`
+        pins. The two cubes do not share nodes, which is exactly the situation the closest-point search sees on a
+        real mesh once each element has contributed its own facets.
+
+        Returns
+        -------
+        tuple
+            ``(model, slaveSurface, masterSurface)``.
+        """
+
+        return self._rowsOfCubesModel([0.0, _SIDE], [0.5 * _SIDE], penetration)
 
     def _addDisplacementField(self, model) -> NodeField:
         """Give ``model`` a zeroed displacement field, so the constraint's connectivity search can
@@ -426,6 +447,35 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
         self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
         self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
+
+    def test_a_slave_longer_than_the_master_keeps_its_contact_while_it_slides_over_it(self):
+        """A slave four times as long as the master slides over it by twice the length of the master, at the same depth.
+        Points leave the master over one edge, and others, which have never touched it, come in over the other. In every
+        update, all points over the master carry the pressure of their depth, and none beyond its extension does."""
+
+        penalty, depth = 1.0e4, 0.01
+        starts = [-3.0 * _SIDE, -2.0 * _SIDE, -_SIDE, 0.0]
+        model, slaveSurface, masterSurface = self._rowsOfCubesModel([0.0], starts, penetration=depth)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, penalty=penalty, searchDistance=1.0)
+        slaveNodes = list(slaveSurface.extractNodeSet())
+        neverOverTheMaster = np.ones(constraint.nPoints, dtype=bool)
+
+        for slide in np.arange(0.0, 2.0 * _SIDE + 0.1, 0.25):
+            self._slideAndReproject(constraint, model, field, slaveNodes, np.array([slide, 0.0, 0.0]))
+            U = np.concatenate([field["U"][field._indicesOfNodesInArray[node]] for node in constraint.nodes])
+            self._forces(constraint, U)
+
+            x = constraint.slave.currentPointCoordinates(model)[:, 0]
+            overTheMaster = (x > 0.0) & (x < _SIDE)
+            # Farther out than the extension of any facet, whose size is less than the side of the cube.
+            beyondTheMaster = (x < -0.1 * _SIDE) | (x > 1.1 * _SIDE)
+            pressures = constraint.getNormalPressures()
+            np.testing.assert_allclose(pressures[overTheMaster], penalty * depth, rtol=1e-10)
+            np.testing.assert_array_equal(pressures[beyondTheMaster], 0.0)
+            neverOverTheMaster &= ~overTheMaster
+
+        self.assertLess(np.count_nonzero(neverOverTheMaster), constraint.nPoints / 2, "points must come in")
 
     def test_a_point_that_dropped_beside_the_master_is_found_inside_back_over_it(self):
         """The slave slides off the master, drops beside it, within the search distance, and slides back: its points are
