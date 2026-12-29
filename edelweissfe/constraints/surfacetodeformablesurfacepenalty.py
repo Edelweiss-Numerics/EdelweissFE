@@ -150,9 +150,12 @@ maximumStepsOfThePairingWalk = 16
 
 
 class ContactState(IntEnum):
-    """Where a contact point stands with respect to the master surface, as of the last update of the connectivity."""
+    """Where a contact point stands with respect to the master surface, as of the last update of the connectivity.
+    :ref:`contact-one-constraint` has a table of the states, :ref:`contact-corners` a sketch of the regions beyond the
+    boundary of the master."""
 
-    #: No facet within the search distance.
+    #: No facet within the search distance, or the point lies beside the master body: beyond the extension of the
+    #: master, and deeper below the plane of its last facet than the extension is long.
     FREE = 0
     #: A facet within the search distance, the point outside of it: the point is seen before it touches.
     APPROACHING = 1
@@ -165,11 +168,20 @@ class ContactState(IntEnum):
     #: the search distance between two updates of the connectivity, or it overlaps the master deeper than the search
     #: distance at the first update. It gets no force (the closest facet is no indication of the way out), and the
     #: constraint reports it. It stays so until it is seen outside within the search distance: deeper inside than the
-    #: search distance, it is out of sight, not free.
+    #: search distance it is out of sight, and deep beside the master body the surface does not say that it is outside.
     FOUND_INSIDE = 3
     #: The point is paired once, with a material point of the master surface, for good: it is tied to it (a law that
     #: pairs once, :attr:`~edelweissfe.constraints.base.penaltylaw.PenaltyLaw.pairsOnce`: the tie).
     TIED = 4
+    #: The point lies within the search distance, but beyond the extension of the master
+    #: (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.beyondTheExtension`): it has no master under it
+    #: and is not paired. It is above the plane of the last facet, or below it no deeper than the extension is long, and
+    #: so counts as seen outside of the master body: back over the master, it enters contact.
+    BEYOND_THE_MASTER = 5
+
+
+#: The states of a point seen outside of the master body: if the next update has it inside, it came through the surface.
+_statesSeenOutside = (ContactState.APPROACHING, ContactState.BEYOND_THE_MASTER)
 
 
 @dataclass(frozen=True)
@@ -558,6 +570,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.slave = contactPoints
         # The energy friction has dissipated up to the last accepted state (see dissipatedEnergy).
         self._dissipatedEnergy = 0.0
+        self._boundaryCrossingReported = False
         self._buildMaster(masterSurface)
         self._resetContactPoints()
         self._resetPairing()
@@ -1415,7 +1428,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         Called once per increment by the solver, before the discrete system is (re)built. The
         candidate search runs on the *flat* master facets, which keeps it robust; what is frozen from it is the
         parametric location of the closest point within the facet's *parent* face, from which the parent-face
-        shape functions -- the ones that may go negative at a corner -- are evaluated.
+        shape functions -- the ones that may go negative at a corner -- are evaluated. Which points are paired follows
+        from their states (:meth:`_statesOfPoints`).
 
         Parameters
         ----------
@@ -1469,9 +1483,6 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             np.ones(self.nPoints, dtype=bool) if self.searchDistance is None else distance <= self.searchDistance
         )
         reached = (closestFacet >= 0) & (searchedAtAnyDepth | withinTheSearchDistance)
-        # Seen outside of the master body before: approaching or in contact at the previous update, or, at the first
-        # update, where the bodies are as the model gives them, within the search distance.
-        wasSeen = wasInContact | (previousState == ContactState.APPROACHING) | (firstSearch & withinTheSearchDistance)
 
         # The gap to the closest facet tells inside from outside, also at the edges and the vertices of a master that
         # is not convex.
@@ -1514,15 +1525,18 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                 features,
             )
 
-        state = np.full(self.nPoints, ContactState.FREE, dtype=np.int8)
-        # (a point searched at any depth that is outside the master body is free beyond the search distance)
-        state[reached & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
-        state[penetrating & wasSeen] = ContactState.IN_CONTACT
-        state[penetrating & ~wasSeen] = ContactState.FOUND_INSIDE
-        # a point found inside that no facet reaches any more has gone deeper, not out
-        state[~reached & (previousState == ContactState.FOUND_INSIDE)] = ContactState.FOUND_INSIDE
-
+        state = self._statesOfPoints(
+            coordinatesOfPoint,
+            closestFacet,
+            weights,
+            gap,
+            penetrating,
+            reached,
+            withinTheSearchDistance,
+            coordinatesOfFacet,
+        )
         self._reportEntriesAndPointsFoundInside(previousState, state, gap, firstSearch)
+        self._reportTheFirstCrossingOfTheBoundary(previousState, state, gap)
         self._stateOfPoint = state
         self._searchedBefore = True
 
@@ -1539,6 +1553,82 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             self._recordTheInitialOverlap(model)
 
         return hasChanged
+
+    def _statesOfPoints(
+        self,
+        coordinatesOfPoint: np.ndarray,
+        closestFacet: np.ndarray,
+        weights: np.ndarray,
+        gap: np.ndarray,
+        penetrating: np.ndarray,
+        reached: np.ndarray,
+        withinTheSearchDistance: np.ndarray,
+        coordinatesOfFacet: np.ndarray,
+    ) -> np.ndarray:
+        """The :class:`ContactState` of every point in this update, from where it is now and from its state at the
+        previous update.
+
+        - A point *over the master* -- over a facet, or over the extension of the master beyond its boundary -- is
+          approaching while it is outside and within the search distance. Inside, it is in contact if it was seen
+          outside before (approaching, in contact, or beyond the master), and found inside if not. The first update
+          takes the bodies as the model gives them: a point within the search distance counts as seen.
+        - A point *beyond the extension* is not paired, whatever its gap to the plane of the last facet. Within the
+          search distance, and not deeper below that plane than the extension is long, it is beyond the master, which
+          counts as seen outside: a point in contact penetrates a little, and still does when it slides off. Deeper, it
+          is beside the master body, where the surface does not say what is inside.
+        - Every other point is free, or stays found inside if it was: it has not been seen outside.
+
+        A point is seen outside only within the search distance, also where this update has searched it at any depth:
+        the next one looks no farther, and repeated at the same configuration it has to give the same states.
+
+        Parameters
+        ----------
+        coordinatesOfPoint
+            The current coordinates of all points.
+        closestFacet
+            The facet of each point.
+        weights
+            The weights of its closest point in that facet.
+        gap
+            Its gap to the facet.
+        penetrating
+            Whether it lies inside by that gap.
+        reached
+            Whether the search found a facet for it; the four above hold only for these points.
+        withinTheSearchDistance
+            Whether its closest facet is within the search distance.
+        coordinatesOfFacet
+            The current coordinates of all master facets.
+
+        Returns
+        -------
+        numpy.ndarray
+            The states.
+        """
+
+        previousState = self._stateOfPoint
+        firstSearch = not self._searchedBefore
+        wasSeen = (previousState == ContactState.IN_CONTACT) | np.isin(previousState, _statesSeenOutside)
+        if firstSearch:
+            wasSeen |= withinTheSearchDistance
+
+        beyondTheExtension = np.zeros(self.nPoints, dtype=bool)
+        beyondTheExtension[reached] = self._masterFacets.beyondTheExtension(
+            coordinatesOfPoint[reached], closestFacet[reached], weights[reached], coordinatesOfFacet
+        )
+        overTheMaster = reached & ~beyondTheExtension
+        beyondTheMaster = beyondTheExtension & withinTheSearchDistance
+        beyondTheMaster[beyondTheMaster] = gap[beyondTheMaster] >= -self._masterFacets.extensionLength(
+            closestFacet[beyondTheMaster], coordinatesOfFacet
+        )
+
+        wasFoundInside = previousState == ContactState.FOUND_INSIDE
+        state = np.where(wasFoundInside, ContactState.FOUND_INSIDE, ContactState.FREE).astype(np.int8)
+        state[overTheMaster & ~penetrating & withinTheSearchDistance] = ContactState.APPROACHING
+        state[beyondTheMaster] = ContactState.BEYOND_THE_MASTER
+        state[overTheMaster & penetrating & wasSeen] = ContactState.IN_CONTACT
+        state[overTheMaster & penetrating & ~wasSeen] = ContactState.FOUND_INSIDE
+        return state
 
     def _closestFacetsOnThisSideOfTheConvexCreases(
         self,
@@ -1977,18 +2067,24 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     "overlap the master body deeper than the search distance at the first contact search of these "
                     "contact points (the first update, or after they were regenerated)"
                 )
-                remedy = "If the overlap is real, increase the search distance."
+                remedy = f"If the overlap is real, increase the search distance ({self.searchDistance:.3e})."
             else:
-                how = "found inside the master body without having been seen outside of it within the search distance"
-                remedy = "Increase the search distance, or reduce the time increment."
+                how = (
+                    "found inside the master body without having been seen outside of it: farther away than the search "
+                    "distance at the previous update, or deep beside the master"
+                )
+                remedy = (
+                    "Increase the search distance or reduce the time increment, or complete the master surface where "
+                    "they came in: let it go on farther than the bodies slide, or add the side of the body."
+                )
             self.journal.message(
-                f"contact '{self.name}': {np.count_nonzero(newlyFoundInside)} contact point(s) {how} "
-                f"({self.searchDistance:.3e}); they get no force. {remedy}",
+                f"contact '{self.name}': {np.count_nonzero(newlyFoundInside)} contact point(s) {how}; "
+                f"they get no force. {remedy}",
                 self.identification,
                 level=1,
             )
 
-        entering = (state == ContactState.IN_CONTACT) & (previousState == ContactState.APPROACHING)
+        entering = (state == ContactState.IN_CONTACT) & np.isin(previousState, _statesSeenOutside)
         if self.searchDistance is not None and entering.any():
             entryDepth = float(-gap[entering].min())
             if (
@@ -2004,6 +2100,41 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     self.identification,
                     level=1,
                 )
+
+    def _reportTheFirstCrossingOfTheBoundary(self, previousState: np.ndarray, state: np.ndarray, gap: np.ndarray):
+        """Report in the journal, once, that points in contact have slid off the master over its boundary, or that
+        points have come in over it into contact: the contact does not conserve the energy there (see
+        :ref:`contact-corners`).
+
+        Parameters
+        ----------
+        previousState
+            The states before this update.
+        state
+            The states after it.
+        gap
+            The gaps after it.
+        """
+
+        if self._boundaryCrossingReported:
+            return
+
+        besideTheMaster = (state == ContactState.FREE) & (gap < 0.0)
+        slidOff = (previousState == ContactState.IN_CONTACT) & (
+            (state == ContactState.BEYOND_THE_MASTER) | besideTheMaster
+        )
+        cameIn = (previousState == ContactState.BEYOND_THE_MASTER) & (state == ContactState.IN_CONTACT)
+        if slidOff.any() or cameIn.any():
+            self._boundaryCrossingReported = True
+            self.journal.message(
+                f"contact '{self.name}': points cross the boundary of the master surface in contact "
+                f"({np.count_nonzero(slidOff)} slid off, {np.count_nonzero(cameIn)} came in). The contact does not "
+                "conserve the energy there: a point that slides off loses its spring, one that comes in gets the "
+                "spring of its depth at once. Let the master surface go on farther than the bodies slide, make the "
+                "longer body the master, or add the side of the body to the surface. This is reported once.",
+                self.identification,
+                level=1,
+            )
 
     def _assignMasterFacets(self, newAssignment: np.ndarray) -> bool:
         """Assign each contact point its master facet (searched or restored), and locate the paired points."""

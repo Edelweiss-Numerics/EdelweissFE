@@ -256,16 +256,19 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             constraint.getGaps(), 0.0, err_msg="unassigned points must not retain a stale gap"
         )
 
-    def _twoElementMasterModel(self, penetration: float) -> tuple:
-        """Two hexa20 cubes side by side in x forming the master surface, and one hexa20 cube
-        straddling their seam as the slave, overlapping by ``penetration``.
+    def _rowsOfCubesModel(self, startsOfTheMasters: list, startsOfTheSlaves: list, penetration: float) -> tuple:
+        """Hexa20 cubes side by side in x, whose Ymin faces form the master surface, over hexa20 cubes side by side in
+        x, whose Ymax faces form the slave surface, overlapping by ``penetration``. The cubes do not share nodes: their
+        coincident faces are topologically separate.
 
-        The point of the second master element is that its Ymin face is a *different* parent face:
-        a contact point sliding in +x crosses from one parent face to the other, which is the
-        reassignment that :meth:`test_reprojection_across_parent_faces_leaves_the_gap_unchanged`
-        pins. The two cubes do not share nodes -- their coincident faces are topologically
-        separate -- which is exactly the situation the closest-point search sees on a real mesh
-        once each element has contributed its own facets.
+        Parameters
+        ----------
+        startsOfTheMasters
+            Where the cubes of the master start in x.
+        startsOfTheSlaves
+            Where the cubes of the slave start in x.
+        penetration
+            How far the slave overlaps the master.
 
         Returns
         -------
@@ -275,27 +278,27 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
         model = FEModel(3)
         label = 1
-        elements = {}
+        masters, slaves = [], []
         with model.topology.changes():
-            for key, shift in (
-                ("masterLeft", np.array([0.0, 0.0, 0.0])),
-                ("masterRight", np.array([_SIDE, 0.0, 0.0])),
-                ("slave", np.array([0.5 * _SIDE, -_SIDE + penetration, 0.0])),
+            for elements, starts, y in (
+                (masters, startsOfTheMasters, 0.0),
+                (slaves, startsOfTheSlaves, -_SIDE + penetration),
             ):
-                nodes = []
-                for x in _hexa20Coordinates(0.0):
-                    node = Node(label, x + shift)
-                    model.nodes[label] = node
-                    nodes.append(node)
-                    label += 1
-                (elNumber,) = model.topology.reserveElementNumbers(1)
-                element = DisplacementElement("C3D20", elNumber)
-                element.setNodes(nodes)
-                model.createElement(element)
-                elements[key] = element
+                for start in starts:
+                    nodes = []
+                    for x in _hexa20Coordinates(0.0):
+                        node = Node(label, x + np.array([start, y, 0.0]))
+                        model.nodes[label] = node
+                        nodes.append(node)
+                        label += 1
+                    (elNumber,) = model.topology.reserveElementNumbers(1)
+                    element = DisplacementElement("C3D20", elNumber)
+                    element.setNodes(nodes)
+                    model.createElement(element)
+                    elements.append(element)
 
-            model.surfaces["masterFace"] = {_YMIN: ElementSet("m", [elements["masterLeft"], elements["masterRight"]])}
-            model.surfaces["slaveFace"] = {_YMAX: ElementSet("s", [elements["slave"]])}
+            model.surfaces["masterFace"] = {_YMIN: ElementSet("m", masters)}
+            model.surfaces["slaveFace"] = {_YMAX: ElementSet("s", slaves)}
 
             masterSetName, _ = buildContactFacets(
                 model, "masterFace", "mst", "midside", "facetConsistent", self.journal
@@ -303,6 +306,24 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             slaveSetName, _ = buildContactFacets(model, "slaveFace", "slv", "midside", "facetConsistent", self.journal)
 
         return model, model.elementSets[slaveSetName], model.elementSets[masterSetName]
+
+    def _twoElementMasterModel(self, penetration: float) -> tuple:
+        """Two hexa20 cubes side by side in x forming the master surface, and one hexa20 cube
+        straddling their seam as the slave, overlapping by ``penetration``.
+
+        The point of the second master element is that its Ymin face is a *different* parent face:
+        a contact point sliding in +x crosses from one parent face to the other, which is the
+        reassignment that :meth:`test_reprojection_across_parent_faces_leaves_the_gap_unchanged`
+        pins. The two cubes do not share nodes, which is exactly the situation the closest-point search sees on a
+        real mesh once each element has contributed its own facets.
+
+        Returns
+        -------
+        tuple
+            ``(model, slaveSurface, masterSurface)``.
+        """
+
+        return self._rowsOfCubesModel([0.0, _SIDE], [0.5 * _SIDE], penetration)
 
     def _addDisplacementField(self, model) -> NodeField:
         """Give ``model`` a zeroed displacement field, so the constraint's connectivity search can
@@ -366,7 +387,7 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
     def test_reprojection_within_one_parent_face_leaves_the_gap_unchanged(self):
         """Sliding the slave tangentially reassigns points among the facets tiling one parent face,
-        and the gap field is unchanged to the last bit.
+        and the gap field is unchanged to the last bit; the points it carries off the master are not paired.
 
         This is the benign half of the reassignment behaviour, and it is worth pinning because the
         mapping it exercises -- clamped facet barycentrics through ``vertexParametricCoords`` into
@@ -384,7 +405,15 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
             constraint, model, field, slaveNodes, np.array([0.31, 0.0, 0.17])
         )
 
-        reassigned = [p for p in range(constraint.nPoints) if before[p] != after[p]]
+        # The slide carries some points off the master face, x, z in [0, 2], farther than it goes on beyond its
+        # boundary: they have no master under them, and are not paired.
+        slid = constraint.slave.currentPointCoordinates(model)
+        offTheMaster = [p for p in range(constraint.nPoints) if after[p] < 0]
+        self.assertTrue(offTheMaster, "the slide must carry points off the master, or this half is vacuous")
+        for p in offTheMaster:
+            self.assertTrue(max(slid[p, 0], slid[p, 2]) > _SIDE, "only a point beyond the master is left unpaired")
+
+        reassigned = [p for p in range(constraint.nPoints) if before[p] != after[p] and after[p] >= 0]
         self.assertTrue(reassigned, "the slide must actually reassign facets or the test is vacuous")
         for p in reassigned:
             self.assertEqual(
@@ -393,9 +422,204 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
                 "a single-element master offers only one parent face to reassign within",
             )
 
+        overTheMaster = [p for p in range(constraint.nPoints) if after[p] >= 0]
         np.testing.assert_array_equal(
-            gapsAfter, gapsBefore, err_msg="re-projecting within one parent face must not move the gap"
+            gapsAfter[overTheMaster],
+            gapsBefore[overTheMaster],
+            err_msg="re-projecting within one parent face must not move the gap",
         )
+
+    def test_a_point_beyond_the_master_is_released_and_enters_contact_back_over_it(self):
+        """A point that slides off the master, farther than it goes on beyond its boundary, is beyond the master: not
+        paired. Back over the master, below its surface, it enters contact -- no master body lies beyond the boundary,
+        so it has been outside of it -- rather than being found inside without a force."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        self.assertTrue((constraint.stateOfPoints == ContactState.IN_CONTACT).all())
+
+        _, slidOff, _, _ = self._slideAndReproject(constraint, model, field, slaveNodes, np.array([0.31, 0.0, 0.17]))
+        beyond = constraint.stateOfPoints == ContactState.BEYOND_THE_MASTER
+        self.assertTrue(beyond.any(), "the slide must carry points off the master, or the test is vacuous")
+        np.testing.assert_array_equal(np.array(slidOff)[beyond], -1)
+
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
+        self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
+
+    def test_a_slave_longer_than_the_master_keeps_its_contact_while_it_slides_over_it(self):
+        """A slave four times as long as the master slides over it by twice the length of the master, at the same depth.
+        Points leave the master over one edge, and others, which have never touched it, come in over the other. In every
+        update, all points over the master carry the pressure of their depth, and none beyond its extension does."""
+
+        penalty, depth = 1.0e4, 0.01
+        starts = [-3.0 * _SIDE, -2.0 * _SIDE, -_SIDE, 0.0]
+        model, slaveSurface, masterSurface = self._rowsOfCubesModel([0.0], starts, penetration=depth)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, penalty=penalty, searchDistance=1.0)
+        slaveNodes = list(slaveSurface.extractNodeSet())
+        neverOverTheMaster = np.ones(constraint.nPoints, dtype=bool)
+
+        for slide in np.arange(0.0, 2.0 * _SIDE + 0.1, 0.25):
+            self._slideAndReproject(constraint, model, field, slaveNodes, np.array([slide, 0.0, 0.0]))
+            U = np.concatenate([field["U"][field._indicesOfNodesInArray[node]] for node in constraint.nodes])
+            self._forces(constraint, U)
+
+            x = constraint.slave.currentPointCoordinates(model)[:, 0]
+            overTheMaster = (x > 0.0) & (x < _SIDE)
+            # Farther out than the extension of any facet, whose size is less than the side of the cube.
+            beyondTheMaster = (x < -0.1 * _SIDE) | (x > 1.1 * _SIDE)
+            pressures = constraint.getNormalPressures()
+            np.testing.assert_allclose(pressures[overTheMaster], penalty * depth, rtol=1e-10)
+            np.testing.assert_array_equal(pressures[beyondTheMaster], 0.0)
+            neverOverTheMaster &= ~overTheMaster
+
+        self.assertLess(np.count_nonzero(neverOverTheMaster), constraint.nPoints / 2, "points must come in")
+
+    def test_the_first_crossing_of_the_boundary_in_contact_is_reported_once(self):
+        """Points that slide off the master in contact, and points that come in over its boundary into contact, are
+        reported, whichever is first, and only once. Points that pass the boundary without touching are not."""
+
+        def reports(offsets: list) -> list:
+            """The updates, one for each of ``offsets``, that report a crossing, from two blocks 0.01 apart."""
+
+            model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=-0.01)
+            field = self._addDisplacementField(model)
+            constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+            reported = []
+            for i, offset in enumerate(offsets):
+                with mock.patch.object(self.journal, "message") as message:
+                    self._slideAndReproject(
+                        constraint, model, field, slaveSurface.extractNodeSet(), np.array([*offset, 0.0])
+                    )
+                reported += [i for c in message.mock_calls if "cross the boundary" in c.args[0]]
+            return reported
+
+        down, off = 0.02, 1.2 * _SIDE  # 0.01 deep, and past the master with every point
+        self.assertEqual(reports([(0.0, 0.0), (0.5 * _SIDE, 0.0), (off, 0.0), (0.0, 0.0)]), [])
+        self.assertEqual(reports([(0.0, down), (off, down), (0.0, down), (off, down)]), [1])
+        self.assertEqual(reports([(off, 0.0), (off, down), (0.0, down)]), [2])
+        # Past the master and deep beside it in one update.
+        self.assertEqual(reports([(0.0, down), (off, 0.5)]), [1])
+
+    def test_a_point_that_enters_deeper_than_half_of_the_search_distance_is_reported(self):
+        """A point seen outside, above the master or beyond its boundary, and at the next update deeper inside than
+        half of the search distance, is in contact, but has almost outrun the search: it is reported. One that enters
+        less deep is not."""
+
+        for start, slide in ((ContactState.APPROACHING, 0.0), (ContactState.BEYOND_THE_MASTER, 1.2 * _SIDE)):
+            for depth, isReported in ((1.4, False), (1.6, True)):
+                model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=-0.05)
+                field = self._addDisplacementField(model)
+                constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=3.0)
+                nodes = slaveSurface.extractNodeSet()
+                self._slideAndReproject(constraint, model, field, nodes, np.array([slide, 0.0, 0.0]))
+                self.assertTrue((constraint.stateOfPoints == start).all())
+                with mock.patch.object(self.journal, "message") as message:
+                    self._slideAndReproject(constraint, model, field, nodes, np.array([0.0, 0.05 + depth, 0.0]))
+                self.assertTrue((constraint.stateOfPoints == ContactState.IN_CONTACT).all())
+                self.assertEqual(any("may soon tunnel" in c.args[0] for c in message.mock_calls), isReported)
+
+    def test_a_point_that_dropped_beside_the_master_is_found_inside_back_over_it(self):
+        """The slave slides off the master, drops beside it, within the search distance, and slides back: its points are
+        inside the master body then, and have not come through its surface. None gets a force."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        intoTheMaster = -constraint._frozenNormals[0]
+
+        offTheMaster = np.array([1.2 * _SIDE, 0.0, 0.0])
+        self._slideAndReproject(constraint, model, field, slaveNodes, offTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.BEYOND_THE_MASTER).any())
+        self._slideAndReproject(constraint, model, field, slaveNodes, offTheMaster + 0.5 * intoTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.FREE).all())
+        self._slideAndReproject(constraint, model, field, slaveNodes, 0.5 * intoTheMaster)
+        self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+        self.assertEqual(constraint.numberOfPointsWithASpring, 0)
+
+    def test_without_a_search_distance_a_point_that_dropped_beside_the_master_is_found_inside(self):
+        """Without a search distance every point is within reach, however far it is; one that comes back over the master
+        from deep beside it is found inside, and reported, all the same."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=None)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.array([1.2 * _SIDE, 0.5, 0.0]))
+        self.assertTrue((constraint.stateOfPoints == ContactState.FREE).all())
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.array([0.0, 0.5, 0.0]))
+        self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+
+    def test_an_update_repeated_beyond_the_master_changes_nothing(self):
+        """The slave slides off the master, some of its points farther than the search distance. Repeating the update at
+        the same configuration, as a resumed run does, changes no state, and the points come back over the master to the
+        same states with and without the repeated update: those within the search distance were seen outside and enter
+        contact, those beyond it were out of reach and are found inside."""
+
+        statesBackOverTheMaster = []
+        for repeated in (True, False):
+            model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+            field = self._addDisplacementField(model)
+            constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+            slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+
+            self._slideAndReproject(constraint, model, field, slaveNodes, np.array([1.2 * _SIDE, 0.0, 0.0]))
+            states = constraint.stateOfPoints.copy()
+            if repeated:
+                constraint.updateConnectivity(model)
+                np.testing.assert_array_equal(constraint.stateOfPoints, states)
+            beyond = states == ContactState.BEYOND_THE_MASTER
+            self.assertTrue(beyond.any() and not beyond.all(), "some points within the search distance, some beyond it")
+            self.assertTrue((states[~beyond] == ContactState.FREE).all())
+
+            self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
+            self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
+            self.assertTrue((constraint.stateOfPoints[~beyond] == ContactState.FOUND_INSIDE).all())
+            statesBackOverTheMaster.append(constraint.stateOfPoints.copy())
+        np.testing.assert_array_equal(*statesBackOverTheMaster)
+
+    def test_a_point_far_beside_the_master_at_the_first_update_is_not_seen(self):
+        """The first update searches every point at any depth, but a point beyond the search distance is out of reach
+        there too: it is free, and is found inside if the next update has it inside the master body."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=0.01)
+        field = self._addDisplacementField(model)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        for node in slaveNodes:
+            field["U"][field._indicesOfNodesInArray[node]] = [10.0 * _SIDE, 0.0, 0.0]
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        self.assertTrue((constraint.stateOfPoints == ContactState.FREE).all())
+
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.zeros(3))
+        self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+
+    def test_a_point_found_inside_stays_so_beside_the_master_until_it_is_seen_outside(self):
+        """Points found inside at the first update are moved beside the master, still deep below its surface: the master
+        surface does not say whether they are outside of the body there, so they count as found inside, within the
+        search distance and beyond it. Raised to the height of the surface, those within the search distance are seen
+        outside, and enter contact back over the master; the others stay found inside."""
+
+        model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=1.2)
+        field = self._addDisplacementField(model)
+        constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+        slaveNodes = [node for node in slaveSurface.extractNodeSet()]
+        self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+
+        # The slave is below the master, whose outward normal is -y: raised out of the master by 0.7, it is 0.5 deep.
+        for _ in range(2):
+            self._slideAndReproject(constraint, model, field, slaveNodes, np.array([1.2 * _SIDE, -0.7, 0.0]))
+            self.assertTrue((constraint.stateOfPoints == ContactState.FOUND_INSIDE).all())
+
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.array([1.2 * _SIDE, -1.19, 0.0]))
+        beyond = constraint.stateOfPoints == ContactState.BEYOND_THE_MASTER
+        self.assertTrue(beyond.any() and not beyond.all(), "some points within the search distance, some beyond it")
+        self._slideAndReproject(constraint, model, field, slaveNodes, np.array([0.0, -1.19, 0.0]))
+        self.assertTrue((constraint.stateOfPoints[beyond] == ContactState.IN_CONTACT).all())
+        self.assertTrue((constraint.stateOfPoints[~beyond] == ContactState.FOUND_INSIDE).all())
 
     def test_reprojection_across_parent_faces_leaves_the_gap_unchanged(self):
         """A point sliding from one master element's parent face onto the next one's reproduces the
@@ -1130,7 +1354,7 @@ class TestContactAtCornersOfTheMaster(unittest.TestCase):
         np.testing.assert_allclose(directions[-1], [0.0, 1.0], atol=1e-15)
 
         def elementOf(corners: tuple):
-            (lowerLeft, upperRight) = corners
+            lowerLeft, upperRight = corners
             return next(
                 element
                 for element in model.elements.values()
