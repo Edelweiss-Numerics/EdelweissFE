@@ -581,9 +581,12 @@ class DiscreteSystem:
         (\\boldsymbol{A}\\boldsymbol{w})_i / w_i`, which holds for every positive weight vector :math:`\\boldsymbol{w}`
         and is exact for the Perron vector. ``NED`` may carry the weights from one estimate to the next
         (``carry-critical-time-step-weights``): each estimate then takes the weights the last one left, and leaves
-        :math:`\\boldsymbol{A}\\boldsymbol{w}` for the next, one step of the power iteration per estimate. Weights of
-        zero start the iteration anew, from the estimate's own start weights. Whatever its weights, the estimate takes
-        the row sums of the penalty constraints as they are
+        :math:`\\boldsymbol{A}\\boldsymbol{w}` for the next
+        (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsForTheNextEstimate`), one
+        step of the power iteration per estimate. Weights of zero start the iteration anew, from the estimate's own
+        start weights. An estimate that takes its rows with weights says so
+        (:attr:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsOfTheRows`): the row sums of
+        the penalty constraints it is given are then taken with the same weights
         (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateOfTheDofs.criticalTimeStep`).
 
         A finite element model has no such entity: None.
@@ -598,9 +601,8 @@ class DiscreteSystem:
         forEachChunk
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
         weightsOfTheEstimate
-            The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet;
-            replaced in place by the weights for the next estimate. None for the estimate with its own start weights
-            alone.
+            The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet.
+            None for the estimate with its own start weights alone.
 
         Returns
         -------

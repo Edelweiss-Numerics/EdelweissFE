@@ -29,6 +29,7 @@
 part is taken anew, and that the critical time step at worst, which the policy of the entities keeps between two
 estimates, is never above the critical time step."""
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
@@ -41,12 +42,12 @@ from test_residual_tangent_convention import (
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.numerics.mpctransformation import MultiPointConstraintTransformation
 from edelweissfe.solvers.base.criticaltimestep import (
-    CriticalTimeStepEstimate,
     CriticalTimeStepEstimateFromTheBoundOfEachDof,
     CriticalTimeStepOfEntitiesWithOwnInertia,
     CriticalTimeStepOfTheElements,
     CriticalTimeStepWithThePenaltyConstraints,
     NextIncrement,
+    PenaltyConstraintsOfAnEstimate,
 )
 from edelweissfe.timesteppers.timestep import TimeStep
 from edelweissfe.utils.checkpointedstate import packState, unpackState
@@ -194,7 +195,7 @@ def test_entities_without_an_estimate_are_not_made_due_by_the_penalty_constraint
 
     assert criticalTimeStep.lastEstimate is None
     assert not criticalTimeStep.isDue(system, 1, M, C, 1.0, np.ones_like(M))
-    assert criticalTimeStep.withThePenaltyConstraints(np.ones_like(M)) == np.inf
+    assert criticalTimeStep.value == np.inf
 
 
 def test_with_the_masses_held_the_entities_are_estimated_anew_when_the_assumed_decrease_uses_up_the_margin():
@@ -329,6 +330,22 @@ def test_a_decrease_of_one_estimates_in_every_increment():
     assert criticalTimeStep.isDue(system, 1, M, C, 1e-3 * criticalTimeStep.value)
 
 
+@dataclass(eq=False)
+class _EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
+    """An estimate from the bound of each degree of freedom that leaves given weights for the next estimate, and whose
+    own rows are taken with given weights (None: of one)."""
+
+    weightsItLeaves: np.ndarray | None = None
+    weightsOfItsRows: np.ndarray | None = None
+
+    @property
+    def weightsOfTheRows(self) -> np.ndarray | None:
+        return self.weightsOfItsRows
+
+    def weightsForTheNextEstimate(self, rowSumsOfThePenaltyConstraints):
+        return self.weightsItLeaves
+
+
 class _EntitiesRecordingTheWeights(_Entities):
     """:class:`_Entities` that record the weights every estimate is handed, and refine them by a stand-in step: every
     weight grows by one per estimate."""
@@ -340,8 +357,14 @@ class _EntitiesRecordingTheWeights(_Entities):
 
     def criticalTimeStepOfEntitiesWithOwnInertia(self, M, C, forEachChunk, weightsOfTheEstimate=None):
         self.handed.append(np.array(weightsOfTheEstimate))
-        weightsOfTheEstimate += 1.0
-        return super().criticalTimeStepOfEntitiesWithOwnInertia(M, C, forEachChunk)
+        estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(M, C, forEachChunk)
+        return _EstimateLeavingWeights(
+            estimate.value,
+            estimate.dofs,
+            estimate.squaredFrequencies,
+            estimate.integratedByCentralDifferences,
+            weightsOfTheEstimate + 1.0,
+        )
 
 
 def test_carried_weights_start_anew_with_a_new_numbering_and_with_every_step():
@@ -388,8 +411,9 @@ def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffe
             w = np.ones(len(M)) if not weightsOfTheEstimate.any() else weightsOfTheEstimate.copy()
             Aw = A @ w
             bound = float(np.max(Aw / w))
-            weightsOfTheEstimate[:] = Aw / np.linalg.norm(Aw)
-            return CriticalTimeStepEstimate(2.0 / np.sqrt(bound))
+            return _EstimateLeavingWeights(
+                2.0 / np.sqrt(bound), np.arange(len(M)), Aw / w, np.ones(len(M), dtype=bool), Aw / np.linalg.norm(Aw), w
+            )
 
     rng = np.random.default_rng(7)
     A0 = rng.normal(size=(8, 8))
@@ -435,6 +459,69 @@ def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffe
     criticalTimeStep.estimate(system, M, C, None, 9)
     np.testing.assert_allclose(system.handed[-1], expectedFreshWeights, rtol=1e-14)
     assert criticalTimeStep.value > expectedFresh
+
+
+def test_carried_weights_are_judged_with_the_penalty_constraints():
+    """What an estimate with carried weights is compared with the start of its weights by is its critical time step with
+    the penalty constraints, whose rows are taken with its weights: here the entities' own estimate never changes, but
+    with the constraints the second estimate falls below the first. A fresh estimate is taken (zero weights), which is
+    larger with the constraints: it is kept, with the weights it leaves, and is the new start."""
+
+    system, M = _entities()
+    system = _EntitiesRecordingTheWeights(system.K)
+    C = np.zeros_like(M)
+    criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA, carryWeights=True)
+    withTheConstraints = iter([1.0, 0.5, 0.8, 0.9, 0.9])
+    rowSums = np.ones_like(M)
+    asked = []
+
+    def withThePenaltyConstraints(estimate):
+        asked.append((estimate, PenaltyConstraintsOfAnEstimate(next(withTheConstraints), rowSums)))
+        return asked[-1][1]
+
+    for increment in range(4):
+        ofTheEstimate = criticalTimeStep.estimate(system, M, C, None, increment, withThePenaltyConstraints)
+        # the fresh estimate was asked last, and is the one taken: what the constraints make of it is returned
+        assert (criticalTimeStep.lastEstimate, ofTheEstimate) == asked[-1]
+
+    assert [float(np.max(weights)) for weights in system.handed] == [0.0, 1.0, 0.0, 1.0, 2.0]
+    assert criticalTimeStep.numberOfEstimatesStartedAnew == 1
+    assert criticalTimeStep.numberOfEstimates == 4
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_weighted_rows_of_entities_and_penalty_springs_bound_the_largest_eigenvalue_and_tighten(seed):
+    """The theorem the carried weights rest on, with penalty constraints: for any positive weights, the largest
+    weighted row sum of :math:`|\\boldsymbol{S}| + |\\boldsymbol{S}^\\mathrm{c}|` bounds the largest eigenvalue of
+    :math:`\\boldsymbol{S} + \\boldsymbol{S}^\\mathrm{c}` (Collatz-Wielandt), for an unsymmetric :math:`\\boldsymbol{S}`
+    as well; and one step of the power iteration of the two together never loosens the bound. A spring that couples
+    the entities with a heavy degree of freedom outside them, as a contact with a rigid body does, is among them."""
+
+    rng = np.random.default_rng(seed)
+    n = 9  # the last degree of freedom is the heavy one outside the entities
+    S = np.zeros((n, n))
+    S[:-1, :-1] = rng.normal(size=(n - 1, n - 1)) + (n - 1) * np.eye(n - 1)
+    scaling = np.ones(n)
+    scaling[-1] = 0.05
+    Sc = np.zeros((n, n))
+    for _ in range(4):
+        g = np.zeros(n)
+        g[rng.choice(n - 1, size=2, replace=False)] = rng.normal(size=2)
+        g[-1] = rng.normal()
+        Sc += 20.0 * np.outer(g * scaling, g * scaling)
+    largest = np.max(np.abs(np.linalg.eigvals(S + Sc)))
+    A = np.abs(S) + np.abs(Sc)
+
+    w = rng.uniform(1e-3, 1.0, n)
+    assert np.max(A @ w / w) >= largest
+    w = np.ones(n)
+    bounds = []
+    for _ in range(30):
+        bounds.append(np.max(A @ w / w))
+        w = A @ w / np.max(A @ w)
+    assert np.all(np.array(bounds) >= largest)
+    assert np.all(np.diff(bounds) <= 1e-12 * bounds[0])
+    assert bounds[-1] < bounds[0]
 
 
 class _ElementWithItsEigenvalue(_Element):
@@ -691,7 +778,7 @@ def test_the_entities_with_the_penalty_constraints_are_estimated_anew_when_their
 
     stiffRows = noRows.copy()
     stiffRows[2] = 100 * (2 / inUse) ** 2
-    assert criticalTimeStep.withThePenaltyConstraints(stiffRows) < inUse
+    assert criticalTimeStep.lastEstimate.criticalTimeStep(stiffRows) < inUse
     assert criticalTimeStep.isDue(system, 1, M, C, inUse, stiffRows)
 
 

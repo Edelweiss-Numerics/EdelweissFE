@@ -196,9 +196,30 @@ of the particles and of the constraint. A constraint that couples degrees of fre
 at most :math:`r_i` to the weighted row sum of :math:`i` within :math:`g`, where the weights are constant on that field;
 so :math:`Q_{gg}` raised to :math:`\max_{i \in g} (Z_{ig} + r_i)`, with :math:`Z_{ig}` the particles' own row sum of
 :math:`i` within :math:`g`, bounds the block row sums of :math:`|\boldsymbol{S}| + |\boldsymbol{R}|`, and the Perron
-root of a nonnegative matrix grows with its entries. This holds for any matrix, symmetric or not. With carried weights,
-the particles keep their weights constant per field in every field a constraint acts on, so that the rows add as they
-are.
+root of a nonnegative matrix grows with its entries. This holds for any matrix, symmetric or not.
+
+**With carried weights, the rows are taken with the weights.** The Collatz-Wielandt bound holds for every positive
+weight vector :math:`\boldsymbol{w}`: :math:`\rho(\boldsymbol{A}) \le \max_i (\boldsymbol{A}\boldsymbol{w})_i / w_i`
+for a nonnegative matrix :math:`\boldsymbol{A}`, here :math:`|\boldsymbol{S}| + |\boldsymbol{R}|`. So the particles'
+weighted rows and the constraint's must be rows of the same weighted matrix: with the weights :math:`w_i` of the
+particles' estimate, ``NED`` takes the rows of the constraints as
+
+.. math::
+
+    r_i = \frac{1}{w_i \sqrt{M_i}} \sum_j |K^\mathrm{c}_{ij}| \frac{w_j}{\sqrt{M_j}} ,
+
+and the largest row of :math:`\boldsymbol{W}^{-1}(|\boldsymbol{S}| + |\boldsymbol{R}|)\boldsymbol{W}` bounds the
+particles with the constraints, whatever the weights are and whatever state they were refined at. The rows taken with
+weights of one would be those of another matrix, and bound nothing together with the particles' weighted rows. A
+constraint may couple the particles with a degree of freedom outside them that has no stiffness of its own, e.g. of the
+reference point of a rigid body in contact: it is a row and a column of the same matrix, with a weight of its own and
+the row :math:`r_i` alone, which the elements' estimate takes (a point mass has :math:`\omega_i = 0`). The weights an
+estimate leaves for the next are the image of the weights under the matrix of the two together, one step of its power
+iteration; a carried estimate is compared with the one its weights started from by its critical time step with the
+constraints (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`, "Carried
+weights"). The elements take the same rows, and their argument above holds with them: the constraint with the masses
+:math:`\theta_i M_i` is bounded by its row sums with the weights :math:`w_i \sqrt{\theta_i}` as it is with
+:math:`\sqrt{\theta_i}`, by :math:`\max_i r_i / \theta_i`.
 
 A constraint that couples particles and finite elements at once -- a projectile of elements on a slab of particles --
 is taken with the larger of the two: :math:`\Lambda` of the elements, and the particles' field matrix with the rows

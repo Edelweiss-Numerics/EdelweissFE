@@ -58,6 +58,8 @@ same contract in a few lines of Python, and the tests check ``NED``'s path for i
 * a multi-point constraint whose slave is a degree of freedom of the entities is refused.
 """
 
+from dataclasses import dataclass, replace
+
 import numpy as np
 import pytest
 
@@ -132,6 +134,22 @@ class MassOnASpring(PointMass):
             self.velocity = dU / timeIncrement
 
 
+@dataclass(eq=False)
+class EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
+    """An estimate from the bound of each degree of freedom that leaves given weights for the next estimate, and whose
+    rows are taken with given weights (None: of one), as an estimate with carried weights."""
+
+    weightsItLeaves: np.ndarray | None = None
+    weightsOfItsRows: np.ndarray | None = None
+
+    @property
+    def weightsOfTheRows(self) -> np.ndarray | None:
+        return self.weightsOfItsRows
+
+    def weightsForTheNextEstimate(self, rowSumsOfThePenaltyConstraints):
+        return self.weightsItLeaves
+
+
 class SystemOfMassesOnSprings(DiscreteSystem):
     """The discrete system of a model whose entities are :class:`MassOnASpring` s: no finite element integrates a mass,
     every entity carries its own inertia. It records the calls ``NED`` makes, in ``model.calls``."""
@@ -179,12 +197,9 @@ class SystemOfMassesOnSprings(DiscreteSystem):
         self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
     ):
         self.model.calls.append("estimate")
-        # the weights it was handed, and one step of a stand-in refinement: every weight grows by one per estimate
         self.model.weightsOfTheEstimates.append(
             None if weightsOfTheEstimate is None else np.array(weightsOfTheEstimate)
         )
-        if weightsOfTheEstimate is not None:
-            weightsOfTheEstimate += 1.0
         stiffness = self.model.springStiffness()
 
         # each entity on its spring alone, from the mass and the damping the solver has just assembled: omega^2 = k / m
@@ -195,11 +210,14 @@ class SystemOfMassesOnSprings(DiscreteSystem):
 
         entities = self.entitiesWithOwnInertia
         squaredFrequencies = np.array([squaredFrequencyOf(entity) for entity in entities])
-        return CriticalTimeStepEstimateFromTheBoundOfEachDof(
+        # the weights it leaves are one step of a stand-in refinement: every weight grows by one per estimate
+        return EstimateLeavingWeights(
             2.0 / np.sqrt(squaredFrequencies.max()),
             np.concatenate([self.locations[entity] for entity in entities]),
             np.repeat(squaredFrequencies, [entity.nDof for entity in entities]),
             np.ones(sum(entity.nDof for entity in entities), dtype=bool),
+            None if weightsOfTheEstimate is None else weightsOfTheEstimate + 1.0,
+            self.model.weightsOfTheRows,
         )
 
     def _onTheNodes(self, valueOf) -> DofVector:
@@ -227,6 +245,8 @@ class ModelOfMassesOnSprings(FEModel):
         self.calls = []
         #: The weights every estimate was handed (None without ``carry-critical-time-step-weights``).
         self.weightsOfTheEstimates = []
+        #: The weights every estimate takes its rows with, one per degree of freedom; None: of one.
+        self.weightsOfTheRows = None
         #: The Newmark parameters the solver gave last; those an implicit dynamic step would have left.
         self.newmarkParametersOfEntities = (0.25, 0.5)
         for number, velocity in enumerate(VELOCITIES, start=1):
@@ -317,12 +337,7 @@ class SystemOfMassesOnSpringsWhoseCriticalTimeStepIsNotANumber(SystemOfMassesOnS
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
-        return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            np.nan,
-            estimate.dofs,
-            np.full_like(estimate.squaredFrequencies, np.nan),
-            estimate.integratedByCentralDifferences,
-        )
+        return replace(estimate, value=np.nan, squaredFrequencies=np.full_like(estimate.squaredFrequencies, np.nan))
 
 
 class ModelOfMassesOnSpringsWhoseCriticalTimeStepIsNotANumber(ModelOfMassesOnSprings):
@@ -341,9 +356,7 @@ class SystemOfMassesOnSpringsReportingNoCriticalTimeStep(SystemOfMassesOnSprings
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
-        return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            np.inf, estimate.dofs, np.zeros_like(estimate.squaredFrequencies), estimate.integratedByCentralDifferences
-        )
+        return replace(estimate, value=np.inf, squaredFrequencies=np.zeros_like(estimate.squaredFrequencies))
 
 
 class ModelOfMassesOnSpringsReportingNoCriticalTimeStep(ModelOfMassesOnSprings):
@@ -365,11 +378,8 @@ class SystemWhoseCarriedWeightsFallBehind(SystemOfMassesOnSprings):
         estimate = super().criticalTimeStepOfEntitiesWithOwnInertia(
             lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate
         )
-        return CriticalTimeStepEstimateFromTheBoundOfEachDof(
-            factor * estimate.value,
-            estimate.dofs,
-            estimate.squaredFrequencies / factor**2,
-            estimate.integratedByCentralDifferences,
+        return replace(
+            estimate, value=factor * estimate.value, squaredFrequencies=estimate.squaredFrequencies / factor**2
         )
 
 
@@ -638,6 +648,104 @@ def test_carried_weights_that_give_an_estimate_below_their_start_start_anew():
     np.testing.assert_allclose(timeIncrements[1:-1], courantNumber * CRITICAL_TIME_STEP, rtol=1e-14)
 
 
+#: How much stiffer :class:`SpringBetweenTheMasses` could become within the next increment.
+STIFFER_WITHIN_THE_NEXT_INCREMENT = 3.0
+
+
+class SpringBetweenTheMasses(ConstraintBase):
+    """A penalty spring along x between the two masses, of the stiffness :data:`CONTACT_PENALTY`: a constraint that
+    couples two degrees of freedom of the entities. The nodes of the entities carry no solution, so it exerts no force
+    here; only its stiffness matters, in the critical time step."""
+
+    def __init__(self, nodes):
+        self._nodes = nodes
+
+    @property
+    def name(self):
+        return "spring between the masses"
+
+    @property
+    def nodes(self):
+        return self._nodes
+
+    @property
+    def fields(self):
+        return [["displacement"]] * len(self._nodes)
+
+    @property
+    def nDof(self):
+        return 2 * len(self._nodes)
+
+    def computeKernels(self, U_np, dU, P, K, timeStep):
+        alongX = np.array([0, 2])
+        P[alongX] += CONTACT_PENALTY * (U_np[0] - U_np[2]) * np.array([1.0, -1.0])
+        K[np.ix_(alongX, alongX)] += CONTACT_PENALTY * np.array([[1.0, -1.0], [-1.0, 1.0]])
+
+    def addBoundOfAbsoluteStiffnessTimes(self, U_np, dU, weights, bound, timeStep, nextIncrement=None):
+        """The bound of the spring; over the next increment, of a spring :data:`STIFFER_WITHIN_THE_NEXT_INCREMENT`
+        times as stiff, as a contact of which more points could close within it."""
+
+        ofTheSpring = np.zeros_like(bound)
+        super().addBoundOfAbsoluteStiffnessTimes(U_np, dU, weights, ofTheSpring, timeStep)
+        bound += ofTheSpring if nextIncrement is None else STIFFER_WITHIN_THE_NEXT_INCREMENT * ofTheSpring
+
+
+class ModelOfMassesOnSpringsWithASpringBetweenThem(ModelOfMassesOnSprings):
+    """Masses on springs with a penalty spring between them (:class:`SpringBetweenTheMasses`), whose estimate takes its
+    rows with the given weights."""
+
+    def __init__(self, weightsOfTheRows: np.ndarray | None):
+        super().__init__()
+        self.weightsOfTheRows = weightsOfTheRows
+        self.constraints["spring"] = SpringBetweenTheMasses(list(self.nodes.values()))
+
+
+@pytest.mark.parametrize("follow", [False, True], ids=["lowered only", "followed"])
+@pytest.mark.parametrize("weights", [None, np.array([1.0, 1.0, 4.0, 4.0])], ids=["weights of one", "weights"])
+def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_estimate_of_the_entities(
+    weights, follow
+):
+    """A penalty spring :math:`k` between the two masses :math:`m` has the mass-scaled stiffness :math:`k/m` on its
+    diagonal and beside it. Where the estimate of the entities takes its rows with the weights :math:`w`, ``NED`` takes
+    the rows of the spring with them as well, :math:`r_i = (k/m)(w_i + w_j)/w_i`: with the weights 1 and 4,
+    :math:`5 k/m` and :math:`1.25 k/m` instead of :math:`2 k/m` twice. The largest row sets the critical time step with
+    the penalty constraints, and with it the time increment: weights that do not fit lower it, and it stays a bound.
+
+    Where the time increment follows the critical time step, the spring is bounded over the next increment as well,
+    within which it could be stiffer, with the same weights; and what the carried weights are judged by is the critical
+    time step that sets the time increment, the one over the next increment."""
+
+    courantNumber = 0.5
+    model, solver = _run(
+        4 * CRITICAL_TIME_STEP,
+        ModelOfMassesOnSpringsWithASpringBetweenThem(weights),
+        **IN_EVERY_INCREMENT,
+        **{
+            "carry-critical-time-step-weights": True,
+            "courant-number": courantNumber,
+            "follow-critical-time-step": follow,
+        },
+    )
+
+    rowSums = solver._rowSumsOfThePenaltyConstraints(
+        solver._U, solver.system.locations.constructDofVector(), solver._zeroLengthTimeStepAtTheModelsState(model)
+    )
+    ofTheSpring = CONTACT_PENALTY / MASS
+    alongX = [0, 2]
+    expected = ofTheSpring * (np.array([2.0, 2.0]) if weights is None else np.array([5.0, 1.25]))
+    np.testing.assert_allclose(rowSums[alongX], expected, rtol=1e-14)
+    np.testing.assert_array_equal(rowSums[[1, 3]], 0.0)
+
+    stiffer = STIFFER_WITHIN_THE_NEXT_INCREMENT if follow else 1.0
+    withTheSpring = 2.0 / np.sqrt(OMEGA**2 + stiffer * expected.max())
+    exact = 2.0 / np.sqrt(OMEGA**2 + stiffer * 2.0 * ofTheSpring)
+    assert withTheSpring <= exact
+    assert solver._criticalTimeStepWithThePenaltyConstraints.value == pytest.approx(withTheSpring, rel=1e-14)
+    assert solver._criticalTimeStepOfTheEntities._valueTheWeightsStartedFrom == pytest.approx(withTheSpring, rel=1e-14)
+    timeIncrements = np.array([timeIncrement for timeIncrement, _ in solver.history])[1:-1]
+    np.testing.assert_allclose(timeIncrements, courantNumber * withTheSpring, rtol=1e-12)
+
+
 @pytest.mark.parametrize("courantNumber", [0.8, 0.05])
 def test_the_motion_starts_from_the_projected_velocity_and_is_the_central_difference_recursion(courantNumber):
     """The masses start at rest at the origin, with the velocity of their state: ``NED`` projects it from their
@@ -809,6 +917,7 @@ def test_a_constraint_on_finite_elements_in_a_hybrid_model_receives_their_displa
             FEModel.__init__(self, 2)
             self.calls = []
             self.weightsOfTheEstimates = []
+            self.weightsOfTheRows = None
             self.newmarkParametersOfEntities = (0.25, 0.5)
             self._buildCount = 0
             self.feDofLocations = []

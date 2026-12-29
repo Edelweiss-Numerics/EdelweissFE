@@ -1508,8 +1508,8 @@ damping, are rates: they add to the rates of the particles' field block, and at 
 elements, whose estimate holds no rate of a first-order field (Marmot's elements do not bound it), they are bounded
 alone, :math:`\Delta t \le 2/\max_i r_i` (:doc:`/theory/criticaltimestep`, "A penalty on a field integrated by
 forward Euler"). The tie of a first-order nonlocal field is thus in the critical time step on both sides. Under
-``carry-critical-time-step-weights`` the weights of a field a constraint acts on stay constant per field, so a tied
-nonlocal field keeps them, as the displacement does.
+``carry-critical-time-step-weights`` the rows of a constraint are taken with the weights of the particles' estimate,
+those of a tied nonlocal field as those of the displacement.
 The springs of the field store no mechanical energy: the energy, the forces and the tractions the tie reports are
 those of its displacement springs.
 
