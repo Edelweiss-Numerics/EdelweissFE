@@ -168,13 +168,12 @@ class SystemOfMassesOnSprings(DiscreteSystem):
         self.model.calls.append("momentum")
         return self._onTheNodes(lambda mass: mass.mass * mass.velocity)
 
-    def assembleLumpedMassOfEntitiesWithOwnInertia(self, forEachChunk):
-        self.model.calls.append("mass")
-        return self._onTheNodes(lambda mass: np.full(mass.nDof, mass.mass))
-
-    def assembleLumpedDampingOfEntitiesWithOwnInertia(self, forEachChunk):
-        self.model.calls.append("damping")
-        return self._onTheNodes(lambda mass: np.full(mass.nDof, mass.damping))
+    def assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(self, forEachChunk):
+        self.model.calls.append("mass and damping")
+        return (
+            self._onTheNodes(lambda mass: np.full(mass.nDof, mass.mass)),
+            self._onTheNodes(lambda mass: np.full(mass.nDof, mass.damping)),
+        )
 
     def criticalTimeStepOfEntitiesWithOwnInertia(
         self, lumpedMass, lumpedDamping, forEachChunk, weightsOfTheEstimate=None
@@ -459,13 +458,12 @@ def test_the_calls_of_an_increment_come_in_the_order_of_the_module_documentation
         "accept",
         "reconnect",
         "force",
-        "mass",
-        "damping",
+        "mass and damping",
         "estimate",
         "accept the constraints",
     ]
     zeroIncrement = oneIncrement.copy()
-    zeroIncrement.insert(oneIncrement.index("damping") + 1, "momentum")
+    zeroIncrement.insert(oneIncrement.index("mass and damping") + 1, "momentum")
     expected = ["reconnect", *zeroIncrement]
     for _ in range(len(solver.history) - 1):
         expected += oneIncrement

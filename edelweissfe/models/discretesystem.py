@@ -450,7 +450,7 @@ class DiscreteSystem:
         (:meth:`advanceEntitiesWithOwnInertia`), the model reconnects them after every increment, and they return their
         force, their lumped mass and their lumped momentum on the nodes they couple then
         (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`,
-        :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, :meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`,
+        :meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`,
         :meth:`assembleLumpedMomentumOfEntitiesWithOwnInertia`,
         :meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The nodes they couple carry no total solution: their
         values are the coefficients of one increment, and no element assembles a mass there (see
@@ -496,7 +496,7 @@ class DiscreteSystem:
         residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after
         every increment, once the model has reconnected them, with their lumped mass
         (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), their lumped damping
-        (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system
+        (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system
         (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
 
         A finite element model has no such entity: None.
@@ -536,14 +536,15 @@ class DiscreteSystem:
 
         return None
 
-    def assembleLumpedDampingOfEntitiesWithOwnInertia(
+    def assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """The lumped (diagonal) damping, at the nodes they couple, of the entities that carry their own inertia
-        (:attr:`entitiesWithOwnInertia`): the coefficient of each field's first time derivative, as
-        :meth:`assembleLumpedMassOfEntitiesWithOwnInertia` gives the one of the second, e.g. the nonlocal viscosity of a
-        gradient-enhanced particle. ``NED`` takes it in every increment with the mass: a field with a damping alone is
-        integrated by forward Euler, and the damping damps a field with an inertia.
+    ) -> tuple[DofVector, DofVector] | None:
+        """The lumped (diagonal) mass and damping, at the nodes they couple, of the entities that carry their own
+        inertia (:attr:`entitiesWithOwnInertia`): the mass of :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, the
+        coefficient of each field's second time derivative, and the damping, the coefficient of its first one, e.g. the
+        nonlocal viscosity of a gradient-enhanced particle. ``NED`` takes both in every increment, so they are assembled
+        in one loop over the entities: a field with a damping alone is integrated by forward Euler, and the damping
+        damps a field with an inertia.
 
         A finite element model has no such entity: None.
 
@@ -554,8 +555,9 @@ class DiscreteSystem:
 
         Returns
         -------
-        DofVector | None
-            The lumped damping, one value per degree of freedom; None if the model has no such entity.
+        tuple[DofVector, DofVector] | None
+            The lumped mass and the lumped damping, one value per degree of freedom; None if the model has no such
+            entity.
         """
 
         return None
@@ -591,9 +593,9 @@ class DiscreteSystem:
         ----------
         lumpedMass
             The lumped mass of the entities at their current configuration, as
-            :meth:`assembleLumpedMassOfEntitiesWithOwnInertia` returns it: the solver has just assembled it.
+            :meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia` returns it: the solver has just assembled it.
         lumpedDamping
-            Their lumped damping, likewise (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`).
+            Their lumped damping, likewise.
         forEachChunk
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
         weightsOfTheEstimate

@@ -37,7 +37,9 @@ system, the solver takes:
   increment (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.advanceEntitiesWithOwnInertia`) and evaluates,
   after the model has reconnected them, for their internal force
   (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia`),
-  their lumped mass and, where the velocity of their nodes is projected from it, their lumped momentum
+  their lumped mass and damping, assembled in one loop
+  (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`),
+  and, where the velocity of their nodes is projected from it, their lumped momentum
   (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMomentumOfEntitiesWithOwnInertia`);
 * the state from which the solution vector (and the velocity and the acceleration of a dynamic solver) starts after a
   new numbering (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.readStateFromModel`), and the destination

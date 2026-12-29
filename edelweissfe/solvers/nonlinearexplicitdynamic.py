@@ -173,8 +173,7 @@ what each may change: Marmot's page "Meshfree Particles", section "The explicit 
 3. **evaluate**: on the new kernel functions, the entities return their internal force, their lumped inertia and
    damping and, when its estimate is due, their critical time step
    (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia`,
-   :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia`,
-   :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`,
+   :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`,
    :meth:`~edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`), and with the
    internal force of the elements and the forces of the loads and the constraints, they give the net force. The
    configuration is accepted, no increment is left: the loads and the constraints are evaluated with a zero
@@ -1248,8 +1247,7 @@ class NED(NonlinearSolverBase):
 
         self._internalForce += system.assembleInternalForceOfEntitiesWithOwnInertia(self.forEachChunk)
         self._takeLumpedOperatorsOfEntitiesWithOwnInertia(
-            system.assembleLumpedMassOfEntitiesWithOwnInertia(self.forEachChunk),
-            system.assembleLumpedDampingOfEntitiesWithOwnInertia(self.forEachChunk),
+            *system.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(self.forEachChunk)
         )
         self._netForce = self.assembleNetForce(
             self._netForce, self._internalForce, self.collectLoads(step.actions), self._U, increment, timeStep
@@ -1352,10 +1350,9 @@ class NED(NonlinearSolverBase):
         ----------
         inertiaOfEntities
             The lumped inertia of the entities, one value per degree of freedom
-            (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia`).
+            (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`).
         dampingOfEntities
-            Their lumped damping, likewise
-            (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia`).
+            Their lumped damping, likewise.
 
         Raises
         ------

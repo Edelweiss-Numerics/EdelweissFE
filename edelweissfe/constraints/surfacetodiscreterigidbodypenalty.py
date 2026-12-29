@@ -48,6 +48,7 @@ import numpy as np
 
 from edelweissfe.constraints.base.constraintbase import ConstraintBase
 from edelweissfe.constraints.base.contactpoints import (
+    BoxInTheBodyFrame,
     ContactPoints,
     dofsOfNodes,
     refusePointsMadeForAnotherKindOfModel,
@@ -308,12 +309,15 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         nPoints = self.slave.nPoints
 
-        # The frozen contact search result of each point. A point without a triangle keeps a zero normal and a zero
-        # offset, and is not located.
-        self._frozenBodyNormals = np.zeros((nPoints, self.nDim))
-        self._frozenPlaneOffsets = np.zeros(nPoints)
+        # The frozen result of the contact search: the points that have a triangle, ascending, and the normal and the
+        # plane offset of the triangle of each. Few of all points if the body touches a small part of the surface.
+        self._pointsWithATriangle = np.zeros(0, dtype=np.intp)
+        self._frozenBodyNormals = np.zeros((0, self.nDim))
+        self._frozenPlaneOffsets = np.zeros(0)
 
-        # Per-point results of the current evaluation, for output.
+        self._locatedPoints = np.zeros(0, dtype=np.intp)
+
+        # Per-point results of the current evaluation, for output; zero for every point that is not located.
         self._gapCurrent = np.zeros(nPoints)
         self._normalForceCurrent = np.zeros(nPoints)
         self.totalNormalForce = 0.0
@@ -361,8 +365,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
     def _locatePointsWithATriangle(self) -> bool:
         """Locate the contact points that have a rigid triangle in the block: the nodes they act on (the slave part),
-        then the RP. Their frozen normals and offsets are gathered into arrays, once per search, so that an evaluation
-        is a fixed handful of array operations rather than a loop over the points.
+        then the RP. An evaluation is then a fixed handful of array operations on these points rather than a loop over
+        them.
 
         Returns
         -------
@@ -370,7 +374,12 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             True if the nodes of the constraint changed.
         """
 
-        located = np.flatnonzero(np.any(self._frozenBodyNormals != 0.0, axis=1))
+        # A point that lost its triangle has no gap and no force: reset them, so that getGaps() and the pressures do
+        # not keep their last values.
+        located = self._pointsWithATriangle
+        withoutATriangle = np.setdiff1d(self._locatedPoints, located, assume_unique=True)
+        self._gapCurrent[withoutATriangle] = 0.0
+        self._normalForceCurrent[withoutATriangle] = 0.0
         self._locatedPoints = located
 
         previousNodes = self._nodes
@@ -378,59 +387,49 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self._nodes = slaveNodes + [self.rpNode]
         self.nSlaveDof = self.nDim * len(slaveNodes)
 
-        self._bodyNormalsOfLocated = self._frozenBodyNormals[located]
-        self._planeOffsetsOfLocated = self._frozenPlaneOffsets[located]
+        self._bodyNormalsOfLocated = self._frozenBodyNormals
+        self._planeOffsetsOfLocated = self._frozenPlaneOffsets
         self._areasOfLocated = self.slave.areas[located]
         self._slaveDofsOfLocated = None  # collected on demand by _slaveDofsOfLocatedPoints()
-
-        # A point that lost its triangle has no gap and no force: reset them, so that getGaps() and the pressures do
-        # not keep their last values.
-        withoutATriangle = np.ones(self.nPoints, dtype=bool)
-        withoutATriangle[located] = False
-        self._gapCurrent[withoutATriangle] = 0.0
-        self._normalForceCurrent[withoutATriangle] = 0.0
 
         return self._nodes != previousNodes
 
     def _searchClosestRigidTriangles(self, model: FEModel):
         """Assign each contact point its closest rigid triangle, see :meth:`updateConnectivity`."""
 
-        currentPoints = self.slave.currentPointCoordinates(model)
-
-        # Pull the contact points back into the body frame: X = X_RP + R^T (x - x_RP), with the current position x_RP
-        # of the reference point. For row vectors, (x - x_RP) @ R computes R^T (x - x_RP).
         rpDisplacement, rotationMatrix, rpReferencePosition = self.rigidBody.getCurrentKinematics()
-        rpCurrentPosition = rpReferencePosition + rpDisplacement
-        bodyFramePoints = rpReferencePosition + (currentPoints - rpCurrentPosition) @ rotationMatrix
 
-        # A point farther from the body than the search distance is assigned no triangle: those outside the body's box,
-        # widened by it, need no search.
+        # A point farther from the body than the search distance is assigned no triangle: only the points in the body's
+        # box, widened by it, are searched; all points without a search distance.
         allVertices = self._rigidTriangles.reshape(-1, 3)
         lowest, highest = allVertices.min(axis=0), allVertices.max(axis=0)
         # Tolerance for equal distances: STL is single precision.
         equalDistanceTolerance = 1e-6 * np.linalg.norm(highest - lowest)
-        if self.searchDistance is None:
-            searched = np.arange(len(bodyFramePoints))
-        else:
-            margin = self.searchDistance + equalDistanceTolerance
-            searched = np.flatnonzero(
-                np.all((bodyFramePoints >= lowest - margin) & (bodyFramePoints <= highest + margin), axis=1)
-            )
+        margin = np.inf if self.searchDistance is None else self.searchDistance + equalDistanceTolerance
+        box = BoxInTheBodyFrame(
+            lowest - margin,
+            highest + margin,
+            rpReferencePosition,
+            rpReferencePosition + rpDisplacement,
+            rotationMatrix,
+        )
+        searched, coordinates = self.slave.currentPointsWithin(box, model)
+        bodyFramePoints = box.inTheBodyFrame(coordinates)
 
-        def closestTrianglesOfChunk(points):
-            return self._closestRigidTriangles(bodyFramePoints[points], equalDistanceTolerance)
+        def closestTrianglesOfChunk(rows):
+            return self._closestRigidTriangles(bodyFramePoints[rows], equalDistanceTolerance)
 
-        closestTriangle = np.full(len(bodyFramePoints), -1, dtype=np.intp)
+        closestTriangle = np.full(len(searched), -1, dtype=np.intp)
         if len(searched):
-            closestTriangle[searched] = np.concatenate(mapChunksInParallel(searched.tolist(), closestTrianglesOfChunk))
+            closestTriangle[:] = np.concatenate(mapChunksInParallel(range(len(searched)), closestTrianglesOfChunk))
         inContactRange = closestTriangle >= 0
+        triangles = closestTriangle[inContactRange]
 
-        self._frozenBodyNormals[:] = 0.0
-        self._frozenPlaneOffsets[:] = 0.0
-        normals = self._rigidTriangleNormals[closestTriangle[inContactRange]]
-        self._frozenBodyNormals[inContactRange] = normals
-        self._frozenPlaneOffsets[inContactRange] = rowDot(
-            normals, self._rigidTriangles[closestTriangle[inContactRange], 0] - rpReferencePosition
+        self._pointsWithATriangle = searched[inContactRange]
+        # in double precision, as a checkpoint returns them: the normals of an STL surface are single precision
+        self._frozenBodyNormals = self._rigidTriangleNormals[triangles].astype(float)
+        self._frozenPlaneOffsets = rowDot(
+            self._frozenBodyNormals, self._rigidTriangles[triangles, 0] - rpReferencePosition
         )
 
     def _closestRigidTriangles(self, bodyFramePoints: np.ndarray, equalDistanceTolerance: float) -> np.ndarray:
@@ -507,11 +506,17 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         }
 
     def _frozenProjection(self) -> dict[str, np.ndarray]:
-        return {"bodyNormals": self._frozenBodyNormals, "planeOffsets": self._frozenPlaneOffsets}
+        # In a checkpoint: a row for every contact point, zero for a point without a triangle.
+        bodyNormals, planeOffsets = np.zeros((self.nPoints, self.nDim)), np.zeros(self.nPoints)
+        bodyNormals[self._pointsWithATriangle] = self._frozenBodyNormals
+        planeOffsets[self._pointsWithATriangle] = self._frozenPlaneOffsets
+        return {"bodyNormals": bodyNormals, "planeOffsets": planeOffsets}
 
     def _adoptFrozenProjection(self, projection: dict[str, np.ndarray]) -> bool:
-        self._frozenBodyNormals[:] = np.reshape(projection["bodyNormals"], self._frozenBodyNormals.shape)
-        self._frozenPlaneOffsets[:] = projection["planeOffsets"]
+        bodyNormals = np.reshape(projection["bodyNormals"], (self.nPoints, self.nDim))
+        self._pointsWithATriangle = np.flatnonzero(np.any(bodyNormals != 0.0, axis=1))
+        self._frozenBodyNormals = bodyNormals[self._pointsWithATriangle]
+        self._frozenPlaneOffsets = projection["planeOffsets"][self._pointsWithATriangle]
         if self.slave.locatedOnlyWhenConnected:
             # Located at the next update of the connectivity, once the entities of the points are connected.
             return False

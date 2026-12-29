@@ -43,6 +43,7 @@ from _hexa20cube import (  # noqa: E402  (tests/ is on sys.path)
 )
 
 import edelweissfe.utils.inputfileparser  # noqa: F401 bootstrap input language
+from edelweissfe.constraints.base.contactpoints import BoxInTheBodyFrame
 from edelweissfe.constraints.base.contactpointsatslavenodes import (
     ContactPointsAtSlaveNodes,
 )
@@ -108,6 +109,33 @@ class TestContactPoints(unittest.TestCase):
 
             zero = np.zeros(3 * len(nodes))
             np.testing.assert_array_equal(points.coordinatesOfLocatedPoints(zero, zero), origins)
+
+    def test_the_points_within_a_box_of_a_rotated_body_are_those_inside_it(self):
+        """The box is fixed to a body that has moved and rotated by 90 degrees about y: the points in it are those whose
+        coordinates, pulled back, lie between its corners; without bounds, all."""
+
+        rotation = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+        currentPosition, referencePosition = np.array([0.0, _SIDE, 0.0]), np.array([5.0, 6.0, 7.0])
+        # x of the body along -z of space, z of the body along x of space
+        box = BoxInTheBodyFrame(
+            referencePosition + [-0.6 * _SIDE, -0.1, -0.1],
+            referencePosition + [0.1, 0.1, 0.4 * _SIDE],
+            referencePosition,
+            currentPosition,
+            rotation,
+        )
+        unbounded = BoxInTheBodyFrame(
+            np.full(3, -np.inf), np.full(3, np.inf), referencePosition, currentPosition, rotation
+        )
+        for model, points in self._kindsOfPoints():
+            x = points.currentPointCoordinates(model)
+            inside = np.flatnonzero((x[:, 0] <= 0.4 * _SIDE) & (x[:, 2] <= 0.6 * _SIDE))
+            self.assertTrue(0 < len(inside) < points.nPoints, points.describe())
+
+            found, coordinates = points.currentPointsWithin(box, model)
+            np.testing.assert_array_equal(found, inside)
+            np.testing.assert_array_equal(coordinates, x[inside])
+            np.testing.assert_array_equal(points.currentPointsWithin(unbounded, model)[0], np.arange(points.nPoints))
 
     def test_an_affine_displacement_moves_every_point_affinely(self):
         """The shape functions of a face and :math:`c = [1]` reproduce :math:`u = A X + b` at the points."""
