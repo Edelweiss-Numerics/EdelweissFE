@@ -243,6 +243,16 @@ def test_a_surface_that_ends_goes_on_beyond_its_boundary_for_a_short_way_only():
     beyond = surface.beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
     np.testing.assert_array_equal(beyond, [False, False, False, True, True])
 
+    # A fin below a plate, on the edge the two facets of the plate share: a point above this edge is not beyond the end
+    # of the fin, whichever of the three facets it is paired with; a point past the plate is beyond it.
+    vertices = np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.5, 0.0], [-1.0, 0.5, 0.0], [0.0, 0.5, -1.0]])
+    nodesOfFacet = np.array([[0, 2, 1], [0, 1, 3], [0, 1, 4]])
+    coordinatesOfFacet = vertices[nodesOfFacet]
+    points = np.array([[0.0, 0.5, 0.3], [0.0, 0.5, 0.3], [0.0, 0.5, 0.3], [1.5, 0.5, 0.0]])
+    closestFacet, weights, _ = closestFacets(points, list(coordinatesOfFacet), [[0], [1], [2], [0, 1, 2]])
+    beyond = FacetedSurface(nodesOfFacet).beyondTheExtension(points, closestFacet, weights, coordinatesOfFacet)
+    np.testing.assert_array_equal(beyond, [False, False, False, True])
+
 
 def test_a_point_beside_a_crease_that_ends_on_the_boundary_is_not_beyond_it():
     """The edge of a block, a convex crease along z, ends on the boundary of its surface, the plane of symmetry z = 0.

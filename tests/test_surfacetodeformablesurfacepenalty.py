@@ -477,6 +477,50 @@ class TestIntegratedSurfaceContact(unittest.TestCase):
 
         self.assertLess(np.count_nonzero(neverOverTheMaster), constraint.nPoints / 2, "points must come in")
 
+    def test_the_first_crossing_of_the_boundary_in_contact_is_reported_once(self):
+        """Points that slide off the master in contact, and points that come in over its boundary into contact, are
+        reported, whichever is first, and only once. Points that pass the boundary without touching are not."""
+
+        def reports(offsets: list) -> list:
+            """The updates, one for each of ``offsets``, that report a crossing, from two blocks 0.01 apart."""
+
+            model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=-0.01)
+            field = self._addDisplacementField(model)
+            constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=1.0)
+            reported = []
+            for i, offset in enumerate(offsets):
+                with mock.patch.object(self.journal, "message") as message:
+                    self._slideAndReproject(
+                        constraint, model, field, slaveSurface.extractNodeSet(), np.array([*offset, 0.0])
+                    )
+                reported += [i for c in message.mock_calls if "cross the boundary" in c.args[0]]
+            return reported
+
+        down, off = 0.02, 1.2 * _SIDE  # 0.01 deep, and past the master with every point
+        self.assertEqual(reports([(0.0, 0.0), (0.5 * _SIDE, 0.0), (off, 0.0), (0.0, 0.0)]), [])
+        self.assertEqual(reports([(0.0, down), (off, down), (0.0, down), (off, down)]), [1])
+        self.assertEqual(reports([(off, 0.0), (off, down), (0.0, down)]), [2])
+        # Past the master and deep beside it in one update.
+        self.assertEqual(reports([(0.0, down), (off, 0.5)]), [1])
+
+    def test_a_point_that_enters_deeper_than_half_of_the_search_distance_is_reported(self):
+        """A point seen outside, above the master or beyond its boundary, and at the next update deeper inside than
+        half of the search distance, is in contact, but has almost outrun the search: it is reported. One that enters
+        less deep is not."""
+
+        for start, slide in ((ContactState.APPROACHING, 0.0), (ContactState.BEYOND_THE_MASTER, 1.2 * _SIDE)):
+            for depth, isReported in ((1.4, False), (1.6, True)):
+                model, slaveSurface, masterSurface = twoBlockModel(self.journal, penetration=-0.05)
+                field = self._addDisplacementField(model)
+                constraint = self._constraint(model, slaveSurface, masterSurface, searchDistance=3.0)
+                nodes = slaveSurface.extractNodeSet()
+                self._slideAndReproject(constraint, model, field, nodes, np.array([slide, 0.0, 0.0]))
+                self.assertTrue((constraint.stateOfPoints == start).all())
+                with mock.patch.object(self.journal, "message") as message:
+                    self._slideAndReproject(constraint, model, field, nodes, np.array([0.0, 0.05 + depth, 0.0]))
+                self.assertTrue((constraint.stateOfPoints == ContactState.IN_CONTACT).all())
+                self.assertEqual(any("may soon tunnel" in c.args[0] for c in message.mock_calls), isReported)
+
     def test_a_point_that_dropped_beside_the_master_is_found_inside_back_over_it(self):
         """The slave slides off the master, drops beside it, within the search distance, and slides back: its points are
         inside the master body then, and have not come through its surface. None gets a force."""

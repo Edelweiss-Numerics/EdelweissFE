@@ -958,13 +958,15 @@ pushed back; if not, nothing says which way it came, and it gets no force.
 A point that was out of reach at the previous update and is now inside has tunnelled through the search distance
 between two updates. It is found inside, is reported, and counts as found inside until it is seen outside again:
 approaching, or beyond the master. Deeper inside than the search distance, or deep beside the master body, it has not
-been seen outside. The search distance must therefore exceed the distance a point travels
-towards the surface between two updates of the connectivity: every ``contact-update-frequency`` increments of ``NED``
-(by default 100), every increment in a model with particles or in an implicit analysis. Sized from the velocity times
-one time increment, it is too small by that frequency. The constraint warns when a point enters deeper than half of it.
-At the first update, the bodies are as the model gives them: every point is searched at any depth, once, and a point
-that overlaps within the search distance is in contact (:ref:`contact-initial-overlap`); one that overlaps deeper has
-not been seen outside, and is found inside.
+been seen outside. The search distance must therefore exceed the distance a point travels towards the surface between
+two updates of the connectivity: every ``contact-update-frequency`` increments of ``NED`` (by default 100), every
+increment in a model with particles or in an implicit analysis. Sized from the velocity times one time increment, it is
+too small by that frequency. Where points come in over the boundary of the master, it must exceed the distance they
+slide along the surface between two updates as well: they have to be seen beyond the boundary first
+(:ref:`contact-corners`). The constraint warns when a point enters deeper than half of it. At the first update, the
+bodies are as the model gives them: every point is searched at any depth, once, and a point that overlaps within the
+search distance is in contact (:ref:`contact-initial-overlap`); one that overlaps deeper has not been seen outside, and
+is found inside.
 
 What the pairing learns belongs to the points: their states, the facet each one is paired with, and the offset of an
 initial overlap. A new mesh of the master, after a refinement, keeps the states and the offsets, and carries the facet
@@ -1176,11 +1178,14 @@ point (:meth:`~edelweissfe.utils.facetcontactgeometry.FacetedSurface.gapsAndGrad
   vertex's pseudonormal by more than half that angle, as at the tip of a finely faceted cone -- the line from
   the closest point to the point, :math:`\bar{\boldsymbol{n}} = \pm(\boldsymbol{x}_p - \boldsymbol{x}_c)/d`,
   and :math:`g = \pm d`;
-- where it lies on a seam of a *smooth* surface (the facets of a curved face meet at small angles), or on
-  the boundary of a master surface that ends, the facet's normal again, and the distance along it: the corners
-  of a smooth tiling are artefacts, and beyond its boundary a surface does not say what lies, so the plane of its
-  last facet goes on -- for a short way, the *extension* of the master (below). A crease that ends on the boundary
-  goes on along its last edge: the vertex where it ends is a crease, with the pseudonormal of that edge.
+- where it lies on a seam of a *smooth* surface (the facets of a curved face meet at small angles), or on the boundary
+  of a master surface that ends, the facet's normal again, and the distance along it: the corners of a smooth tiling
+  are artefacts, and beyond its boundary a surface does not say what lies, so the plane of its last facet goes on --
+  for a short way, the *extension* of the master (below). A crease that ends on the boundary goes on along its last
+  edge: the vertex where it ends is a crease, with the pseudonormal of that edge. Facets are neighbours if they share
+  nodes: two parts of a master that touch without sharing them have a boundary each. Side by side in one plane this
+  changes nothing, but in a corner between them there is no crease, and a point may miss the second part: let them
+  share their nodes there.
 
 **Beyond the boundary of the master.** The extension keeps the contact of a point that rests on the boundary of the
 master, or slides a little past it. A point farther out has no master under it, and is not paired. It lies beyond the
@@ -1193,9 +1198,11 @@ boundary is larger than the length of the extension
 
 :math:`\boldsymbol{\nu}_s` is the unit vector in the plane of the last facet, normal to its side :math:`s` on the
 boundary and pointing outward; where the closest point is a vertex, :math:`s` runs over the sides on the boundary that
-meet there. :math:`h` is the size of the facet, its length in 2D and the square root of its area in 3D. The tenth
+meet there. :math:`h` is the size of the facet, its length in 2D and the square root of its area in 3D. This is the
+contact facet, not the face of the element, which may be split into several facets. The tenth
 (:data:`~edelweissfe.utils.facetcontactgeometry.relativeExtensionBeyondTheBoundary`) is a choice: small against the
-facet, and it shrinks with the mesh.
+facet, and it shrinks with the mesh. Two blocks with matching edges thus lose the contact at the edge as soon as they
+slide by more than this length.
 
 .. figure:: contact_beyond_the_master.svg
    :alt: The end of a master surface, seen from the side, with four regions for a contact point. Over the master: above
@@ -1227,8 +1234,9 @@ the plane of the last facet is :math:`g \ge -0.1 \, h`; it then enters contact w
 zero, because a point in contact penetrates a little, and still does when it slides off; it is the length of the
 extension, so that both are small against the facet in the same way. Deeper, the point is beside the master body, where
 the master surface does not say what lies: if it comes back over the master from there, it is *found inside*, and gets
-no force. The same holds for a point that has been farther away than the search distance: an update looks no farther for
-a point that is not in contact, so one repeated at the same configuration would not see it any more.
+no force. The same holds for a point that was farther away than the search distance at the update before: an update
+looks no farther for a point that is not in contact, so one repeated at the same configuration would not see it any
+more.
 
 **What an open boundary cannot tell.** A block slides on a table of which only the top is the master surface. Past the
 edge nothing holds the block, and it may sink a little. When it slides back, the side of the table would stop it, but
@@ -1237,8 +1245,9 @@ an energy no force has done work for. Without that spring, the contact would los
 the same to it: a block longer than the table, whose points come in over the edge all the time, each as deep as its
 neighbours that carry the load. So an open boundary does not conserve the energy when points cross it. The limit of
 :math:`0.1 \, h` keeps this energy small: a point found deeper than that beside the master comes back without a force.
-This is a limit of the model, not of the pairing: the master surface is incomplete there. Complete it where bodies
-cross its boundary:
+So the longer block keeps its load only while it penetrates less than this. The constraint reports the first time that
+points cross the boundary in contact, and every point that comes back without a force. This is a limit of the model,
+not of the pairing: the master surface is incomplete there. Complete it where bodies cross its boundary:
 
 - let the master surface go on, farther than the bodies slide;
 - if one body is longer than the other, make the longer one the master: the points of the shorter one stay over it;

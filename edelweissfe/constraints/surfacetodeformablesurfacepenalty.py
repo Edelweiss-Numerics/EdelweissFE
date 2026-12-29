@@ -570,6 +570,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         self.slave = contactPoints
         # The energy friction has dissipated up to the last accepted state (see dissipatedEnergy).
         self._dissipatedEnergy = 0.0
+        self._boundaryCrossingReported = False
         self._buildMaster(masterSurface)
         self._resetContactPoints()
         self._resetPairing()
@@ -1535,6 +1536,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             coordinatesOfFacet,
         )
         self._reportEntriesAndPointsFoundInside(previousState, state, gap, firstSearch)
+        self._reportTheFirstCrossingOfTheBoundary(previousState, state, gap)
         self._stateOfPoint = state
         self._searchedBefore = True
 
@@ -2072,8 +2074,8 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     "distance at the previous update, or deep beside the master"
                 )
                 remedy = (
-                    "Increase the search distance or reduce the time increment, or let the master surface include the "
-                    "side of the body they came through."
+                    "Increase the search distance or reduce the time increment, or complete the master surface where "
+                    "they came in: let it go on farther than the bodies slide, or add the side of the body."
                 )
             self.journal.message(
                 f"contact '{self.name}': {np.count_nonzero(newlyFoundInside)} contact point(s) {how}; "
@@ -2098,6 +2100,41 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
                     self.identification,
                     level=1,
                 )
+
+    def _reportTheFirstCrossingOfTheBoundary(self, previousState: np.ndarray, state: np.ndarray, gap: np.ndarray):
+        """Report in the journal, once, that points in contact have slid off the master over its boundary, or that
+        points have come in over it into contact: the contact does not conserve the energy there (see
+        :ref:`contact-corners`).
+
+        Parameters
+        ----------
+        previousState
+            The states before this update.
+        state
+            The states after it.
+        gap
+            The gaps after it.
+        """
+
+        if self._boundaryCrossingReported:
+            return
+
+        besideTheMaster = (state == ContactState.FREE) & (gap < 0.0)
+        slidOff = (previousState == ContactState.IN_CONTACT) & (
+            (state == ContactState.BEYOND_THE_MASTER) | besideTheMaster
+        )
+        cameIn = (previousState == ContactState.BEYOND_THE_MASTER) & (state == ContactState.IN_CONTACT)
+        if slidOff.any() or cameIn.any():
+            self._boundaryCrossingReported = True
+            self.journal.message(
+                f"contact '{self.name}': points cross the boundary of the master surface in contact "
+                f"({np.count_nonzero(slidOff)} slid off, {np.count_nonzero(cameIn)} came in). The contact does not "
+                "conserve the energy there: a point that slides off loses its spring, one that comes in gets the "
+                "spring of its depth at once. Let the master surface go on farther than the bodies slide, make the "
+                "longer body the master, or add the side of the body to the surface. This is reported once.",
+                self.identification,
+                level=1,
+            )
 
     def _assignMasterFacets(self, newAssignment: np.ndarray) -> bool:
         """Assign each contact point its master facet (searched or restored), and locate the paired points."""
