@@ -59,6 +59,7 @@ from test_nid_amr import (
 import edelweissfe.numerics.systemmatrixassembly as systemmatrixassembly
 import edelweissfe.solvers.nonlinearimplicitdynamic as nonlinearimplicitdynamic
 from edelweissfe.numerics.parallelizationutilities import (
+    floatsOfThisThread,
     forEachSliceInParallel,
     mapChunksInParallel,
     mapChunksOnWorkers,
@@ -251,3 +252,12 @@ def test_the_mass_and_the_damping_assembled_on_the_thread_pool_are_the_serial_on
     for serial, threaded in zip(serialAssemblies, threadedAssemblies):
         assert threaded[0] == serial[0], "the mass"
         assert threaded[1] == serial[1], "the lumped damping"
+
+
+def test_a_thread_gets_the_numbers_as_objects_of_its_own():
+    time, dT = 0.1 * 3, 0.0
+
+    ownTime, ownDT = floatsOfThisThread(time, dT)
+
+    assert (ownTime, ownDT) == (time, dT)
+    assert ownTime is not time and ownDT is not dT

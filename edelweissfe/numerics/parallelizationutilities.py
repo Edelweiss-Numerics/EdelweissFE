@@ -401,6 +401,28 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
     return results
 
 
+def floatsOfThisThread(*values: float) -> tuple[float, ...]:
+    """New float objects of the given values, which belong to the calling thread alone.
+
+    A number that every thread hands to a method of every entity, e.g. the time, is one Python object all threads share,
+    and a compiled (Cython) method counts a reference to each argument it is given: the threads take turns at the count
+    (see the page "Parallelization" of the documentation, "What all threads share"). A chunk takes its own floats once,
+    before its loop.
+
+    Parameters
+    ----------
+    *values
+        The numbers all threads share.
+
+    Returns
+    -------
+    tuple[float, ...]
+        The same numbers, as objects no other thread knows.
+    """
+
+    return tuple(value * 1.0 for value in values)  # the result of an operation is a new object
+
+
 def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> list:
     """Call ``work(s)`` for consecutive slices ``s`` that together cover ``range(length)``, on the
     persistent thread pool, and return what the calls returned, in the order of the slices. The threads take the

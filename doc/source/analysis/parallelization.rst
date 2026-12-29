@@ -99,12 +99,17 @@ its own:
 .. code-block:: python
 
     def advance(particles):
-        increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+        increment = dU.view(np.ndarray)
+        time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
         for particle, dofs in zip(particles, locations.ofEntities(particles)):
             particle.updatePhysicsExplicit(increment[dofs], time, dT)
 
 - *Local names.* A variable of the enclosing function, or an attribute such as ``timeStep.totalTime``, is looked up, and
-  its value counted, at every use. The local variables ``time`` and ``dT`` are not.
+  its value counted, at every use. A local variable is not.
+- *Numbers handed on.* A number is an object as well, and a compiled (Cython) method counts a reference to each argument
+  it is given, also to a local variable of the caller. If all threads hand on the same ``timeStep.totalTime``, they
+  take turns at its count.
+  :func:`~edelweissfe.numerics.parallelizationutilities.floatsOfThisThread` makes the thread floats of its own.
 - *Many entries of one dictionary.* :meth:`~edelweissfe.numerics.doflocations.DofLocations.ofEntities` looks up the
   degrees of freedom of a whole chunk in one call. The loop ``for entity in entities: ofEntity[entity]`` counts a
   reference to the dictionary for every entity, also where ``ofEntity`` is a local name: the exception to the first
