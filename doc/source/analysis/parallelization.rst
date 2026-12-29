@@ -119,6 +119,9 @@ its own:
 - *Functions of a module.* ``np.empty`` is looked up in the module ``np``, and counted, at every use. Methods of an
   array of the thread (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a
   module is needed in the loop, a local name for it, taken before the loop, avoids the lookup.
+- *Many writes to one shared array.* ``reached[dofs] = True``, once per particle, counts a reference to ``reached`` every
+  time. One assignment with the degrees of freedom of the whole chunk, ``reached[np.concatenate(dofsOfChunk)] = True``,
+  counts one.
 - *Checks of the input.* They belong before the loop: ``isinstance`` with an abstract base class (e.g. ``Sequence``)
   looks the class up in a table all threads share.
 
@@ -154,7 +157,9 @@ The particles of a meshfree model need another scheme. A particle in 3D couples 
 part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
 thread soon takes longer than the particles themselves.
 :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it
-goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached.
+goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached. Every chunk costs vectors
+and additions, so a parallel solver cuts fewer chunks for it
+(:meth:`~edelweissfe.solvers.base.parallelsolver.ParallelSolver.forEachChunk`) than a loop that sums nothing has.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.

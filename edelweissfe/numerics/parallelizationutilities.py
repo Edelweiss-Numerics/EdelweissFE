@@ -287,7 +287,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     return results
 
 
-def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
+def mapChunksInParallel(items, work, chunksPerThread: int = 16) -> list:
     """Call ``work(chunk)`` for consecutive chunks of ``items`` on the persistent thread pool, and return what the calls
     returned, in the order of the chunks.
 
@@ -311,7 +311,8 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     work
         Called once per chunk, with a slice of ``items``; a worker must write only to what belongs to its items.
     chunksPerThread
-        How many chunks each thread is handed.
+        How many chunks there are per thread. Many balance the load well; fewer are better where every chunk costs
+        something of its own, e.g. a vector it sums into.
 
     Returns
     -------
