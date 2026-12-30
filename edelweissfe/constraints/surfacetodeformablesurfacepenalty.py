@@ -95,7 +95,6 @@ from edelweissfe.constraints.base.forcesonlyexplicitevaluation import (
 from edelweissfe.constraints.base.frozencontactsearch import FrozenContactSearch
 from edelweissfe.constraints.base.penaltylaw import (
     CoulombFrictionPenaltyLaw,
-    penaltyLaw,
     penaltyLawsAndTheTie,
 )
 from edelweissfe.constraints.base.penaltysprings import (
@@ -109,6 +108,7 @@ from edelweissfe.constraints.base.penaltysprings import (
 from edelweissfe.constraints.base.surfacecontactpenaltyschema import (
     SurfaceContactPenaltySchema,
     contactPointsOfTheSlaveSurface,
+    penaltyLawOfTheOptions,
 )
 from edelweissfe.journal.journal import Journal
 from edelweissfe.models.femodel import FEModel
@@ -367,8 +367,9 @@ class SurfaceToDeformableSurfacePenaltySchema(SurfaceContactPenaltySchema):
         default=0.0,
     )
     contactType: str = schemaField(
-        description="The penalty law: 'linear' (linear force, constant stiffness with jump) or 'quadratic' "
-        "(quadratic force, linear stiffness), or 'tied': the contact points are tied to the master surface, in "
+        description="The penalty law: 'linear' (linear force, constant stiffness with jump), 'quadratic' "
+        "(quadratic force, linear stiffness) or 'tabular' (the pressures of pressureOverclosureTable), or 'tied': the "
+        "contact points are tied to the master surface, in "
         "tension and compression and in every direction, by linear springs of the penalty stiffness; each point is "
         "paired once, at the first contact search, and the gap or overlap it has then is the state at rest. "
         "searchDistance is then the distance within which points are tied, once: a point beyond it is never tied.",
@@ -498,10 +499,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         self._masterSurfaceSetName = masterSurface.name
 
-        if configuration.penalty <= 0.0:
-            raise ValueError("The penalty must be positive: a non-positive penalty silently disables contact.")
-
-        self.law = penaltyLaw(configuration.contactType, configuration.penalty, penaltyLawsAndTheTie)
+        self.law = penaltyLawOfTheOptions(configuration, penaltyLawsAndTheTie, name)
         if configuration.mu < 0.0:
             raise ValueError(f"Constraint '{name}': the friction coefficient mu must not be negative.")
         if configuration.tangentPenalty is not None and not configuration.mu > 0.0:
@@ -515,6 +513,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
             tangentPenalty = configuration.tangentPenalty
             if tangentPenalty is None:
                 tangentPenalty = configuration.penalty
+            if tangentPenalty is None:
+                raise ValueError(
+                    f"Constraint '{name}': friction with type={self.law.name} needs a tangentPenalty: there is no "
+                    "penalty it could default to."
+                )
             try:
                 self.law = CoulombFrictionPenaltyLaw(self.law, configuration.mu, tangentPenalty)
             except ValueError as error:

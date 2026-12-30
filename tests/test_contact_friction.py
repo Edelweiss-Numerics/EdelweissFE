@@ -413,6 +413,40 @@ def test_after_a_new_mesh_of_the_master_a_point_sticks_where_it_is():
     )
 
 
+@pytest.mark.parametrize("law", ["clearance", "tabular"])
+def test_a_point_slips_on_the_cone_of_a_law_that_closes_before_the_surfaces_touch(law, tmp_path):
+    """Lifted off the master by the overlap, a point is at the gap OVERLAP, below the clearance 2 OVERLAP: it is pressed
+    by PENALTY * OVERLAP, sticks while the slide is short, and slips with mu times this pressure. A table of pressures
+    that is the same law gives the same."""
+
+    if law == "clearance":
+        options = {"clearance": 2 * OVERLAP}
+    else:
+        (tmp_path / "table.txt").write_text(f"0.0, {-2 * OVERLAP}\n{2 * OVERLAP * PENALTY}, 0.0\n")
+        options = {
+            "penalty": None,
+            "tangentPenalty": PENALTY,
+            "contactType": "tabular",
+            "pressureOverclosureTable": str(tmp_path / "table.txt"),
+        }
+    friction = _Friction(**options)
+    apart = np.array([0.0, -2 * OVERLAP, 0.0])
+    friction.increment(apart)
+    np.testing.assert_allclose(friction.contact.getNormalPressures(), friction.normalPressure, rtol=1e-9)
+
+    along = np.array([1.0, 0.0, 0.0])
+    for slide, traction in ((0.5, 0.5), (3.0, 1.0)):
+        friction.increment(apart + slide * STRETCH_ON_THE_CONE * along)
+        magnitudes = np.linalg.norm(friction.tangentialTractions(), axis=1)
+        np.testing.assert_allclose(magnitudes, traction * MU * friction.normalPressure, rtol=1e-9)
+
+
+def test_friction_with_a_table_needs_a_tangent_penalty(tmp_path):
+    (tmp_path / "table.txt").write_text("0.0, 0.0\n100.0, 0.01\n")
+    with pytest.raises(ValueError, match="needs a tangentPenalty"):
+        _Friction(penalty=None, contactType="tabular", pressureOverclosureTable=str(tmp_path / "table.txt"))
+
+
 def test_an_iterate_that_is_not_accepted_moves_no_stick_point():
     """Only the evaluation of an accepted increment moves the stick points: an iterate, or an increment cut back,
     leaves them where they were."""
