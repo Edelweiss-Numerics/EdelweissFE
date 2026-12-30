@@ -1,0 +1,70 @@
+** 2D (plane strain, quad4) frictionless contact under FINITE sliding across the seams of the master facets. The
+** interface is matching: every slave node lies exactly on a master node, i.e. on the seam between two Line2 facets.
+** Step 1 presses the upper block onto the lower one; its Poisson expansion moves the slave nodes off their seams, and
+** each node has to pass onto the neighbouring facet within the Newton iterations to keep its contact. Step 2 drags the
+** upper block by one facet length, so that every slave node slides over a facet and onto the next seam. RFNormal
+** carries the press; without friction, RFDrag stays zero.
+*material, name=LinearElastic, id=linearelastic, provider=edelweiss
+1.0e4, 0.3
+
+*job, name=seams, domain=2d
+*solver, solver=NIST, name=theSolver
+
+*modelGenerator, generator=planeRectQuad, name=lower
+nX      =6
+nY      =2
+x0      =0
+y0      =0
+l       =3
+h       =1
+elType  =CPE4
+elProvider =edelweiss
+
+*modelGenerator, generator=planeRectQuad, name=upper
+nX      =4
+nY      =2
+x0      =0.5
+y0      =1
+l       =2
+h       =1
+elType  =CPE4
+elProvider =edelweiss
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen1
+surface = upper_bottom
+name    = slaveSurf
+
+*modelGenerator, generator=surfaceElementGenerator, name=gen2
+surface = lower_top
+name    = masterSurf
+
+*section, name=section1, thickness=1.0, material=linearelastic, type=plane
+lower_all
+upper_all
+
+*constraint, name=contact, type=nodeToDeformableSurfacePenalty
+slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=1e6, type=linear,
+searchDistance=1.0, sliding=finite
+
+*fieldOutput
+>>perNode, elSet=lower_all, field=displacement, result=U, name=dispLower
+>>perNode, elSet=upper_all, field=displacement, result=U, name=dispUpper
+>>perNode, name=RFDrag,   nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,0])', saveHistory=True
+>>perNode, name=RFNormal, nSet=lower_bottom, field=displacement, result=P, f(x)='sum(x[:,1])', saveHistory=True
+
+*output, type=monitor, name=monitor
+fieldOutput=RFDrag
+fieldOutput=RFNormal
+
+*step, solver=theSolver
+maxInc=0.25, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_bottom, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=moveUpper, nSet=upper_top, field=displacement, 1=0.0, 2=-0.01
+
+** step 2: drag the upper block across the master surface by one facet length
+*step, solver=theSolver
+maxInc=0.125, minInc=1e-6, maxNumInc=100, maxIter=25, stepLength=1
+>>options, name=theSolver, extrapolation=off
+>>dirichlet, name=fixLower, nSet=lower_bottom, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=moveUpper, nSet=upper_top, field=displacement, 1=0.5, 2=0.0
