@@ -681,7 +681,8 @@ def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_e
     diagonal and beside it. Where the estimate of the entities takes its rows with the weights :math:`w`, ``NED`` takes
     the rows of the spring with them as well, :math:`r_i = (k/m)(w_i + w_j)/w_i`: with the weights 1 and 4,
     :math:`5 k/m` and :math:`1.25 k/m` instead of :math:`2 k/m` twice. The largest row sets the critical time step with
-    the penalty constraints, and with it the time increment: weights that do not fit lower it, and it stays a bound.
+    the penalty constraints, and with it the time increment: weights that do not fit lower it, and it stays a bound. The
+    estimate leaves the weights for the next one with the same rows, those at the state.
 
     Where the time increment follows the critical time step, the spring is bounded over the next increment as well,
     within which it could be stiffer, with the same weights; and what the carried weights are judged by is the critical
@@ -707,6 +708,10 @@ def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_e
     expected = ofTheSpring * (np.array([2.0, 2.0]) if weights is None else np.array([5.0, 1.25]))
     np.testing.assert_allclose(rowSums[alongX], expected, rtol=1e-14)
     np.testing.assert_array_equal(rowSums[[1, 3]], 0.0)
+    ofTheLastEstimate = solver._criticalTimeStepOfTheEntities.lastEstimate.rowSumsItLeavesTheWeightsWith
+    np.testing.assert_allclose(
+        ofTheLastEstimate, rowSums, rtol=1e-14, err_msg="the spring is part of the power iteration"
+    )
 
     stiffer = STIFFER_WITHIN_THE_NEXT_INCREMENT if follow else 1.0
     withTheSpring = 2.0 / np.sqrt(OMEGA**2 + stiffer * expected.max())

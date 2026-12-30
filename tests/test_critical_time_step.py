@@ -338,16 +338,19 @@ def test_a_decrease_of_one_estimates_in_every_increment():
 @dataclass(eq=False)
 class EstimateLeavingWeights(CriticalTimeStepEstimateFromTheBoundOfEachDof):
     """An estimate from the bound of each degree of freedom that leaves given weights for the next estimate, and whose
-    own rows are taken with given weights (None: of one)."""
+    own rows are taken with given weights (None: of one). It records the row sums of the penalty constraints it is to
+    leave the weights with."""
 
     weightsItLeaves: np.ndarray | None = None
     weightsOfItsRows: np.ndarray | None = None
+    rowSumsItLeavesTheWeightsWith: np.ndarray | None = None
 
     @property
     def weightsOfTheRows(self) -> np.ndarray | None:
         return self.weightsOfItsRows
 
     def weightsForTheNextEstimate(self, rowSumsOfThePenaltyConstraints):
+        self.rowSumsItLeavesTheWeightsWith = rowSumsOfThePenaltyConstraints
         return self.weightsItLeaves
 
 

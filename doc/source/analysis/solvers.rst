@@ -482,8 +482,10 @@ from the weights the last one left and refines them by one step of the power ite
 estimates in the pass over the particles the estimate takes anyway; the rows of the penalty constraints are taken with
 these weights and take part in the step. An estimate below the one the weights started from starts them anew, so an
 increment that is lowered only never falls below the smallest estimate without them (see "Entities that carry their own
-inertia" above). With ``project-velocity-every-increment``, the velocity of the particles' nodes is projected from their momentum
-in every increment.
+inertia" above). An increment that follows the critical time step can: where a contact closes and opens often, the
+weights start anew just as often, and a run can need more increments than without the option. With
+``project-velocity-every-increment``, the velocity of the particles' nodes is projected from their momentum in every
+increment.
 
 .. _ned-time-increment-lowered-or-followed:
 
