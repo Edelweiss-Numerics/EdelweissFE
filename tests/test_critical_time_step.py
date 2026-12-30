@@ -197,7 +197,9 @@ def test_entities_without_an_estimate_are_not_made_due_by_the_penalty_constraint
 
     assert criticalTimeStep.lastEstimate is None
     assert not criticalTimeStep.isDue(system, 1, M, C, 1.0)
-    assert not criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, 1.0, np.ones_like(M))
+    assert not criticalTimeStep.isDueWithThePenaltyConstraints(
+        1, M, C, 1.0, EstimateWithThePenaltyConstraints(np.inf, np.ones_like(M))
+    )
     assert criticalTimeStep.value == np.inf
 
 
@@ -366,7 +368,7 @@ class _EntitiesRecordingTheWeights(_Entities):
             estimate.dofs,
             estimate.squaredFrequencies,
             estimate.integratedByCentralDifferences,
-            carriedWeights + 1.0,
+            None if carriedWeights is None else carriedWeights + 1.0,
         )
 
 
@@ -697,6 +699,13 @@ def test_the_elements_add_the_rows_of_a_field_integrated_by_forward_euler_to_a_r
     )
 
 
+def _withTheConstraints(criticalTimeStep, rowSums: np.ndarray) -> EstimateWithThePenaltyConstraints:
+    """The last estimate of the entities together with the row sums of penalty constraints at their degrees of
+    freedom."""
+
+    return EstimateWithThePenaltyConstraints(criticalTimeStep.lastEstimate.criticalTimeStep(rowSums), rowSums)
+
+
 class _EntitiesWithAFirstOrderDegreeOfFreedom:
     """Entities whose estimate (of the value one) holds a degree of freedom with an inertia and one with a damping
     alone, integrated by forward Euler."""
@@ -728,9 +737,11 @@ def test_the_entities_scale_the_rows_of_a_field_integrated_by_forward_euler_by_t
 
     rowOfTheRate = 2 / inUse * (1 + 0.5 * (1 / fall - 1))
     assert 2 / rowOfTheRate < inUse < 2 / (fall * rowOfTheRate)
-    assert criticalTimeStep.isDueWithThePenaltyConstraints(increment, M, C, inUse, np.array([0.0, rowOfTheRate]))
+    assert criticalTimeStep.isDueWithThePenaltyConstraints(
+        increment, M, C, inUse, _withTheConstraints(criticalTimeStep, np.array([0.0, rowOfTheRate]))
+    )
     assert not criticalTimeStep.isDueWithThePenaltyConstraints(
-        increment, M, C, inUse, np.array([0.0, 0.5 * rowOfTheRate])
+        increment, M, C, inUse, _withTheConstraints(criticalTimeStep, np.array([0.0, 0.5 * rowOfTheRate]))
     )
 
 
@@ -748,12 +759,45 @@ def test_the_entities_with_the_penalty_constraints_are_estimated_anew_when_their
     assert not criticalTimeStep.isDue(system, 1, M, C, inUse)
 
     noRows = np.zeros_like(M)
-    assert not criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, inUse, noRows)
+    assert not criticalTimeStep.isDueWithThePenaltyConstraints(
+        1, M, C, inUse, _withTheConstraints(criticalTimeStep, noRows)
+    )
 
     stiffRows = noRows.copy()
     stiffRows[2] = 100 * (2 / inUse) ** 2
     assert criticalTimeStep.lastEstimate.criticalTimeStep(stiffRows) < inUse
-    assert criticalTimeStep.isDueWithThePenaltyConstraints(1, M, C, inUse, stiffRows)
+    assert criticalTimeStep.isDueWithThePenaltyConstraints(
+        1, M, C, inUse, _withTheConstraints(criticalTimeStep, stiffRows)
+    )
+
+
+@pytest.mark.parametrize("carryWeights", [True, False])
+def test_the_entities_are_due_where_the_constraints_with_carried_weights_would_undercut_the_start_of_the_weights(
+    carryWeights,
+):
+    """Between two estimates, the constraints are taken with the weights of the last one. Where they lower the critical
+    time step outside the entities' own rows (at finite elements they couple, over the next increment), the entities'
+    own margin says nothing. With carried weights, the entities are due if that value is below the one in use and
+    below the one the weights started from; without them, no estimate could raise it."""
+
+    system, M = _entities()
+    system = _EntitiesRecordingTheWeights(system.K)
+    C = np.zeros_like(M)
+    criticalTimeStep = CriticalTimeStepOfEntitiesWithOwnInertia(DELTA, carryWeights)
+    noRows = np.zeros_like(M)  # the constraints of now do not act yet at the entities' degrees of freedom
+    ofTheEntities = _gershgorinEstimate(system.K, M)
+    start, inUse = 0.3 * ofTheEntities, 0.4 * ofTheEntities
+    criticalTimeStep.estimate(system, M, C, None, 0, lambda estimate: EstimateWithThePenaltyConstraints(start, noRows))
+
+    def isDue(criticalTimeStepWithTheConstraints, inUse):
+        return criticalTimeStep.isDueWithThePenaltyConstraints(
+            1, M, C, inUse, EstimateWithThePenaltyConstraints(criticalTimeStepWithTheConstraints, noRows)
+        )
+
+    assert not criticalTimeStep.isDue(system, 1, M, C, inUse)
+    assert isDue(0.9 * start, inUse) == carryWeights
+    assert not isDue(1.1 * start, inUse), "below the one in use, but not below the start of the weights"
+    assert not isDue(0.9 * start, 0.8 * start), "below the start of the weights, but the one in use is smaller"
 
 
 def _rowSumsWithMultiPointConstraints(Kc: np.ndarray, M: np.ndarray, transformation) -> np.ndarray:

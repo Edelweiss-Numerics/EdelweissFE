@@ -500,7 +500,8 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
       give a less tight one than weights constant per field, e.g. where a contact closes at nodes whose weights have
       become small. So an estimate whose critical time step with the constraints is below the one its weights started
       from is followed by a fresh estimate from weights constant per field, and the larger of the two is kept with its
-      weights. The critical time step with the constraints is the one that would set the time increment: with
+      weights. Between two estimates, the constraints are taken with the weights of the last one; if that would lower
+      the time increment below the start, the estimate is due (:meth:`isDueWithThePenaltyConstraints`). The critical time step with the constraints is the one that would set the time increment: with
       ``follow-critical-time-step``, also over the states the next increment can reach.
     - *What this guarantees.* With the time increment lowered only, it never falls below the smallest estimate with
       weights constant per field of the step. Followed, it can fall below the estimate without carried weights of the
@@ -723,11 +724,17 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         lumpedInertia: DofVector,
         lumpedDamping: DofVector,
         criticalTimeStepInUse: float,
-        rowSumsOfThePenaltyConstraints: np.ndarray,
+        withTheConstraints: EstimateWithThePenaltyConstraints,
     ) -> bool:
         """Whether the entities, not due alone (:meth:`isDue`), are to be estimated anew because of the penalty constraints
         that couple their degrees of freedom: whether their critical time step at worst with the row sums of the
         constraints of now is below the one in use.
+
+        With carried weights, also whether the last estimate with the constraints of now would lower the critical time
+        step in use below the one its weights started from: the weights may no longer suit the constraints, and only an
+        estimate starts them anew (see the class documentation, "When the weights start anew"). The entities' own margin
+        does not tell: the constraints may lower the critical time step at the degrees of freedom of the finite elements
+        they couple as well, or only over the next increment, where a contact is about to close.
 
         Parameters
         ----------
@@ -739,8 +746,8 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             Their lumped damping now.
         criticalTimeStepInUse
             The critical time step the time increment in use is the ``courant-number`` fraction of.
-        rowSumsOfThePenaltyConstraints
-            The row sums of the penalty constraints now, taken with the weights of the last estimate.
+        withTheConstraints
+            The last estimate together with the penalty constraints of now.
 
         Returns
         -------
@@ -749,7 +756,14 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
             estimate).
         """
 
-        if self.lastEstimate is None or not np.any(rowSumsOfThePenaltyConstraints[self.lastEstimate.dofs] > 0.0):
+        if self.lastEstimate is None:
+            return False
+        if self.carryWeights and withTheConstraints.criticalTimeStep < min(
+            self._valueTheWeightsStartedFrom, criticalTimeStepInUse
+        ):
+            return True
+        rowSums = withTheConstraints.rowSums
+        if not np.any(rowSums[self.lastEstimate.dofs] > 0.0):
             return False
         # With the entities' critical time step fallen to fall times, their squared frequencies have grown by at most
         # 1/fall^2 and their rates (of the degrees of freedom integrated by forward Euler) by at most 1/fall; so their
@@ -758,10 +772,7 @@ class CriticalTimeStepOfEntitiesWithOwnInertia(CriticalTimeStepOfAPart):
         massFactor, stiffnessFactor = self._fallSinceTheEstimate(increment, lumpedInertia, lumpedDamping)
         fall = massFactor * stiffnessFactor
         scalingOfTheRows = np.where(np.asarray(lumpedInertia) > 0.0, fall**2, fall)
-        return bool(
-            fall * self.lastEstimate.criticalTimeStep(scalingOfTheRows * rowSumsOfThePenaltyConstraints)
-            < criticalTimeStepInUse
-        )
+        return bool(fall * self.lastEstimate.criticalTimeStep(scalingOfTheRows * rowSums) < criticalTimeStepInUse)
 
 
 @dataclass(frozen=True)

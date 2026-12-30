@@ -158,8 +158,10 @@ part for every particle holds a hundred times the numbers of the vector it is su
 thread soon takes longer than the particles themselves.
 :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it
 goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached. Every chunk costs vectors
-and additions, so a parallel solver cuts fewer chunks for it
-(:meth:`~edelweissfe.solvers.base.parallelsolver.ParallelSolver.forEachChunk`) than a loop that sums nothing has.
+and additions, so the loop a parallel solver hands to the model for its particles and material points
+(:meth:`~edelweissfe.solvers.base.parallelsolver.ParallelSolver.forEachChunk`) cuts fewer chunks per thread than
+:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel` does by itself. It does not know whether the
+work sums anything, so the loop that computes the particles gets as few.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.

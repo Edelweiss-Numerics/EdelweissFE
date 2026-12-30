@@ -1289,9 +1289,7 @@ class NED(NonlinearSolverBase):
         withTheConstraints = None
         if not entitiesAreDue and constraints is not None:
             withTheConstraints = boundThePenaltyConstraints(entities.lastEstimate)
-            entitiesAreDue = entities.isDueWithThePenaltyConstraints(
-                *now, criticalTimeStepInUse, withTheConstraints.rowSums
-            )
+            entitiesAreDue = entities.isDueWithThePenaltyConstraints(*now, criticalTimeStepInUse, withTheConstraints)
         if entitiesAreDue:
             with performancetiming.timeit("critical time step of entities"):
                 withTheConstraints = entities.estimate(
