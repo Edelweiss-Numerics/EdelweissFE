@@ -311,6 +311,7 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
 
         # The frozen result of the contact search: the points that have a triangle, ascending, and the normal and the
         # plane offset of the triangle of each. Few of all points if the body touches a small part of the surface.
+        # An evaluation takes them with the located points, so these points are to be located first.
         self._pointsWithATriangle = np.zeros(0, dtype=np.intp)
         self._frozenBodyNormals = np.zeros((0, self.nDim))
         self._frozenPlaneOffsets = np.zeros(0)
@@ -618,6 +619,11 @@ class Constraint(FrozenContactSearch, ForcesOnlyExplicitEvaluation, ConstraintBa
         """
 
         nSlaveDof, nDim = self.nSlaveDof, self.nDim
+
+        if self._locatedPoints is not self._pointsWithATriangle:
+            raise RuntimeError(
+                "The contact points of {:} were searched or restored, but not located since.".format(self.name)
+            )
 
         # Where the located contact points are, as their kind of point says.
         pointCoordinates = self.slave.coordinatesOfLocatedPoints(U_np[:nSlaveDof], dU[:nSlaveDof])

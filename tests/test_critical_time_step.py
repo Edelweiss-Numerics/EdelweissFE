@@ -397,7 +397,7 @@ def test_carried_weights_start_anew_with_a_new_numbering_and_with_every_step():
 
 
 def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffening():
-    """When the system stiffens so that the estimate with carried weights falls below the estimate they started from,
+    """When the system stiffens so that the estimate with carried weights falls below the last one from weights of one,
     the policy checks a fresh estimate from zero weights. If the carried weights still give a larger (tighter) estimate
     than the fresh one, they are kept rather than overwritten by the fresh weights; if the fresh estimate is larger,
     the fresh weights take over."""
@@ -469,11 +469,11 @@ def test_carried_weights_are_kept_when_they_beat_the_fresh_estimate_after_stiffe
     assert criticalTimeStep.value > expectedFresh
 
 
-def test_carried_weights_are_judged_with_the_penalty_constraints():
-    """What an estimate with carried weights is compared with the start of its weights by is its critical time step with
-    the penalty constraints, whose rows are taken with its weights: here the entities' own estimate never changes, but
-    with the constraints the second estimate falls below the first. A fresh estimate is taken (zero weights), which is
-    larger with the constraints: it is kept, with the weights it leaves, and is the new start."""
+def test_carried_weights_are_compared_with_the_penalty_constraints():
+    """An estimate from carried weights is compared with the last one from weights constant per field by the critical
+    time step with the penalty constraints, whose rows are taken with its weights: here the entities' own estimate never
+    changes, but with the constraints the second estimate falls below the first. A fresh estimate is taken (zero
+    weights), which is larger with the constraints: it is kept, with the weights it leaves, and is the new start."""
 
     system, M = _entities()
     system = _EntitiesRecordingTheWeights(system.K)
@@ -496,13 +496,13 @@ def test_carried_weights_are_judged_with_the_penalty_constraints():
         return asked[-1][1]
 
     for increment in range(4):
-        judged = criticalTimeStep.estimate(system, M, C, None, increment, boundThePenaltyConstraints)
+        withTheConstraints = criticalTimeStep.estimate(system, M, C, None, increment, boundThePenaltyConstraints)
         # the estimate asked for last is the one taken, together with the constraints
-        assert (criticalTimeStep.lastEstimate, judged) == asked[-1]
+        assert (criticalTimeStep.lastEstimate, withTheConstraints) == asked[-1]
 
     # the weights handed to the five estimates: zero where they start, then one more with every estimate since
     assert [float(np.max(weights)) for weights in system.handed] == [0.0, 1.0, 0.0, 1.0, 2.0]
-    assert criticalTimeStep.numberOfEstimatesStartedAnew == 1
+    assert criticalTimeStep.numberOfEstimatesFromFreshWeights == 1
     assert criticalTimeStep.numberOfEstimates == 4
 
 
@@ -781,7 +781,7 @@ def test_the_entities_are_due_where_the_constraints_with_carried_weights_would_u
     """Between two estimates, the constraints are taken with the weights of the last one. Where they lower the critical
     time step outside the entities' own rows (at finite elements they couple, over the next increment), the entities'
     own margin says nothing. With carried weights, the entities are due if that value is below the one in use and
-    below the one the weights started from; without them, no estimate could raise it."""
+    below the last one from weights of one; without them, no estimate could raise it."""
 
     system, M = _entities()
     system = _EntitiesRecordingTheWeights(system.K)

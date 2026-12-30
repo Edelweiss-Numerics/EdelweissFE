@@ -210,14 +210,13 @@ it, with ``follow-critical-time-step``, see :ref:`ned-time-increment-lowered-or-
 a Collatz-Wielandt bound of the largest eigenvalue of the absolute value of the entities' mass-scaled stiffness, from
 weights constant per field; with ``carry-critical-time-step-weights``, ``NED`` keeps the weights an estimate leaves and
 hands them to the next, so that every estimate takes one more step of the power iteration towards the Perron vector,
-where the bound is exact. The row sums of the penalty constraints are taken with the weights of the estimate, and the
-constraints take part in the step. An estimate whose critical time step with the constraints is below the one the
-weights started from starts them anew, and the larger of the
-two is taken; the weights start anew also with every numbering and every step, and after a resume
-(:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`, "Carried weights"). The
-first increment of a step must be the zero increment: in it, the entities take an increment of zero length, from which
-they evaluate the force, the inertia, the damping and the critical time step of the configuration the step starts from.
-Where the model holds the motion of their nodes
+where the bound is exact. The penalty constraints are taken with the same weights. When the weights start anew is
+decided by :class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia` ("Carried
+weights").
+
+The first increment of a step must be the zero increment: in it, the entities take an increment of zero length, from
+which they evaluate the force, the inertia, the damping and the critical time step of the configuration the step starts
+from. Where the model holds the motion of their nodes
 (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.carriersOfTheMotion`) -- after a step of this solver, or of
 ``NID`` integrating the inertia at the nodes --, the step continues it as at the nodes of elements, from their velocity
 and the net force of their acceleration: the force evaluated in the zero increment would not do, since the entities'
@@ -536,9 +535,8 @@ class NEDSchema:
             "(the particles of a meshfree model) from one estimate to the next, and refine them by one "
             "Collatz-Wielandt step each time: the estimate tightens towards the spectral radius it bounds over a few "
             "estimates, in the pass the estimate takes anyway. The rows of the penalty constraints are taken with the "
-            "same weights. An estimate below the one the weights started from "
-            "(with weights constant per field) starts them anew, and so do every numbering and every step, and a "
-            "resume."
+            "same weights. Where the weights no longer suit the configuration, they start anew. See 'Carried weights' "
+            "in the documentation of CriticalTimeStepOfEntitiesWithOwnInertia."
         ),
         dtype=bool,
         default=False,
@@ -1275,27 +1273,29 @@ class NED(NonlinearSolverBase):
         # their estimate needs only their lumped inertia and damping, just assembled, and nothing in the net force
         # depends on it. The penalty constraints are bounded with the stiffness they had in the net force, with the same
         # arguments, and with follow-critical-time-step over the next increment as well. They add to the estimate of the
-        # entities: to the last one, if it still holds with them, or else to the new one. The time increment is set once,
-        # from both: what they decide is the time increment of the next increment, which integrates that force.
+        # entities: to the last one, if it still holds with them, or else to the new one. The time increment is set
+        # once, from both: what they decide is the time increment of the next increment, which integrates that force.
         constraints = self._penaltyConstraintsAt(self._U, increment, timeStep)
         entities = self._criticalTimeStepOfTheEntities
 
         def boundThePenaltyConstraints(estimateOfTheEntities):
             return self._boundThePenaltyConstraintsWith(estimateOfTheEntities, constraints, step)
 
-        now = (timeStep.number, self._inertiaOfEntities, self._dampingOfEntities)
+        inertia, damping = self._inertiaOfEntities, self._dampingOfEntities
         criticalTimeStepInUse = self._timeIncrementInUse(step) / self.options["courant-number"]
-        entitiesAreDue = entities.isDue(system, *now, criticalTimeStepInUse)
+        entitiesAreDue = entities.isDue(system, timeStep.number, inertia, damping, criticalTimeStepInUse)
         withTheConstraints = None
         if not entitiesAreDue and constraints is not None:
             withTheConstraints = boundThePenaltyConstraints(entities.lastEstimate)
-            entitiesAreDue = entities.isDueWithThePenaltyConstraints(*now, criticalTimeStepInUse, withTheConstraints)
+            entitiesAreDue = entities.isDueWithThePenaltyConstraints(
+                timeStep.number, inertia, damping, criticalTimeStepInUse, withTheConstraints
+            )
         if entitiesAreDue:
             with performancetiming.timeit("critical time step of entities"):
                 withTheConstraints = entities.estimate(
                     system,
-                    self._inertiaOfEntities,
-                    self._dampingOfEntities,
+                    inertia,
+                    damping,
                     self.forEachChunk,
                     timeStep.number,
                     None if constraints is None else boundThePenaltyConstraints,
@@ -1418,7 +1418,8 @@ class NED(NonlinearSolverBase):
     def _penaltyConstraintsAt(
         self, U: DofVector, dU: DofVector, timeStep: TimeStep
     ) -> PenaltyConstraintsAtAState | None:
-        """The penalty constraints of the discrete system at the state they are evaluated in, for the critical time step.
+        """The penalty constraints of the discrete system at the state they are evaluated in, for the critical time
+        step.
 
         Parameters
         ----------
@@ -1452,8 +1453,8 @@ class NED(NonlinearSolverBase):
         constraints: PenaltyConstraintsAtAState,
         step,
     ) -> EstimateWithThePenaltyConstraints:
-        """The critical time step of the parts with the penalty constraints that would set the time increment, with a given
-        estimate of the entities that carry their own inertia: at the state of the constraints, and with
+        """The critical time step of the parts with the penalty constraints that would set the time increment, with a
+        given estimate of the entities that carry their own inertia: at the state of the constraints, and with
         ``follow-critical-time-step`` also over the next increment (:meth:`_criticalTimeStepOverTheNextIncrement`).
 
         Parameters
@@ -1493,14 +1494,14 @@ class NED(NonlinearSolverBase):
         criticalTimeStepOfTheModel: float,
         step,
     ) -> float:
-        """The critical time step of the parts with the penalty constraints bounded over the states the next increment can
-        reach, up to the largest time increment the critical time step of the model allows
+        """The critical time step of the parts with the penalty constraints bounded over the states the next increment
+        can reach, up to the largest time increment the critical time step of the model allows
         (:meth:`_theLargestNextIncrement`). The increment the step then takes is at most that long, so it stays within
         the states bounded, and the stiffness the next increment evaluates its force with is in the time increment that
         force is averaged with, as far as the bound over the states holds (:doc:`/theory/criticaltimestep`, "Over the
         next increment"). After a refinement, whose net force starts at zero (:meth:`onNewNumbering`), the acceleration
-        holds the damping only, and the first increment is bounded by the velocity part alone; the forces enter from
-        the next increment on.
+        holds the damping only, and the first increment is bounded by the velocity part alone; the forces enter from the
+        next increment on.
 
         Parameters
         ----------
@@ -1528,8 +1529,8 @@ class NED(NonlinearSolverBase):
     def _criticalTimeStepOfThePartsWith(
         self, rowSums: np.ndarray, estimateOfTheEntities: CriticalTimeStepEstimateOfTheDofs | None
     ) -> float:
-        """The critical time step of the elements as last estimated and of the given estimate of the entities, with the row
-        sums of the penalty constraints added
+        """The critical time step of the elements as last estimated and of the given estimate of the entities, with the
+        row sums of the penalty constraints added
         (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith`).
         """
 
@@ -1769,8 +1770,8 @@ class NED(NonlinearSolverBase):
         entities = self._criticalTimeStepOfTheEntities
         if entities.carryWeights and entities.numberOfEstimates:
             self.journal.message(
-                "With carried weights, {:} of the estimates of {:} were followed by one from weights started "
-                "anew".format(entities.numberOfEstimatesStartedAnew, entities.part),
+                "With carried weights, {:} of the estimates of {:} were followed by one from weights "
+                "constant per field".format(entities.numberOfEstimatesFromFreshWeights, entities.part),
                 self.identification,
                 1,
             )

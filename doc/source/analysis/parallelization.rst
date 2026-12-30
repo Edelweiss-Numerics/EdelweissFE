@@ -119,9 +119,9 @@ its own:
 - *Functions of a module.* ``np.empty`` is looked up in the module ``np``, and counted, at every use. Methods of an
   array of the thread (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a
   module is needed in the loop, a local name for it, taken before the loop, avoids the lookup.
-- *Many writes to one shared array.* ``reached[dofs] = True``, once per particle, counts a reference to ``reached`` every
-  time. One assignment with the degrees of freedom of the whole chunk, ``reached[np.concatenate(dofsOfChunk)] = True``,
-  counts one.
+- *Many writes to one shared array.* ``reached[dofs] = True``, once per particle, counts a reference to ``reached``
+  every time. One assignment with the degrees of freedom of the whole chunk,
+  ``reached[np.concatenate(dofsOfChunk)] = True``, counts one.
 - *Checks of the input.* They belong before the loop: ``isinstance`` with an abstract base class (e.g. ``Sequence``)
   looks the class up in a table all threads share.
 

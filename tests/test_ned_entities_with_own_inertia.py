@@ -49,7 +49,7 @@ same contract in a few lines of Python, and the tests check ``NED``'s path for i
   estimate the step keeps its own increment, also when it follows the critical time step,
 * with ``carry-critical-time-step-weights``, the weights of the estimate are handed from one estimate to the next, zero
   at the first estimate of a step; without it, the estimate gets none; carried weights that give an estimate below the
-  one they started from start anew, and the increment is not lowered by them,
+  last one from weights of one start anew, and the increment is not lowered by them,
 * a field of the entities that gets neither an inertia nor a damping is refused, and so are a damping of the entities
   that is negative or not finite, and an inertia that is not finite,
 * the rate of a first-order field of the entities (dashpots on springs) is published in every increment, also when the
@@ -601,8 +601,8 @@ def test_carried_weights_are_handed_from_estimate_to_estimate_starting_at_zero()
 
 
 def test_carried_weights_that_give_an_estimate_below_their_start_start_anew():
-    """The third estimate of the weights (weights two) is below the estimate they started from: ``NED`` starts them anew
-    and estimates again from zero weights, so the weights handed cycle through zero, one, two, and the increment is
+    """The third estimate of the weights (weights two) is below the first one, from weights of one: ``NED`` starts them
+    anew and estimates again from zero weights, so the weights handed cycle through zero, one, two, and the increment is
     never lowered below the start's."""
 
     courantNumber = 0.5
@@ -685,7 +685,7 @@ def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_e
     estimate leaves the weights for the next one with the same rows, those at the state.
 
     Where the time increment follows the critical time step, the spring is bounded over the next increment as well,
-    within which it could be stiffer, with the same weights; and what the carried weights are judged by is the critical
+    within which it could be stiffer, with the same weights; and what carried weights are compared by is the critical
     time step that sets the time increment, the one over the next increment."""
 
     courantNumber = 0.5
@@ -718,7 +718,8 @@ def test_the_rows_of_the_penalty_constraints_are_taken_with_the_weights_of_the_e
     exact = 2.0 / np.sqrt(OMEGA**2 + stiffer * 2.0 * ofTheSpring)
     assert withTheSpring <= exact
     assert solver._criticalTimeStepWithThePenaltyConstraints.value == pytest.approx(withTheSpring, rel=1e-14)
-    assert solver._criticalTimeStepOfTheEntities._valueTheWeightsStartedFrom == pytest.approx(withTheSpring, rel=1e-14)
+    entities = solver._criticalTimeStepOfTheEntities
+    assert entities._valueWithWeightsConstantPerField == pytest.approx(withTheSpring, rel=1e-14)
     timeIncrements = np.array([timeIncrement for timeIncrement, _ in solver.history])[1:-1]
     np.testing.assert_allclose(timeIncrements, courantNumber * withTheSpring, rtol=1e-12)
 

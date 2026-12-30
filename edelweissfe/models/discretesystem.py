@@ -602,7 +602,8 @@ class DiscreteSystem:
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
         carriedWeights
             The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet.
-            None for the estimate with its own start weights alone.
+            All zero: the estimate starts from weights constant per field; only the solver decides when. None for the
+            estimate with its own start weights alone.
 
         Returns
         -------

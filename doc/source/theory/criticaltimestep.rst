@@ -212,15 +212,22 @@ of the particles' estimate, ``NED`` takes the rows of the constraints as
 and the largest row of :math:`\boldsymbol{W}^{-1}(|\boldsymbol{S}| + |\boldsymbol{S}^\mathrm{c}|)\boldsymbol{W}`
 bounds the particles with the constraints, whatever the weights are and whatever state they were refined at. The rows
 taken with weights of one would be those of another matrix, and bound nothing together with the particles' weighted
-rows. A constraint may couple the particles with a degree of freedom outside them that has no stiffness of its own,
-e.g. of the reference point of a rigid body in contact: it is a row and a column of the same matrix, with a weight of
-its own and the row :math:`r_i` alone, which the elements' estimate takes (a point mass has :math:`\omega_i = 0`). The
-weights an estimate leaves for the next are the image of the weights under the matrix of the two together, one step of
-its power iteration; a carried estimate is compared with the one its weights started from by its critical time step
-with the constraints (:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`,
-"Carried weights"). The elements take the same rows, and their argument above holds with them: the constraint with the
-masses :math:`\theta_i M_i` is bounded by its row sums with the weights :math:`w_i \sqrt{\theta_i}` as it is with
-:math:`\sqrt{\theta_i}`, by :math:`\max_i r_i / \theta_i`.
+rows. The weights an estimate leaves for the next are the image of the weights under the matrix of the two together,
+one step of its power iteration
+(:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`, "Carried weights").
+
+*A degree of freedom outside the particles.* A constraint may couple the particles with a degree of freedom that is not
+theirs and has no stiffness of its own, e.g. of the reference point of a rigid body in contact. It is a row and a column
+of the same matrix, with a weight of its own and the row :math:`r_i` alone, which the elements' estimate takes (a point
+mass has :math:`\omega_i = 0`).
+
+*The elements take the same rows.* Their argument above holds with them: with the weights
+:math:`u_i = w_i \sqrt{\theta_i}`, the constraint with the masses :math:`\theta_i M_i` is bounded by
+
+.. math::
+
+    \max_i \frac{1}{u_i} \sum_j \frac{|K^\mathrm{c}_{ij}|\, u_j}{\sqrt{\theta_i M_i\, \theta_j M_j}}
+    = \max_i \frac{r_i}{\theta_i} .
 
 A constraint that couples particles and finite elements at once -- a projectile of elements on a slab of particles --
 is taken with the larger of the two: :math:`\Lambda` of the elements, and the particles' field matrix with the rows
