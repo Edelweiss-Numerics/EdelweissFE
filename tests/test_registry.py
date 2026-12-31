@@ -205,20 +205,25 @@ def test_element_category_covers_every_element_type_exactly():
     ``elements.library`` to build the table would break the zero-eager-import property (a
     ``CaseInsensitiveDict`` of numpy arrays is not free either). The cost of that choice is that a
     mistyped or forgotten type is invisible until someone uses it, so the two tables are pinned
-    against each other here -- in the test, where importing ``elements.library`` is harmless.
+    against each other here -- in the test, where importing ``elements.library`` is harmless. The seven geometry-only
+    contact element types are pinned against their own table the same way.
 
     Asserted in *both* directions: a type missing from the registry is unreachable via
     ``getElementClass(..., "edelweiss")``, and a type in the registry that ``elLibrary`` has no
     quadrature data for would resolve to a formulation class whose ``__init__`` then raises.
     """
+    from edelweissfe.elements.contactsurfaceelement import SHAPE_OF_CONTACT_ELEMENT
     from edelweissfe.elements.library import elLibrary
 
+    # The geometry-only whole-face contact elements have no quadrature data in elLibrary: their table is their own.
     registeredTypes = {name for (category, name) in registry._BUILTINS if category == "element"}
-    libraryTypes = {elType.casefold() for elType in elLibrary}
+    libraryTypes = {elType.casefold() for elType in elLibrary} | {
+        elType.casefold() for elType in SHAPE_OF_CONTACT_ELEMENT
+    }
 
     assert registeredTypes - libraryTypes == set(), "registered element types absent from elLibrary"
     assert libraryTypes - registeredTypes == set(), "elLibrary element types absent from the registry"
-    assert len(registeredTypes) == 42
+    assert len(registeredTypes) == 42 + 7
 
 
 def test_case_insensitive_lookup():

@@ -189,6 +189,44 @@ reports ``True``, which is right for any element that carries a material.
 .. autoclass:: edelweissfe.elements.contactsurfaceelement.Line2ContactFacet
    :members:
 
+Whole-face contact elements
+---------------------------
+
+Relevant module: ``edelweissfe.elements.contactsurfaceelement``
+
+Geometry-only elements (``CONLINE2``, ``CONLINE3`` in 2D; ``CONQUAD4``, ``CONQUAD8``, ``CONQUAD9``, ``CONTRI3``,
+``CONTRI6`` in 3D) that, unlike the flat facets above, keep a whole element face with all of its nodes, including the
+mid-side nodes, and hence its curvature. They are created by the :doc:`surfaceElementGenerator </model/generators>`
+with ``facets = wholeFace`` (``CONQUAD4``/``CONQUAD8`` from the faces of hexahedra, ``CONLINE2``/``CONLINE3`` from the
+edges of quadrilaterals), or from a mesh, as ``*element, type=CONQUAD8, provider=edelweiss``.
+
+They share the base of the facets, :class:`~edelweissfe.elements.contactsurfaceelement.ContactSurfaceElementBase`:
+no material, no state, ``hasKernels = False``, so the model leaves them out of its discrete system (no block in the
+system matrix, no mass for the implicit dynamic solver). The property ``isWholeFace`` tells them from the facets; the
+node- and segment-based contact constraints and the tie work on facets and refuse a surface of whole faces.
+
+The shape of an element is its ``ensightType``, which is also its parent face
+(:mod:`~edelweissfe.utils.parentfacegeometry`): its node order and its shape functions are those of
+:mod:`~edelweissfe.utils.isoparametricshapes`. On top of them the element provides what a constraint needs to integrate
+over the face: a quadrature rule, exact for the products :math:`N_a N_b` of the shape functions on an affine face, and
+the dual basis of Wohlmuth (2000) and Popp, Wohlmuth, Gee & Wall (2012),
+
+.. math::
+
+   \Phi = \mathbf{A}_e N, \qquad \mathbf{A}_e = \mathbf{D}_e \mathbf{M}_e^{-1} \mathbf{T}_e, \qquad
+   \int \Phi_a \tilde{N}_b \, d\Gamma = \delta_{ab} \int \tilde{N}_a \, d\Gamma,
+
+biorthogonal to the transformed shape functions :math:`\tilde{N} = \mathbf{T}_e N`, whose transformation
+:math:`\mathbf{T}_e` moves a share :math:`\alpha = 1/3` of each mid-side function to its two corners, so that the
+corner integrals :math:`D_{e,aa}` of the quadratic faces are positive. A face whose mass matrix :math:`\mathbf{M}_e` is
+not positive definite (a degenerate face) has no dual basis, and the element raises.
+
+.. autoclass:: edelweissfe.elements.contactsurfaceelement.ContactSurfaceElementBase
+   :members: isWholeFace
+
+.. autoclass:: edelweissfe.elements.contactsurfaceelement.ContactElement
+   :members: getQuadraturePoints, getBasisTransformation, computeLocalMassMatrices
+
 Implementing your own elements
 ------------------------------
 

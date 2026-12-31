@@ -33,7 +33,7 @@ The node orderings are the ones of Marmot (and Abaqus):
 
 * ``bar2``: :math:`\\xi = -1, +1`; ``bar3``: :math:`\\xi = -1, +1, 0` (end, end, mid).
 * ``quad4``: corners counter-clockwise from :math:`(-1, -1)`; ``quad8``: corners, then the midsides, the midside
-  ``4 + k`` between the corners ``k`` and ``k + 1``.
+  ``4 + k`` between the corners ``k`` and ``k + 1``; ``quad9``: those of ``quad8``, then the centre.
 * ``hexa8``: the four corners of the face :math:`\\zeta = -1`, then those of :math:`\\zeta = +1`, each
   counter-clockwise from :math:`(-1, -1)`; ``hexa20``: corners, the midsides of the bottom face, of the top face, and
   of the vertical edges.
@@ -48,7 +48,9 @@ To add a shape: its node coordinates in :data:`NODE_PARAMETRIC_COORDINATES`, a b
 ``tests/test_isoparametricshapes_embedding.py`` run over all shapes).
 
 Used to embed points (e.g., the nodes or integration points of reinforcement bars) in host elements, see
-:mod:`edelweissfe.utils.embedding`.
+:mod:`edelweissfe.utils.embedding`, and for the faces of the contact surfaces, see
+:mod:`edelweissfe.utils.parentfacegeometry`. The closest-point projection onto a curved face needs the second
+derivatives as well (:func:`shapeFunctionSecondDerivatives`, for the lines and quadrilaterals).
 """
 
 from collections.abc import Callable
@@ -57,6 +59,7 @@ import numpy as np
 
 _QUAD_CORNERS = np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
 _QUAD_MIDSIDES = np.array([[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
+_QUAD_CENTRE = np.array([[0.0, 0.0]])
 _HEXA_CORNERS = np.array(
     [
         [-1.0, -1.0, -1.0],
@@ -91,6 +94,11 @@ _TETRA_CORNERS = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0
 #: The corner pairs of the mid nodes of the quadratic simplices (0-based), in node order
 _TRIA_EDGES = ((0, 1), (1, 2), (2, 0))
 _TETRA_EDGES = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
+_QUAD_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0))
+
+#: The two corners of each mid-side node of the quadratic lines and faces whose nodes are the corners and the mid-side
+#: nodes alone: mid-side node ``nCorners + k`` lies between the corners ``MIDSIDE_NODE_CORNERS[shape][k]``.
+MIDSIDE_NODE_CORNERS = {"bar3": ((0, 1),), "quad8": _QUAD_EDGES, "tria6": _TRIA_EDGES}
 
 
 def _midNodes(corners: np.ndarray, edges) -> np.ndarray:
@@ -103,6 +111,7 @@ NODE_PARAMETRIC_COORDINATES = {
     "bar3": np.array([[-1.0], [1.0], [0.0]]),
     "quad4": _QUAD_CORNERS,
     "quad8": np.vstack([_QUAD_CORNERS, _QUAD_MIDSIDES]),
+    "quad9": np.vstack([_QUAD_CORNERS, _QUAD_MIDSIDES, _QUAD_CENTRE]),
     "hexa8": _HEXA_CORNERS,
     "hexa20": np.vstack([_HEXA_CORNERS, _HEXA_MIDSIDES]),
     "tria3": _TRIA_CORNERS,
@@ -156,6 +165,66 @@ def _serendipity(xi: np.ndarray, corners: np.ndarray, midsides: np.ndarray) -> t
     return np.concatenate([NCorners, NMidsides], axis=-1), np.concatenate([dNCorners, dNMidsides], axis=-2)
 
 
+def _lagrangeFactors(xi: np.ndarray, nodes: np.ndarray, quadratic: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The one-dimensional Lagrange factors of a tensor-product shape, per node and direction, and their first and
+    second derivatives, at the points ``xi`` ``(..., dim)``: linear, :math:`(1 + c \\xi) / 2`, or quadratic,
+    :math:`\\xi (\\xi + c) / 2` for a node coordinate :math:`c = \\pm 1` and :math:`1 - \\xi^2` for :math:`c = 0`."""
+    points = xi[..., None, :]  # (..., 1, dim), against the nodes (nNodes, dim)
+    if not quadratic:
+        f = 0.5 * (1.0 + nodes * points)
+        return f, np.broadcast_to(0.5 * nodes, f.shape), np.zeros(f.shape)
+    middle = nodes == 0.0
+    f = np.where(middle, 1.0 - points**2, 0.5 * points * (points + nodes))
+    df = np.where(middle, -2.0 * points, points + 0.5 * nodes)
+    d2f = np.broadcast_to(np.where(middle, -2.0, 1.0), f.shape)
+    return f, df, d2f
+
+
+def _tensorProduct(f: np.ndarray, df: np.ndarray, d2f: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The shape functions :math:`N = \\prod_d f_d`, their derivatives and their second derivatives from the
+    one-dimensional factors ``(..., nNodes, dim)`` of :func:`_lagrangeFactors`."""
+    dim = f.shape[-1]
+    N = np.prod(f, axis=-1)
+    dN = np.stack([df[..., d] * _productWithout(f, d) for d in range(dim)], axis=-1)
+    d2N = np.empty(N.shape + (dim, dim))
+    for d in range(dim):
+        d2N[..., d, d] = d2f[..., d] * _productWithout(f, d)
+        for e in range(d + 1, dim):
+            others = np.prod(np.delete(f, (d, e), axis=-1), axis=-1)
+            d2N[..., d, e] = d2N[..., e, d] = df[..., d] * df[..., e] * others
+    return N, dN, d2N
+
+
+def _serendipitySecondDerivatives(xi: np.ndarray, corners: np.ndarray, midsides: np.ndarray) -> np.ndarray:
+    """The second derivatives of the serendipity shape functions of :func:`_serendipity`, at the points ``xi``
+    ``(..., dim)``."""
+    dim = corners.shape[1]
+    points = xi[..., None, :]
+
+    # corners: N = p s with p = prod(1 + xi_i xi) / 2^dim and s = sum(xi_i xi) - (dim - 1), whose second derivative
+    # in the same direction vanishes: N_,de = p_,de s + p_,d xi_e + p_,e xi_d
+    f = 1.0 + corners * points
+    s = np.sum(corners * points, axis=-1) - (dim - 1)
+    dp = np.stack([corners[:, d] * _productWithout(f, d) / 2**dim for d in range(dim)], axis=-1)
+    d2NCorners = np.empty(s.shape + (dim, dim))
+    for d in range(dim):
+        d2NCorners[..., d, d] = 2.0 * dp[..., d] * corners[:, d]
+        for e in range(d + 1, dim):
+            dpde = corners[:, d] * corners[:, e] * np.prod(np.delete(f, (d, e), axis=-1), axis=-1) / 2**dim
+            d2NCorners[..., d, e] = d2NCorners[..., e, d] = (
+                dpde * s + dp[..., d] * corners[:, e] + dp[..., e] * corners[:, d]
+            )
+
+    # midsides: the tensor product of (1 - xi^2) and (1 + xi_i xi) / 2
+    onEdge = midsides == 0.0
+    g = np.where(onEdge, 1.0 - points**2, 0.5 * (1.0 + midsides * points))
+    dg = np.where(onEdge, -2.0 * points, 0.5 * midsides)
+    d2g = np.broadcast_to(np.where(onEdge, -2.0, 0.0), g.shape)
+    _, _, d2NMidsides = _tensorProduct(g, dg, d2g)
+
+    return np.concatenate([d2NCorners, d2NMidsides], axis=-3)
+
+
 def _bar(xi: np.ndarray, quadratic: bool) -> tuple[np.ndarray, np.ndarray]:
     """Linear or quadratic shape functions of a bar and their derivatives, at the points ``xi`` ``(..., 1)``."""
     x = xi[..., 0]
@@ -205,6 +274,8 @@ def shapeFunctionsAndDerivatives(shape: str, xi) -> tuple[np.ndarray, np.ndarray
         return _lagrangeTensorProductLinear(xi, NODE_PARAMETRIC_COORDINATES[shape])
     if shape == "quad8":
         return _serendipity(xi, _QUAD_CORNERS, _QUAD_MIDSIDES)
+    if shape == "quad9":
+        return _tensorProduct(*_lagrangeFactors(xi, NODE_PARAMETRIC_COORDINATES[shape], quadratic=True))[:2]
     if shape == "hexa20":
         return _serendipity(xi, _HEXA_CORNERS, _HEXA_MIDSIDES)
     if shape in ("bar2", "bar3"):
@@ -221,6 +292,33 @@ def shapeFunctionsAndDerivatives(shape: str, xi) -> tuple[np.ndarray, np.ndarray
 def shapeFunctions(shape: str, xi) -> np.ndarray:
     """The shape functions at the parametric coordinates ``xi``, see :func:`shapeFunctionsAndDerivatives`."""
     return shapeFunctionsAndDerivatives(shape, xi)[0]
+
+
+def shapeFunctionSecondDerivatives(shape: str, xi) -> np.ndarray:
+    """The second derivatives of the shape functions w.r.t. the parametric coordinates, at one point or at many at
+    once, for the lines and quadrilaterals (``bar2``, ``bar3``, ``quad4``, ``quad8``, ``quad9``).
+
+    Parameters
+    ----------
+    shape
+        The Ensight name of the shape.
+    xi
+        The parametric coordinates, shape ``(dim,)``; or many points, of shape ``(..., dim)``.
+
+    Returns
+    -------
+    np.ndarray
+        The second derivatives :math:`\\partial^2 N_a / \\partial \\xi_d \\partial \\xi_e`, of shape
+        ``(nNodes, dim, dim)``; for many points ``(..., nNodes, dim, dim)``.
+    """
+    xi = np.atleast_1d(np.asarray(xi, dtype=float))
+    if shape in ("bar2", "quad4"):
+        return _tensorProduct(*_lagrangeFactors(xi, NODE_PARAMETRIC_COORDINATES[shape], quadratic=False))[2]
+    if shape in ("bar3", "quad9"):
+        return _tensorProduct(*_lagrangeFactors(xi, NODE_PARAMETRIC_COORDINATES[shape], quadratic=True))[2]
+    if shape == "quad8":
+        return _serendipitySecondDerivatives(xi, _QUAD_CORNERS, _QUAD_MIDSIDES)
+    raise NotImplementedError(f"Second derivatives of the shape functions of '{shape}' elements are not implemented.")
 
 
 #: The tolerance of "inside the parent domain" (in parametric coordinates): a point on a host element's boundary is

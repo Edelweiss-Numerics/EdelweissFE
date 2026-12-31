@@ -14,6 +14,7 @@
 #  2017 - today
 #
 #  Matthias Neuner matthias.neuner@uibk.ac.at
+#  Manuel Hradsky manuel.hradsky@uibk.ac.at
 #
 #  This file is part of EdelweissFE.
 #
@@ -39,6 +40,12 @@ face-consistent per-node tributary area shares for the pressure-weighted contact
 weighting that best approximates a *serendipity* face's consistent nodal loads. See the
 :doc:`contact theory documentation </theory/contact>` for the full background.
 
+``facets=wholeFace`` emits instead each source face itself as a single curved, geometry-only contact element
+(:class:`~edelweissfe.elements.contactsurfaceelement.ContactElement`, ``CONQUAD4`` / ``CONQUAD8`` / ``CONLINE2`` /
+``CONLINE3``), with all of its nodes in the node order of its parent face
+(:mod:`~edelweissfe.utils.parentfacegeometry`), whose winding is the source element's own outward one. The node- and
+segment-based contact constraints need flat facets and refuse such a surface.
+
 The underlying :func:`buildContactFacets` is idempotent and re-runnable, so a
 :class:`~edelweissfe.models.meshdependent.MeshDependent` consumer of these facets (e.g.
 :mod:`~edelweissfe.constraints.nodetodeformablesurfacepenalty`) can regenerate them from the
@@ -58,6 +65,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from edelweissfe.elements.contactsurfaceelement import (
+    SHAPE_OF_CONTACT_ELEMENT,
+    ContactElement,
     Line2ContactFacet,
     Tria3ContactFacet,
 )
@@ -141,6 +150,10 @@ _MIDSIDE_FACE_TABLES = {
 }
 
 
+#: The whole-face contact element type of each parent face (``facets=wholeFace``): the one whose shape it is.
+_CONTACT_ELEMENT_OF_SHAPE = {shape: elementType for elementType, shape in SHAPE_OF_CONTACT_ELEMENT.items()}
+
+
 def canonicalParentFace(ensightType: str, faceNumber: int) -> tuple[str, tuple]:
     """The parent face of ``faceNumber``, as its canonical type and its element-local node indices
     in the canonical ordering of :mod:`~edelweissfe.utils.parentfacegeometry`.
@@ -180,7 +193,7 @@ def canonicalParentFace(ensightType: str, faceNumber: int) -> tuple[str, tuple]:
             midsides = tuple(group[2] for group in groups[:4])
             return "quad8", corners + midsides
         # a 2D higher-order element edge, split at its midside node into two Line2 facets
-        return "line3", (groups[0][0], groups[1][1], groups[0][1])
+        return "bar3", (groups[0][0], groups[1][1], groups[0][1])
 
     linearTable = _FACE_TABLES.get(ensightType)
     if linearTable is None:
@@ -194,7 +207,7 @@ def canonicalParentFace(ensightType: str, faceNumber: int) -> tuple[str, tuple]:
         )
     if len(groups[0]) == 3:
         return "quad4", (groups[0][0], groups[0][1], groups[0][2], groups[1][2])
-    return "line2", tuple(groups[0])
+    return "bar2", tuple(groups[0])
 
 
 def _stampParentFace(facet, sourceElement, faceType: str, canonicalIndices: tuple):
@@ -312,9 +325,17 @@ def _applyModifiedSerendipityShares(cornerTriangles: list):
 
 
 def buildContactFacets(
-    model: FEModel, surfaceName: str, prefix: str, triangulation: str, nodalWeights: str, journal
+    model: FEModel,
+    surfaceName: str,
+    prefix: str,
+    triangulation: str,
+    nodalWeights: str,
+    journal,
+    *,
+    facets: str = "triangulated",
 ) -> tuple[str, str]:
-    """(Re)generate the flat contact facet elements tiling ``surfaceName`` under ``prefix``.
+    """(Re)generate the contact surface elements of ``surfaceName`` under ``prefix``: the flat contact facets tiling
+    it, or its faces as whole-face contact elements.
 
     Idempotent: any facets a previous call under the same ``prefix`` created are removed first, so
     this can be re-run after ``surfaceName`` changes underneath it (e.g. an AMR refinement of the
@@ -337,15 +358,40 @@ def buildContactFacets(
     triangulation
         The facet triangulation of higher-order element faces: 'corner' or 'midside'.
     nodalWeights
-        The per-node contact weighting: 'facetConsistent' or 'serendipityOptimal'.
+        The per-node contact weighting: 'facetConsistent' or 'serendipityOptimal'. Only for 'triangulated' facets.
     journal
         The journal instance.
+    facets
+        What to emit per source face: 'triangulated' (flat Tria3/Line2 facets tiling the face) or 'wholeFace' (the face
+        itself as one :class:`~edelweissfe.elements.contactsurfaceelement.ContactElement`).
 
     Returns
     -------
     tuple[str, str]
         The generated ``(facetsSetName, nodesSetName)``.
     """
+
+    if facets not in ("triangulated", "wholeFace"):
+        raise ValueError(
+            f"surfaceElementGenerator: facets '{facets}' is not supported. Use 'triangulated' or 'wholeFace'."
+        )
+
+    if facets == "wholeFace":
+        # triangulation and nodalWeights describe how a face is cut up and how the pieces share its area; a face kept
+        # whole is neither, so a value other than the default is refused rather than ignored.
+        inapplicable = [
+            name
+            for name, value, default in (
+                ("triangulation", triangulation, "corner"),
+                ("nodalWeights", nodalWeights, "facetConsistent"),
+            )
+            if value != default
+        ]
+        if inapplicable:
+            raise ValueError(
+                f"surfaceElementGenerator: {' and '.join(inapplicable)} cannot be combined with facets='wholeFace' "
+                "-- a face that is kept whole is neither triangulated nor given tiling-derived nodal weights."
+            )
 
     triangulation = triangulation.lower()
     if triangulation not in ("corner", "midside"):
@@ -416,6 +462,18 @@ def buildContactFacets(
 
     for faceNumber, elementSet in surfaceDef.items():
         for sourceElement in elementSet:
+            if facets == "wholeFace":
+                # canonicalParentFace raises for an unknown element type or face number, and returns the face in the
+                # node order of its contact element.
+                parentFaceType, parentFaceIndices = canonicalParentFace(sourceElement.ensightType, faceNumber)
+                contactElementType = _CONTACT_ELEMENT_OF_SHAPE[parentFaceType]
+                (elNumber,) = model.topology.reserveElementNumbers(1)
+                contactElement = ContactElement(contactElementType, elNumber)
+                contactElement.setNodes([sourceElement.nodes[i] for i in parentFaceIndices])
+                contactElement.initializeElement()
+                newElements[elNumber] = contactElement
+                continue
+
             faceTable = None
             if triangulation == "midside":
                 faceTable = _MIDSIDE_FACE_TABLES.get(sourceElement.ensightType)
@@ -496,7 +554,7 @@ def buildContactFacets(
         model.nodeSets[nodesSetName].replaceMembers(facetNodesInOrder)
     else:
         model.nodeSets[nodesSetName] = NodeSet(nodesSetName, facetNodesInOrder)
-    model.contactFacetRecipes[facetsSetName] = (surfaceName, prefix, triangulation, nodalWeights)
+    model.contactFacetRecipes[facetsSetName] = (surfaceName, prefix, triangulation, nodalWeights, facets)
 
     journal.message(
         f"generated {len(newElements)} contact facet element(s) from surface '{surfaceName}' "
@@ -547,6 +605,14 @@ class SurfaceElementGeneratorSchema:
         dtype=str,
         default="facetConsistent",
     )
+    facets: str = schemaField(
+        description="What to emit per source face: 'triangulated' (flat Tria3/Line2 facets tiling the face) or "
+        "'wholeFace' (the face itself as one curved CONQUAD4/CONQUAD8/CONLINE2/CONLINE3 contact element, with all of "
+        "its nodes). 'wholeFace' accepts neither triangulation nor nodalWeights: a face kept whole is not tiled. The "
+        "node- and segment-based contact constraints need 'triangulated'.",
+        dtype=str,
+        default="triangulated",
+    )
 
 
 class Generator(GeneratorBase):
@@ -591,4 +657,5 @@ class Generator(GeneratorBase):
             configuration.triangulation,
             configuration.nodalWeights,
             journal,
+            facets=configuration.facets,
         )

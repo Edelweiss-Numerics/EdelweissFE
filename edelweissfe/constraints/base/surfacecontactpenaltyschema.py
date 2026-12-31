@@ -39,6 +39,7 @@ from edelweissfe.constraints.base.contactpointsatslavenodes import (
 from edelweissfe.constraints.base.contactpointsonslavesurface import (
     ContactPointsOnSlaveSurface,
 )
+from edelweissfe.elements.contactsurfaceelement import checkFacetsOnly
 from edelweissfe.models.femodel import FEModel
 from edelweissfe.sets.elementset import ElementSet
 from edelweissfe.utils.schema import schemaField
@@ -147,6 +148,7 @@ def contactPointsOnFacets(
         The contact points.
     """
 
+    checkFacetsOnly(facets, facets.name, constraintName)
     contactPointsOfSurface = _contactPointsFromInput.get(kind.lower())
     if contactPointsOfSurface is None:
         raise ValueError(
