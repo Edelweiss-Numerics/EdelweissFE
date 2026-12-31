@@ -221,6 +221,22 @@ class MarmotMaterialWrappingElement(BaseElement):
 
         self._hasMaterial = True
 
+    def materialProperty(self, index: int) -> float:
+        """The current value of one entry of the property vector of the driven material.
+
+        Parameters
+        ----------
+        index
+            The index of the property in the material's property vector.
+
+        Returns
+        -------
+        float
+            The value of the property.
+        """
+
+        return float(self._materialProperties[index])
+
     def updateMaterialProperty(self, index: int, value: float):
         """Change one entry of the property vector of the driven material, keeping the state.
 

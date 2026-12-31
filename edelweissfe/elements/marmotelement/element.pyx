@@ -270,6 +270,22 @@ cdef class MarmotElementWrapper:
 
         self._hasMaterial = True
 
+    def materialProperty(self, int index) -> float:
+        """The current value of one entry of the property vector of the material, as this element holds it.
+
+        Parameters
+        ----------
+        index
+            The index of the property in the material's property vector.
+
+        Returns
+        -------
+        float
+            The value of the property.
+        """
+
+        return self._materialProperties[index]
+
     def updateMaterialProperty(self, int index, double value):
         """Change one entry of the property vector of the material, keeping the state.
 

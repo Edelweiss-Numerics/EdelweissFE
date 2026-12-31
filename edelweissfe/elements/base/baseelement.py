@@ -193,6 +193,24 @@ class BaseElement(BaseNodeCouplingEntity, SystemMatrixContributorBase):
             The numpy array containing the material properties.
         """
 
+    def materialProperty(self, index: int) -> float:
+        """The current value of one entry of the property vector of the assigned material.
+
+        Elements without a material do not support this.
+
+        Parameters
+        ----------
+        index
+            The index of the property in the material's property vector.
+
+        Returns
+        -------
+        float
+            The value of the property.
+        """
+
+        raise NotImplementedError(f"{type(self).__name__} has no material properties.")
+
     def updateMaterialProperty(self, index: int, value: float):
         """Change one entry of the property vector of the assigned material, during an analysis.
 

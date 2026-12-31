@@ -76,7 +76,13 @@ class ArcLengthControllerBase(StepActionBase):
 
     @abstractmethod
     def computeDDLambda(
-        self, dU: DofVector, ddU_0: DofVector, ddU_f: DofVector, timeStep: TimeStep, system: DiscreteSystem
+        self,
+        dU: DofVector,
+        ddU_0: DofVector,
+        ddU_f: DofVector,
+        timeStep: TimeStep,
+        system: DiscreteSystem,
+        dLambda: float,
     ) -> float:
         """Compute the correction of the load parameter in the current Newton iteration.
 
@@ -94,6 +100,9 @@ class ArcLengthControllerBase(StepActionBase):
             ``timeStep.stepProgressIncrement`` its size, so it starts at their difference.
         system
             The current discrete system.
+        dLambda
+            The current increment of the load parameter, for a controller whose equation involves the load parameter
+            itself.
 
         Returns
         -------
