@@ -224,10 +224,9 @@ master surface, both represented by flat contact facet elements (:mod:`~edelweis
 contactsurfaceelement`, typically created via :mod:`~edelweissfe.generators.surfaceelementgenerator`).
 The slave surface's nodes act as the contact points; each slave node's penalty force is weighted by
 its tributary area (the sum of ``measure / nFacetNodes`` over its incident slave facets, evaluated
-in the reference configuration, times the thickness of their sections in a plane model), so ``penalty`` has the
-meaning of an interface stiffness modulus per unit area, and the contact response converges under slave surface
-refinement. An axisymmetric model is refused: use
-:mod:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty` with ``contactPoints=nodes`` there.
+in the reference configuration, times the thickness of their sections in a plane model, or its consistent share of
+the rings of its facets in an axisymmetric model), so ``penalty`` has the meaning of an interface stiffness modulus
+per unit area, and the contact response converges under slave surface refinement.
 
 This constraint is a :class:`~edelweissfe.models.meshdependent.MeshDependent`: if either surface's
 source solid elements are refined mid-run (e.g. by :mod:`~edelweissfe.modelmodifiers.adaptivity.

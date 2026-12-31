@@ -44,10 +44,25 @@ from edelweissfe.utils.meshtools import currentNodeCoordinates
 def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list, np.ndarray]:
     """The unique nodes of slave contact facets and the area each stands for, in the reference configuration, as the
     elements integrate: the sum over its incident facets of its share :math:`s_{s,f}` of the measure of each facet
-    (``nodalAreaShares``, set by the surface element generator) times the out-of-plane extent of the body at the node
-    on that facet's element, :math:`A_s = \\sum_f b_f(\\boldsymbol{X}_s)\\, s_{s,f}`
-    (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`): a node between elements of two
-    thicknesses stands for its share of the area of each, a node of an axisymmetric model for its share of the rings.
+    (``nodalAreaShares``, set by the surface element generator, whose ``nodalWeights`` chooses them) times the
+    out-of-plane extent :math:`b` of the body (:func:`~edelweissfe.constraints.base.contactpoints.outOfPlaneExtentAt`)
+    averaged over that share with the node's shape function :math:`N_s` on the facet,
+
+    .. math::
+        A_s = \\sum_f s_{s,f}\\, \\bar{b}_{s,f}, \\qquad
+        \\bar{b}_{s,f} = \\frac{\\int_f N_s\\, b \\, \\mathrm{d}L}{\\int_f N_s \\, \\mathrm{d}L}
+        = \\frac{b_s + \\sum_{c \\in f} b_c}{n_f + 1} ,
+
+    with :math:`b` interpolated linearly from its values :math:`b_c` at the :math:`n_f` nodes of the flat facet. In a
+    3D and in a plane model :math:`b` is constant on a facet (1, or the thickness of the section of its element), so
+    :math:`\\bar{b}_{s,f} = b` and a node between elements of two thicknesses stands for its share of the area of
+    each. In an axisymmetric model :math:`b = 2 \\pi r` is linear along a facet, and a node of a facet of length
+    :math:`L` from :math:`r_a` to :math:`r_b` stands for its consistent share of the facet's ring,
+    :math:`\\int_f N_a\\, 2 \\pi r \\, \\mathrm{d}L = 2 \\pi L (2 r_a + r_b) / 6`: the shares of a facet sum to its
+    ring, :math:`\\pi L (r_a + r_b)`, and a node on the axis stands for :math:`\\pi L r_b / 3`, the share the
+    axisymmetric elements load it with under a uniform pressure. The shares :math:`s_{s,f}` are the facet's own
+    consistent ones on the Line2 facets of a 2D model, as ``nodalWeights=serendipityOptimal`` acts on the faces of 3D
+    elements only.
 
     Parameters
     ----------
@@ -73,9 +88,18 @@ def tributaryAreasOfSlaveNodes(slaveFacets: list, model: FEModel) -> tuple[list,
         model,
     )
 
+    # The mean of b over the share of each node of a facet, b_s + sum_c (b_c - b_s) / (n_f + 1): exactly b where b is
+    # constant on the facet.
+    meanExtents = np.empty_like(extents)
+    first = 0
+    for facet in slaveFacets:
+        b = extents[first : first + facet.nNodes]
+        meanExtents[first : first + facet.nNodes] = b + (b[None, :] - b[:, None]).sum(axis=1) / (facet.nNodes + 1)
+        first += facet.nNodes
+
     tributaryAreaOfSlaveNode = {}
-    for (_, node, share), extent in zip(nodesOnFacets, extents):
-        tributaryAreaOfSlaveNode[node] = tributaryAreaOfSlaveNode.get(node, 0.0) + share * extent
+    for (_, node, share), meanExtent in zip(nodesOnFacets, meanExtents):
+        tributaryAreaOfSlaveNode[node] = tributaryAreaOfSlaveNode.get(node, 0.0) + share * meanExtent
     return list(tributaryAreaOfSlaveNode.keys()), np.array(list(tributaryAreaOfSlaveNode.values()))
 
 
