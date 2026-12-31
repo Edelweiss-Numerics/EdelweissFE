@@ -238,6 +238,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABC</span><span class="p">,</span> <span class="n">abstractmethod</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">csr_matrix</span>
@@ -420,13 +421,108 @@
 
 
 
+<div class="viewcode-block" id="BoxInTheBodyFrame">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">eq</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BoxInTheBodyFrame</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A box fixed to a rigid body, with its edges along the axes of the frame of the body: the region around the body</span>
+<span class="sd">    in which a contact search looks for contact points (:meth:`ContactPoints.currentPointsWithin`).</span>
+
+<span class="sd">    The frame of the body is its reference configuration: a point :math:`\\boldsymbol{x}` that moves with the body was</span>
+<span class="sd">    at :math:`\\boldsymbol{X}_{RP} + \\boldsymbol{R}^T (\\boldsymbol{x} - \\boldsymbol{x}_{RP})`.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    lowest</span>
+<span class="sd">        The lower corner of the box in the frame of the body; ``-inf`` where it has no bound.</span>
+<span class="sd">    highest</span>
+<span class="sd">        The upper corner; ``inf`` where it has no bound.</span>
+<span class="sd">    referencePosition</span>
+<span class="sd">        The reference position :math:`\\boldsymbol{X}_{RP}` of the reference point of the body.</span>
+<span class="sd">    currentPosition</span>
+<span class="sd">        Its current position :math:`\\boldsymbol{x}_{RP}`.</span>
+<span class="sd">    rotationMatrix</span>
+<span class="sd">        The rotation :math:`\\boldsymbol{R}` of the body.</span>
+<span class="sd">    """</span>
+
+    <span class="n">lowest</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">highest</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">referencePosition</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">currentPosition</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+    <span class="n">rotationMatrix</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+
+<div class="viewcode-block" id="BoxInTheBodyFrame.inTheBodyFrame">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.inTheBodyFrame">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inTheBodyFrame</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Pull points back into the frame of the body.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        points</span>
+<span class="sd">            Their current coordinates, of shape (..., 3).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            Their coordinates in the frame of the body, of the same shape.</span>
+<span class="sd">        """</span>
+
+        <span class="c1"># for row vectors, (x - x_RP) @ R computes R^T (x - x_RP)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">referencePosition</span> <span class="o">+</span> <span class="p">(</span><span class="n">points</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">currentPosition</span><span class="p">)</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">rotationMatrix</span></div>
+
+
+<div class="viewcode-block" id="BoxInTheBodyFrame.contains">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.contains">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">contains</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">points</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether each point is in the box.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        points</span>
+<span class="sd">            Their current coordinates, (nPoints, 3).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            One truth value per point.</span>
+<span class="sd">        """</span>
+
+        <span class="n">points</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">inTheBodyFrame</span><span class="p">(</span><span class="n">points</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">((</span><span class="n">points</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">lowest</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">points</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">highest</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="BoxInTheBodyFrame.meetsTheBoundingBoxesOf">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.meetsTheBoundingBoxesOf">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">meetsTheBoundingBoxesOf</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">groups</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the box and the bounding box of each group of points, along the axes of the frame of the body, have a</span>
+<span class="sd">        point in common. False means that no point of the convex hull of the group is in the box, e.g. no point on a</span>
+<span class="sd">        particle with these vertices.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        groups</span>
+<span class="sd">            The current coordinates of the points, (nGroups, points per group, 3).</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            One truth value per group.</span>
+<span class="sd">        """</span>
+
+        <span class="n">points</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">inTheBodyFrame</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">((</span><span class="n">points</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">lowest</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">points</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">highest</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></div>
+</div>
+
+
+
 <div class="viewcode-block" id="ContactPoints">
 <a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ContactPoints</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The contact points of the slave side of a contact constraint.</span>
 
 <span class="sd">    A constraint uses them so. In every update of the connectivity, it asks for the current coordinates of all points</span>
-<span class="sd">    (:meth:`currentPointCoordinates`), pairs those within reach with the master surface, and then *locates* the paired</span>
+<span class="sd">    (:meth:`currentPointCoordinates`), or of those near a rigid body only (:meth:`currentPointsWithin`), pairs those</span>
+<span class="sd">    within reach with the master surface, and then *locates* the paired</span>
 <span class="sd">    ones (:meth:`locatePoints`): they name the nodes they act on, which become the slave part of the constraint's</span>
 <span class="sd">    block. Within the increment the constraint evaluates the located points only: where they are, from their origins</span>
 <span class="sd">    (:meth:`originsOfLocatedPoints`) and their displacements (:meth:`changesFromTheOriginsOfLocatedPoints`), the</span>
@@ -477,6 +573,31 @@
 <span class="sd">        numpy.ndarray</span>
 <span class="sd">            The coordinates, of shape (nPoints, nDim).</span>
 <span class="sd">        """</span></div>
+
+
+<div class="viewcode-block" id="ContactPoints.currentPointsWithin">
+<a class="viewcode-back" href="../../../../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">currentPointsWithin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">box</span><span class="p">:</span> <span class="n">BoxInTheBodyFrame</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">FEModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The contact points in a box around a rigid body, for the contact search. A search looks at few of the points</span>
+<span class="sd">        if the body touches a small part of the slave surface. A kind of points that can tell from the entities they</span>
+<span class="sd">        belong to that none of their points is in the box overrides this, and does not compute the others.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        box</span>
+<span class="sd">            The box.</span>
+<span class="sd">        model</span>
+<span class="sd">            The model.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        tuple[numpy.ndarray, numpy.ndarray]</span>
+<span class="sd">            The indices of the points in the box, ascending, and their current coordinates, (number of them, nDim).</span>
+<span class="sd">        """</span>
+
+        <span class="n">coordinates</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">currentPointCoordinates</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+        <span class="n">points</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">box</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="n">coordinates</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">points</span><span class="p">,</span> <span class="n">coordinates</span><span class="p">[</span><span class="n">points</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="ContactPoints.locatePoints">

@@ -7422,7 +7422,7 @@ enforced at once;</p></li>
 <p><strong>Lowered only, or followed.</strong> By default, the time increment is lowered only, never raised within a step; with
 <code class="docutils literal notranslate"><span class="pre">follow-critical-time-step</span></code>, it follows the critical time step up as well as down, at the cost of the safety margin
 that lowering only keeps against a stiff state that returns; the penalty constraints are then bounded over the states
-the next increment can reach as well (<code class="xref py py-meth docutils literal notranslate"><span class="pre">NED._estimateThePenaltyConstraints()</span></code>). Both, and when to choose which, are
+the next increment can reach as well (<code class="xref py py-meth docutils literal notranslate"><span class="pre">NED._boundThePenaltyConstraintsWith()</span></code>). Both, and when to choose which, are
 explained under <a class="reference internal" href="#ned-time-increment-lowered-or-followed"><span class="std std-ref">The time increment: lowered only, or followed</span></a>.</p>
 <p><strong>Three cadences, all in increments.</strong> <code class="docutils literal notranslate"><span class="pre">output-frequency</span></code> is how often progress is logged and
 field outputs are finalized (a divisor, so it must be at least 1). <code class="docutils literal notranslate"><span class="pre">topology-check-frequency</span></code> is
@@ -7480,8 +7480,7 @@ nothing is evaluated again;</p></li>
 <li><p><strong>evaluate</strong>: on the new kernel functions, the entities return their internal force, their lumped inertia and
 damping and, when its estimate is due, their critical time step
 (<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.assembleInternalForceOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleInternalForceOfEntitiesWithOwnInertia()</span></code></a>,
-<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassOfEntitiesWithOwnInertia()</span></code></a>,
-<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedDampingOfEntitiesWithOwnInertia()</span></code></a>,
+<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia()</span></code></a>,
 <a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-meth docutils literal notranslate"><span class="pre">criticalTimeStepOfEntitiesWithOwnInertia()</span></code></a>), and with the
 internal force of the elements and the forces of the loads and the constraints, they give the net force. The
 configuration is accepted, no increment is left: the loads and the constraints are evaluated with a zero
@@ -7517,12 +7516,12 @@ it, with <code class="docutils literal notranslate"><span class="pre">follow-cri
 a Collatz-Wielandt bound of the largest eigenvalue of the absolute value of the entities’ mass-scaled stiffness, from
 weights constant per field; with <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code>, <code class="docutils literal notranslate"><span class="pre">NED</span></code> keeps the weights an estimate leaves and
 hands them to the next, so that every estimate takes one more step of the power iteration towards the Perron vector,
-where the bound is exact. An estimate below the one the weights started from starts them anew, and the larger of the
-two is taken; the weights start anew also with every numbering and every step, and after a resume
-(<a class="reference internal" href="../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>, “Carried weights”). The
-first increment of a step must be the zero increment: in it, the entities take an increment of zero length, from which
-they evaluate the force, the inertia, the damping and the critical time step of the configuration the step starts from.
-Where the model holds the motion of their nodes
+where the bound is exact. The penalty constraints are taken with the same weights. When the weights start anew is
+decided by <a class="reference internal" href="../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a> (“Carried
+weights”).</p>
+<p>The first increment of a step must be the zero increment: in it, the entities take an increment of zero length, from
+which they evaluate the force, the inertia, the damping and the critical time step of the configuration the step starts
+from. Where the model holds the motion of their nodes
 (<a class="reference internal" href="../developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.carriersOfTheMotion" title="edelweissfe.models.discretesystem.DiscreteSystem.carriersOfTheMotion"><code class="xref py py-meth docutils literal notranslate"><span class="pre">carriersOfTheMotion()</span></code></a>) – after a step of this solver, or of
 <code class="docutils literal notranslate"><span class="pre">NID</span></code> integrating the inertia at the nodes –, the step continues it as at the nodes of elements, from their velocity
 and the net force of their acceleration: the force evaluated in the zero increment would not do, since the entities’
@@ -8496,7 +8495,7 @@ Omitted – as in every deck that predates them – they assert nothing at all.<
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code></td>
 <td><p>bool, default=False</p></td>
-<td><p>Carry the weights of the estimate of the critical time step of the entities that carry their own inertia (the particles of a meshfree model) from one estimate to the next, and refine them by one Collatz-Wielandt step each time: the estimate tightens towards the spectral radius it bounds over a few estimates, in the pass the estimate takes anyway. An estimate below the one the weights started from (with weights constant per field) starts them anew, and so do every numbering and every step, and a resume.</p></td>
+<td><p>Carry the weights of the estimate of the critical time step of the entities that carry their own inertia (the particles of a meshfree model) from one estimate to the next, and refine them by one Collatz-Wielandt step each time: the estimate tightens towards the spectral radius it bounds over a few estimates, in the pass the estimate takes anyway. The rows of the penalty constraints are taken with the same weights. Where the weights no longer suit the configuration, they start anew. See ‘Carried weights’ in the documentation of CriticalTimeStepOfEntitiesWithOwnInertia.</p></td>
 </tr>
 </tbody>
 </table>
@@ -8534,10 +8533,14 @@ estimate over the time increment in use may be used up (option <code class="docu
 <a class="reference internal" href="../theory/criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>). A penalty constraint on the particles – a support, the contact with a projectile –
 adds its stiffness to their rows in every increment. With <code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code>, every estimate starts
 from the weights the last one left and refines them by one step of the power iteration, which tightens it over a few
-estimates at no extra cost; an estimate below the one the weights started from starts them anew, so an increment that
-is lowered only never falls below the smallest estimate without them (see “Entities that carry their own inertia”
-above). With <code class="docutils literal notranslate"><span class="pre">project-velocity-every-increment</span></code>, the velocity of the particles’ nodes is projected from their momentum
-in every increment.</p>
+estimates in the pass over the particles the estimate takes anyway; the rows of the penalty constraints are taken with
+these weights and take part in the step. Where the weights no longer suit the configuration, they start anew
+(<a class="reference internal" href="../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia" title="edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia"><code class="xref py py-class docutils literal notranslate"><span class="pre">CriticalTimeStepOfEntitiesWithOwnInertia</span></code></a>, “Carried weights”). An
+increment that is lowered only never falls below the smallest estimate from weights constant per field. An increment
+that follows the critical time step can fall below the one without the option: where a contact closes and opens often,
+the weights start anew just as often, and a run can need more increments. With
+<code class="docutils literal notranslate"><span class="pre">project-velocity-every-increment</span></code>, the velocity of the particles’ nodes is projected from their momentum in every
+increment.</p>
 </section>
 <section id="the-time-increment-lowered-only-or-followed">
 <span id="ned-time-increment-lowered-or-followed"></span><h3>The time increment: lowered only, or followed<a class="headerlink" href="#the-time-increment-lowered-only-or-followed" title="Link to this heading"></a></h3>
@@ -8835,7 +8838,7 @@ Called by <code class="xref py py-meth docutils literal notranslate"><span class
 </tr>
 <tr class="row-odd"><td><code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code></td>
 <td><p>bool, default=False</p></td>
-<td><p>Carry the weights of the estimate of the critical time step of the entities that carry their own inertia (the particles of a meshfree model) from one estimate to the next, and refine them by one Collatz-Wielandt step each time: the estimate tightens towards the spectral radius it bounds over a few estimates, in the pass the estimate takes anyway. An estimate below the one the weights started from (with weights constant per field) starts them anew, and so do every numbering and every step, and a resume.</p></td>
+<td><p>Carry the weights of the estimate of the critical time step of the entities that carry their own inertia (the particles of a meshfree model) from one estimate to the next, and refine them by one Collatz-Wielandt step each time: the estimate tightens towards the spectral radius it bounds over a few estimates, in the pass the estimate takes anyway. The rows of the penalty constraints are taken with the same weights. Where the weights no longer suit the configuration, they start anew. See ‘Carried weights’ in the documentation of CriticalTimeStepOfEntitiesWithOwnInertia.</p></td>
 </tr>
 </tbody>
 </table>

@@ -955,10 +955,10 @@ times the out-of-plane extent of the body at the point, as the elements integrat
 thickness of the section in a plane model, the circumference <span class="math notranslate nohighlight">\(2 \pi r\)</span> in an axisymmetric model.</p>
 <p>What a constraint needs from its slave side is the same for both, and is written down once, as
 <a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints" title="edelweissfe.constraints.base.contactpoints.ContactPoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactPoints</span></code></a>: the current coordinates of all points, for the
-contact search; the <em>located</em> points, the paired ones, which name the nodes they act on and so become the slave part
-of the constraint’s block; and, for the located points, where they are, the residual contribution of their forces,
-and their interpolation vectors for the tangent and for the bound of the stiffness in the critical time step
-(<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>). The contact with a deformable master surface,
+contact search, or of those in a box around a rigid body; the <em>located</em> points, the paired ones, which name the
+nodes they act on and so become the slave part of the constraint’s block; and, for the located points, where they
+are, the residual contribution of their forces, and their interpolation vectors for the tangent and for the bound of
+the stiffness in the critical time step (<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>). The contact with a deformable master surface,
 <a class="reference internal" href="../model/constraints.html#module-edelweissfe.constraints.surfacetodeformablesurfacepenalty" title="edelweissfe.constraints.surfacetodeformablesurfacepenalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">surfacetodeformablesurfacepenalty</span></code></a> (<a class="reference internal" href="#contact-one-constraint"><span class="std std-ref">One contact for every kind of contact point</span></a>), and the contact
 with a discrete rigid body, <a class="reference internal" href="../model/constraints.html#module-edelweissfe.constraints.surfacetodiscreterigidbodypenalty" title="edelweissfe.constraints.surfacetodiscreterigidbodypenalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">surfacetodiscreterigidbodypenalty</span></code></a>
 (<a class="reference internal" href="#integrated-contact-rigid-body"><span class="std std-ref">Integrated contact against a discrete rigid body</span></a>), are written against it, each once for both kinds.</p>
@@ -1530,8 +1530,8 @@ damping, are rates: they add to the rates of the particles’ field block, and a
 elements, whose estimate holds no rate of a first-order field (Marmot’s elements do not bound it), they are bounded
 alone, <span class="math notranslate nohighlight">\(\Delta t \le 2/\max_i r_i\)</span> (<a class="reference internal" href="criticaltimestep.html"><span class="doc">Theory: the critical time step of an explicit analysis</span></a>, “A penalty on a field integrated by
 forward Euler”). The tie of a first-order nonlocal field is thus in the critical time step on both sides. Under
-<code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the weights of a field a constraint acts on stay constant per field, so a tied
-nonlocal field keeps them, as the displacement does.
+<code class="docutils literal notranslate"><span class="pre">carry-critical-time-step-weights</span></code> the rows of a constraint are taken with the weights of the particles’ estimate,
+those of a tied nonlocal field as those of the displacement.
 The springs of the field store no mechanical energy: the energy, the forces and the tractions the tie reports are
 those of its displacement springs.</p>
 <p><strong>A new mesh.</strong> The tie is decided once, at the first update: which points are tied, and to which material point of
@@ -1830,7 +1830,13 @@ outward body-frame normal <span class="math notranslate nohighlight">\(\boldsymb
 <span class="math notranslate nohighlight">\(d_p = \boldsymbol{N}_p \cdot (\boldsymbol{Y}_t - \boldsymbol{X}_{RP})\)</span> (<span class="math notranslate nohighlight">\(\boldsymbol{Y}_t\)</span>
 a vertex of the triangle). The point then sees the triangle’s plane, moving rigidly with the body. The points
 with a triangle – within <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code> of the rigid surface, or all without one – are <em>located</em> in the
-block; the others take no part until a later search finds them within reach.
+block; the others take no part until a later search finds them within reach. A body often touches a small part of a
+large slave surface, e.g. a projectile a slab. So the search looks only at the points in the bounding box of the body,
+widened by <code class="docutils literal notranslate"><span class="pre">searchDistance</span></code>
+(<a class="reference internal" href="../model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin" title="edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin"><code class="xref py py-meth docutils literal notranslate"><span class="pre">currentPointsWithin()</span></code></a>), and only the points with a
+triangle are kept. Whether a point is in the box is asked for every point of a surface of finite elements, but only for
+the points of the particles near the body on a surface of particles; the search itself, and what is kept, follow the
+number of points near the body, not the size of the surface.
 The rigid surface must be closed and free of zero-area triangles, so that the outward normals are
 defined; both are checked when the constraint is created.</p>
 <p><strong>Gap.</strong> With <span class="math notranslate nohighlight">\(\boldsymbol{n}_p = \boldsymbol{R}\boldsymbol{N}_p\)</span> and the lever arm

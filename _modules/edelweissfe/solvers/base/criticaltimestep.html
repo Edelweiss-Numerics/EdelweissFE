@@ -187,17 +187,20 @@
 <span class="sd">  up**;</span>
 <span class="sd">* :class:`CriticalTimeStepWithThePenaltyConstraints`: the parts with the penalty constraints, estimated **after every</span>
 <span class="sd">  evaluation of the net force**, from the stiffness the constraints had in it, and, where the time increment follows</span>
-<span class="sd">  the critical time step, also over the states the next increment can reach (:class:`NextIncrement`). This third value</span>
-<span class="sd">  is not the constraints' own critical time step (see the class).</span>
+<span class="sd">  the critical time step, also over the states the next increment can reach (:class:`NextIncrement`). The row sums of</span>
+<span class="sd">  the constraints come from :class:`PenaltyConstraintsAtAState`. This third value is not the constraints' own critical</span>
+<span class="sd">  time step (see the class).</span>
 
 <span class="sd">The theory, and what the estimates do not see, are explained in :doc:`/theory/criticaltimestep`.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABC</span><span class="p">,</span> <span class="n">abstractmethod</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">edelweissfe.utils.performancetiming</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">performancetiming</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.numerics.dofvector</span><span class="w"> </span><span class="kn">import</span> <span class="n">DofVector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">edelweissfe.timesteppers.timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeStep</span>
 
@@ -222,7 +225,42 @@
 <span class="sd">        particles does (theory page on the critical time step, "The damping in the internal force of the</span>
 <span class="sd">        particles")."""</span>
 
-        <span class="k">return</span> <span class="kc">False</span></div>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">weightsOfTheRows</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The weights the estimate takes its own row sums with. The row sums of the penalty constraints that are added</span>
+<span class="sd">        to it are to be taken with the same weights (:doc:`/theory/criticaltimestep`, "With carried weights").</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray | None</span>
+<span class="sd">            The weights, positive, one per degree of freedom of the numbering; None for weights of one.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="kc">None</span>
+
+<div class="viewcode-block" id="CriticalTimeStepEstimate.weightsForTheNextEstimate">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsForTheNextEstimate">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">weightsForTheNextEstimate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The weights an estimate with carried weights leaves for the next one</span>
+<span class="sd">        (:class:`CriticalTimeStepOfEntitiesWithOwnInertia`, "Carried weights"): one step of the power iteration of the</span>
+<span class="sd">        part and its penalty constraints together.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        rowSumsOfThePenaltyConstraints</span>
+<span class="sd">            The row sums of the penalty constraints, taken with :attr:`weightsOfTheRows`; None without constraints.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray | None</span>
+<span class="sd">            The weights, one per degree of freedom of the numbering, zero where the estimate leaves none; None for an</span>
+<span class="sd">            estimate that takes no weights.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="kc">None</span></div>
+</div>
 
 
 
@@ -254,7 +292,8 @@
 <span class="sd">        ----------</span>
 <span class="sd">        rowSumsOfThePenaltyConstraints</span>
 <span class="sd">            The row sums :math:`r_i` of the penalty constraints, one per degree of freedom of the numbering; zero where</span>
-<span class="sd">            no constraint acts.</span>
+<span class="sd">            no constraint acts. Taken with the weights of the estimate</span>
+<span class="sd">            (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), if it has any.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -307,6 +346,22 @@
             <span class="n">criticalTimeStep</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">rowSums</span><span class="p">[</span><span class="n">coupledOfFirstOrder</span><span class="p">]))</span>
         <span class="k">return</span> <span class="n">criticalTimeStep</span></div>
 </div>
+
+
+
+<div class="viewcode-block" id="EstimateWithThePenaltyConstraints">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">eq</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">EstimateWithThePenaltyConstraints</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The critical time step of the parts with the penalty constraints, for one estimate of the entities that carry</span>
+<span class="sd">    their own inertia, and the row sums of the constraints it was made with: what an estimate with carried weights is</span>
+<span class="sd">    compared by and continued with (:meth:`CriticalTimeStepOfEntitiesWithOwnInertia.estimate`)."""</span>
+
+    <span class="c1">#: The critical time step of the parts with the penalty constraints that would set the time increment: at the state,</span>
+    <span class="c1">#: and where the time increment follows the critical time step also over the next increment.</span>
+    <span class="n">criticalTimeStep</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="c1">#: The row sums of the constraints at the state, taken with the weights of the estimate; None without constraints.</span>
+    <span class="n">rowSums</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span></div>
 
 
 
@@ -622,22 +677,30 @@
 <span class="sd">    every increment; where another part sets it, they are estimated only every so many increments, as many as their</span>
 <span class="sd">    margin allows at the rate :math:`\\delta`.</span>
 
-<span class="sd">    **Carried weights** (option ``carry-critical-time-step-weights``). The estimate of the entities is made from a</span>
-<span class="sd">    Collatz-Wielandt bound with weights constant per field</span>
-<span class="sd">    (:meth:`~edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia`). With carried</span>
-<span class="sd">    weights, every estimate takes the weights the last one left and leaves the next ones, one step of the power</span>
-<span class="sd">    iteration towards the Perron vector, where the bound is exact. Any positive weights bound the largest eigenvalue</span>
-<span class="sd">    from above, but weights refined at another configuration can bound it less tightly than the weights constant per</span>
-<span class="sd">    field they started from when the stiffness changed faster than the weights followed, e.g. where entities reach</span>
-<span class="sd">    nodes whose weights the power iteration has made small. So an estimate with carried weights below the estimate the</span>
-<span class="sd">    weights started from checks a fresh estimate from weights constant per field, and keeps the larger of the two</span>
-<span class="sd">    estimates together with its weights (starting the weights anew only when the fresh estimate beats the carried one).</span>
-<span class="sd">    Every estimate is thus at least the one the weights started from: with the time increment lowered only, it never</span>
-<span class="sd">    falls below the smallest estimate with weights constant per field of the step; followed</span>
-<span class="sd">    (``follow-critical-time-step``), it can fall below the estimate without carried weights of the same configuration,</span>
-<span class="sd">    down to the one the weights started from. The weights start anew -- constant per field -- also with every numbering</span>
-<span class="sd">    (the nodes they belong to may have changed) and every step (a material property may have changed), and after a</span>
-<span class="sd">    resume: they are not part of the checkpoint.</span>
+<span class="sd">    **Carried weights** (option ``carry-critical-time-step-weights``).</span>
+
+<span class="sd">    - *What is carried.* Every estimate takes the weights the last one left and leaves the next ones</span>
+<span class="sd">      (:meth:`CriticalTimeStepEstimate.weightsForTheNextEstimate`): one step of the power iteration towards the Perron</span>
+<span class="sd">      vector, where the Collatz-Wielandt bound is exact. Without the option, the weights are constant per field.</span>
+<span class="sd">    - *The penalty constraints take part.* Their row sums are taken with the weights of the estimate</span>
+<span class="sd">      (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), and the weights it leaves are the image of the entities and</span>
+<span class="sd">      the constraints together (:doc:`/theory/criticaltimestep`, "With carried weights").</span>
+<span class="sd">    - *When the weights start anew.* Any positive weights give a bound, but weights refined at another configuration can</span>
+<span class="sd">      give a less tight one than weights constant per field, e.g. where a contact closes at nodes whose weights have</span>
+<span class="sd">      become small. So every estimate is compared with the last one from weights constant per field, by the critical</span>
+<span class="sd">      time step with the constraints. If it is below, a fresh estimate from weights constant per field follows at the</span>
+<span class="sd">      same configuration, and the larger of the two is kept with the weights it leaves: the weights start anew only if</span>
+<span class="sd">      that is the fresh one. The next estimates are compared with the fresh one, whether it is kept or not.</span>
+<span class="sd">    - *Between two estimates,* the constraints are taken with the weights of the last one. If that would lower the time</span>
+<span class="sd">      increment below the last estimate from weights constant per field, the next estimate is due at once</span>
+<span class="sd">      (:meth:`isDueWithThePenaltyConstraints`).</span>
+<span class="sd">    - *The critical time step with the constraints* is the one that would set the time increment: with</span>
+<span class="sd">      ``follow-critical-time-step``, also over the states the next increment can reach.</span>
+<span class="sd">    - *What this guarantees.* With the time increment lowered only, it never falls below the smallest estimate with</span>
+<span class="sd">      weights constant per field of the step. Followed, it can fall below the estimate without carried weights of the</span>
+<span class="sd">      same configuration, down to the last one from weights constant per field.</span>
+<span class="sd">    - *Also started anew:* with every numbering, with every step, and after a resume, since the weights are not part of</span>
+<span class="sd">      the checkpoint.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -667,21 +730,33 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_increment</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="c1">#: With carried weights, the weights the last estimate left for the next one, a vector of its numbering, zero</span>
-        <span class="c1">#: where a degree of freedom has none yet; None without carried weights, and before the first estimate on a</span>
-        <span class="c1">#: numbering.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfTheEstimate</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="c1">#: With carried weights, the critical time step of the estimate the weights started from, the first one after</span>
-        <span class="c1">#: they were set to zero, with weights constant per field.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_valueTheWeightsStartedFrom</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span></div>
+        <span class="c1">#: The weights the last estimate left for the next one, a vector of its numbering, zero where a degree of</span>
+        <span class="c1">#: freedom has none yet; None without carried weights, and before the first estimate on a numbering.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_carriedWeights</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1">#: With carried weights, the critical time step with the penalty constraints of the last estimate from weights</span>
+        <span class="c1">#: constant per field: what an estimate from carried weights is compared with.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_valueWithWeightsConstantPerField</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span>
+        <span class="c1">#: How often an estimate from carried weights was followed by a fresh one, from weights constant per field, in</span>
+        <span class="c1">#: the step.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">numberOfEstimatesFromFreshWeights</span> <span class="o">=</span> <span class="mi">0</span></div>
 
 
 <div class="viewcode-block" id="CriticalTimeStepOfEntitiesWithOwnInertia.estimate">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.estimate">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">estimate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">system</span><span class="p">,</span> <span class="n">lumpedInertia</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">,</span> <span class="n">increment</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">estimate</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">system</span><span class="p">,</span>
+        <span class="n">lumpedInertia</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">forEachChunk</span><span class="p">,</span>
+        <span class="n">increment</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">boundThePenaltyConstraints</span><span class="p">:</span> <span class="p">(</span>
+            <span class="n">Callable</span><span class="p">[[</span><span class="n">CriticalTimeStepEstimateOfTheDofs</span> <span class="o">|</span> <span class="kc">None</span><span class="p">],</span> <span class="n">EstimateWithThePenaltyConstraints</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+        <span class="p">)</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EstimateWithThePenaltyConstraints</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Estimate the critical time step of the entities at their current configuration; with carried weights, from</span>
-<span class="sd">        the weights the last estimate left, started anew where it falls below the estimate they started from (see the</span>
-<span class="sd">        class documentation, "Carried weights").</span>
+<span class="sd">        the weights the last estimate left, followed by a fresh estimate where the weights no longer suit the</span>
+<span class="sd">        configuration (see the class documentation, "When the weights start anew").</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -695,32 +770,55 @@
 <span class="sd">            The solver's loop over chunks of independent entities.</span>
 <span class="sd">        increment</span>
 <span class="sd">            The number of the increment just accepted.</span>
+<span class="sd">        boundThePenaltyConstraints</span>
+<span class="sd">            Bounds the penalty constraints with the weights of an estimate, and takes the two together. A function, not</span>
+<span class="sd">            a value: a fresh estimate has other weights, so the constraints are bounded once per estimate. None for a</span>
+<span class="sd">            model without penalty constraints.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        EstimateWithThePenaltyConstraints</span>
+<span class="sd">            The estimate taken, together with the penalty constraints.</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">carryWeights</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbering</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfTheEstimate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">nDof</span><span class="p">)</span>
-        <span class="n">weights</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfTheEstimate</span>
-        <span class="n">startsTheWeights</span> <span class="o">=</span> <span class="n">weights</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">weights</span><span class="o">.</span><span class="n">any</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_carriedWeights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="o">.</span><span class="n">nDof</span><span class="p">)</span>
+        <span class="n">weights</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_carriedWeights</span>
 
         <span class="n">estimate</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">criticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">(</span><span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">,</span> <span class="n">weights</span><span class="p">)</span>
+        <span class="n">withTheConstraints</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_withThePenaltyConstraints</span><span class="p">(</span><span class="n">estimate</span><span class="p">,</span> <span class="n">boundThePenaltyConstraints</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">estimate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">weights</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">startsTheWeights</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_valueTheWeightsStartedFrom</span> <span class="o">=</span> <span class="n">estimate</span><span class="o">.</span><span class="n">value</span>
-            <span class="k">elif</span> <span class="n">estimate</span><span class="o">.</span><span class="n">value</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_valueTheWeightsStartedFrom</span><span class="p">:</span>
-                <span class="n">freshWeights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span>
-                <span class="n">anew</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">criticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">(</span>
-                    <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">,</span> <span class="n">freshWeights</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">weights</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_valueWithWeightsConstantPerField</span> <span class="o">=</span> <span class="n">withTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span>
+            <span class="k">elif</span> <span class="n">withTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_valueWithWeightsConstantPerField</span><span class="p">:</span>
+                <span class="n">fresh</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">criticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">(</span>
+                    <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">,</span> <span class="n">forEachChunk</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span>
                 <span class="p">)</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_valueTheWeightsStartedFrom</span> <span class="o">=</span> <span class="n">anew</span><span class="o">.</span><span class="n">value</span>
-                <span class="k">if</span> <span class="n">anew</span><span class="o">.</span><span class="n">value</span> <span class="o">&gt;</span> <span class="n">estimate</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
-                    <span class="n">estimate</span> <span class="o">=</span> <span class="n">anew</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_weightsOfTheEstimate</span> <span class="o">=</span> <span class="n">freshWeights</span>
+                <span class="n">freshWithTheConstraints</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_withThePenaltyConstraints</span><span class="p">(</span><span class="n">fresh</span><span class="p">,</span> <span class="n">boundThePenaltyConstraints</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_valueWithWeightsConstantPerField</span> <span class="o">=</span> <span class="n">freshWithTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">numberOfEstimatesFromFreshWeights</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="k">if</span> <span class="n">freshWithTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span> <span class="o">&gt;</span> <span class="n">withTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">:</span>
+                    <span class="n">estimate</span><span class="p">,</span> <span class="n">withTheConstraints</span> <span class="o">=</span> <span class="n">fresh</span><span class="p">,</span> <span class="n">freshWithTheConstraints</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_carriedWeights</span> <span class="o">=</span> <span class="n">estimate</span><span class="o">.</span><span class="n">weightsForTheNextEstimate</span><span class="p">(</span><span class="n">withTheConstraints</span><span class="o">.</span><span class="n">rowSums</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span><span class="n">estimate</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_numbering</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_increment</span> <span class="o">=</span> <span class="n">increment</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inertia</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">lumpedInertia</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">lumpedDamping</span><span class="p">)</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_damping</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">lumpedDamping</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">withTheConstraints</span></div>
 
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_withThePenaltyConstraints</span><span class="p">(</span>
+        <span class="n">estimate</span><span class="p">:</span> <span class="n">CriticalTimeStepEstimateOfTheDofs</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">boundThePenaltyConstraints</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EstimateWithThePenaltyConstraints</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""An estimate together with the penalty constraints; the estimate alone in a model without them (see</span>
+<span class="sd">        :meth:`estimate`)."""</span>
+
+        <span class="k">if</span> <span class="n">boundThePenaltyConstraints</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">EstimateWithThePenaltyConstraints</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">estimate</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">estimate</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">boundThePenaltyConstraints</span><span class="p">(</span><span class="n">estimate</span><span class="p">)</span>
 
 <div class="viewcode-block" id="CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.criticalTimeStepAtWorst">[docs]</a>
@@ -787,9 +885,9 @@
         <span class="n">lumpedInertia</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
         <span class="n">criticalTimeStepInUse</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-        <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether the entities are to be estimated anew after the increment ``increment``.</span>
+<span class="w">        </span><span class="sd">"""Whether the entities are to be estimated anew after the increment ``increment``, whatever the penalty</span>
+<span class="sd">        constraints add (:meth:`isDueWithThePenaltyConstraints`).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -803,22 +901,14 @@
 <span class="sd">            Their lumped damping now.</span>
 <span class="sd">        criticalTimeStepInUse</span>
 <span class="sd">            The critical time step the time increment in use is the ``courant-number`` fraction of.</span>
-<span class="sd">        rowSumsOfThePenaltyConstraints</span>
-<span class="sd">            The row sums of the penalty constraints in this increment</span>
-<span class="sd">            (:class:`CriticalTimeStepWithThePenaltyConstraints`), if the model has penalty constraints.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        bool</span>
 <span class="sd">            True in the first evaluation of a step, after a new numbering, when the last estimate includes a damping of</span>
 <span class="sd">            the internal force, when a degree of freedom has an inertia (or a damping alone) it did not have at the last</span>
-<span class="sd">            estimate, and when the critical time step at worst</span>
-<span class="sd">            (:meth:`criticalTimeStepAtWorst`) has fallen below the one in use -- alone, or with the penalty constraints</span>
-<span class="sd">            that couple the entities' degrees of freedom: their row sums are those of now, the entities' squared</span>
-<span class="sd">            frequencies may have grown by the square of the inverse of the same factor as in</span>
-<span class="sd">            :meth:`criticalTimeStepAtWorst`, their rates of a field integrated by forward Euler by its inverse. The</span>
-<span class="sd">            penalty constraints make nothing due where the last estimate is none (a discrete system whose entities give</span>
-<span class="sd">            no estimate).</span>
+<span class="sd">            estimate, and when the critical time step at worst (:meth:`criticalTimeStepAtWorst`) has fallen below the</span>
+<span class="sd">            one in use.</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_numbering</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">system</span><span class="o">.</span><span class="n">numbering</span><span class="p">:</span>
@@ -832,13 +922,57 @@
         <span class="n">hasDampingAlone</span> <span class="o">=</span> <span class="o">~</span><span class="n">hasInertia</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">damping</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">hasInertia</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">hadInertia</span><span class="p">)</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">hasDampingAlone</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">hadDampingAlone</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">True</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">criticalTimeStepAtWorst</span><span class="p">(</span><span class="n">increment</span><span class="p">,</span> <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">True</span>
-        <span class="k">if</span> <span class="p">(</span>
-            <span class="n">rowSumsOfThePenaltyConstraints</span> <span class="ow">is</span> <span class="kc">None</span>
-            <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="ow">is</span> <span class="kc">None</span>
-            <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">criticalTimeStepAtWorst</span><span class="p">(</span><span class="n">increment</span><span class="p">,</span> <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="CriticalTimeStepOfEntitiesWithOwnInertia.isDueWithThePenaltyConstraints">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.isDueWithThePenaltyConstraints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">isDueWithThePenaltyConstraints</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">increment</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">lumpedInertia</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">lumpedDamping</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">criticalTimeStepInUse</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">withTheConstraints</span><span class="p">:</span> <span class="n">EstimateWithThePenaltyConstraints</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the entities, not due alone (:meth:`isDue`), are to be estimated anew because of the penalty</span>
+<span class="sd">        constraints that couple their degrees of freedom: whether their critical time step at worst with the row sums of</span>
+<span class="sd">        the constraints of now is below the one in use.</span>
+
+<span class="sd">        With carried weights, also whether the last estimate with the constraints of now would lower the critical time</span>
+<span class="sd">        step in use below the last estimate from weights constant per field: the weights may no longer suit the</span>
+<span class="sd">        constraints, and only an estimate starts them anew (see the class documentation, "Carried weights"). The</span>
+<span class="sd">        entities' own margin does not tell: the constraints may lower the critical time step at the degrees of freedom</span>
+<span class="sd">        of the finite elements they couple as well, or only over the next increment, where a contact is about to close.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        increment</span>
+<span class="sd">            The number of the increment just accepted.</span>
+<span class="sd">        lumpedInertia</span>
+<span class="sd">            The lumped inertia of the entities now.</span>
+<span class="sd">        lumpedDamping</span>
+<span class="sd">            Their lumped damping now.</span>
+<span class="sd">        criticalTimeStepInUse</span>
+<span class="sd">            The critical time step the time increment in use is the ``courant-number`` fraction of.</span>
+<span class="sd">        withTheConstraints</span>
+<span class="sd">            The last estimate together with the penalty constraints of now.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        bool</span>
+<span class="sd">            True if they are due; never where the last estimate is none (a discrete system whose entities give no</span>
+<span class="sd">            estimate).</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_carriedWeights</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">withTheConstraints</span><span class="o">.</span><span class="n">criticalTimeStep</span> <span class="o">&lt;</span> <span class="nb">min</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_valueWithWeightsConstantPerField</span><span class="p">,</span> <span class="n">criticalTimeStepInUse</span>
         <span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="n">rowSums</span> <span class="o">=</span> <span class="n">withTheConstraints</span><span class="o">.</span><span class="n">rowSums</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">rowSums</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">dofs</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">False</span>
         <span class="c1"># With the entities' critical time step fallen to fall times, their squared frequencies have grown by at most</span>
         <span class="c1"># 1/fall^2 and their rates (of the degrees of freedom integrated by forward Euler) by at most 1/fall; so their</span>
@@ -846,33 +980,8 @@
         <span class="c1"># by fall^2 at the degrees of freedom with an inertia, by fall at those with a damping alone.</span>
         <span class="n">massFactor</span><span class="p">,</span> <span class="n">stiffnessFactor</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fallSinceTheEstimate</span><span class="p">(</span><span class="n">increment</span><span class="p">,</span> <span class="n">lumpedInertia</span><span class="p">,</span> <span class="n">lumpedDamping</span><span class="p">)</span>
         <span class="n">fall</span> <span class="o">=</span> <span class="n">massFactor</span> <span class="o">*</span> <span class="n">stiffnessFactor</span>
-        <span class="n">scalingOfTheRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">hasInertia</span><span class="p">,</span> <span class="n">fall</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">fall</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span>
-            <span class="n">fall</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">scalingOfTheRows</span> <span class="o">*</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">)</span>
-            <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span>
-        <span class="p">)</span></div>
-
-
-<div class="viewcode-block" id="CriticalTimeStepOfEntitiesWithOwnInertia.withThePenaltyConstraints">
-<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.withThePenaltyConstraints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">withThePenaltyConstraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The critical time step of the entities with the penalty constraints that couple their degrees of freedom,</span>
-<span class="sd">        from the last estimate (:meth:`CriticalTimeStepEstimateOfTheDofs.criticalTimeStep`).</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        rowSumsOfThePenaltyConstraints</span>
-<span class="sd">            The row sums of the penalty constraints, one per degree of freedom.</span>
-
-<span class="sd">        Returns</span>
-<span class="sd">        -------</span>
-<span class="sd">        float</span>
-<span class="sd">            The critical time step; infinite in a model without such entities.</span>
-<span class="sd">        """</span>
-
-        <span class="k">return</span> <span class="p">(</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">)</span>
-        <span class="p">)</span></div>
+        <span class="n">scalingOfTheRows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">lumpedInertia</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">fall</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">fall</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">fall</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">scalingOfTheRows</span> <span class="o">*</span> <span class="n">rowSums</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">criticalTimeStepInUse</span><span class="p">)</span></div>
 </div>
 
 
@@ -965,6 +1074,108 @@
 
 
 
+<div class="viewcode-block" id="PenaltyConstraintsAtAState">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">PenaltyConstraintsAtAState</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The penalty constraints at a state the solver evaluates them in, and what they add there to the squared</span>
+<span class="sd">    frequencies of the degrees of freedom they couple: the row sums of the absolute value of their stiffness</span>
+<span class="sd">    (:meth:`rowSums`).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    dofsOfConstraint</span>
+<span class="sd">        The constraints, each with the indices of its degrees of freedom in the numbering.</span>
+<span class="sd">    massScaling</span>
+<span class="sd">        :math:`1/\\sqrt{M_i}` per degree of freedom, with the lumped coefficient the increment divides by: the inertia</span>
+<span class="sd">        where it is integrated by central differences, the damping where by forward Euler. Zero at a degree of freedom</span>
+<span class="sd">        with a prescribed motion, which neither oscillates nor lets a spring oscillate it, and at a slave of a</span>
+<span class="sd">        multi-point constraint.</span>
+<span class="sd">    mpcTransformation</span>
+<span class="sd">        The condensation of the multi-point constraints of the discrete system; None if it has none.</span>
+<span class="sd">    U</span>
+<span class="sd">        The solution the constraints are evaluated with.</span>
+<span class="sd">    dU</span>
+<span class="sd">        The increment they are evaluated with.</span>
+<span class="sd">    timeStep</span>
+<span class="sd">        The time step they are evaluated with.</span>
+
+<span class="sd">    ``U`` and ``dU`` are kept, not copied: the row sums are to be taken before the solution moves on.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">dofsOfConstraint</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+        <span class="n">massScaling</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">mpcTransformation</span><span class="p">,</span>
+        <span class="n">U</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">dU</span><span class="p">:</span> <span class="n">DofVector</span><span class="p">,</span>
+        <span class="n">timeStep</span><span class="p">:</span> <span class="n">TimeStep</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dofsOfConstraint</span> <span class="o">=</span> <span class="n">dofsOfConstraint</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_massScaling</span> <span class="o">=</span> <span class="n">massScaling</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformation</span> <span class="o">=</span> <span class="n">mpcTransformation</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_U</span> <span class="o">=</span> <span class="n">U</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dU</span> <span class="o">=</span> <span class="n">dU</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">timeStep</span> <span class="o">=</span> <span class="n">timeStep</span>
+
+<div class="viewcode-block" id="PenaltyConstraintsAtAState.rowSums">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState.rowSums">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">rowSums</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">weightsOfTheRows</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">nextIncrement</span><span class="p">:</span> <span class="n">NextIncrement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The row sums of the absolute value of the constraints' stiffness, scaled by the lumped mass on both sides,</span>
+<span class="sd">        with weights :math:`w_i` of the rows,</span>
+
+<span class="sd">        .. math::</span>
+
+<span class="sd">            r_i = \\frac{1}{w_i \\sqrt{M_i}} \\sum_j |K^\\mathrm{c}_{ij}| \\frac{w_j}{\\sqrt{M_j}}</span>
+
+<span class="sd">        (:doc:`/theory/criticaltimestep`, "Penalty constraints" and "With carried weights"). Every constraint bounds its</span>
+<span class="sd">        own, at the state or over the next increment</span>
+<span class="sd">        (:meth:`~edelweissfe.constraints.base.constraintbase.ConstraintBase.addBoundOfAbsoluteStiffnessTimes`). A</span>
+<span class="sd">        penalty couples one field with itself, so a row holds the columns of its own order of integration only. A</span>
+<span class="sd">        multi-point-constraint slave moves with its masters: its column is scaled by the sum of theirs, by the absolute</span>
+<span class="sd">        value of its coefficients, and its row is folded onto them likewise.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        weightsOfTheRows</span>
+<span class="sd">            The weights :math:`w_i`, positive, one per degree of freedom; None for weights of one.</span>
+<span class="sd">        nextIncrement</span>
+<span class="sd">            The states the next increment can reach; None for the state alone.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        numpy.ndarray</span>
+<span class="sd">            The row sums, one per degree of freedom.</span>
+<span class="sd">        """</span>
+
+        <span class="n">scalingOfTheColumns</span> <span class="o">=</span> <span class="n">scalingOfTheRows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_massScaling</span>
+        <span class="k">if</span> <span class="n">weightsOfTheRows</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">scalingOfTheColumns</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_massScaling</span> <span class="o">*</span> <span class="n">weightsOfTheRows</span>
+            <span class="n">scalingOfTheRows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_massScaling</span> <span class="o">/</span> <span class="n">weightsOfTheRows</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">scalingOfTheColumns</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformation</span><span class="o">.</span><span class="n">slaveWeightsOfAbsoluteCoefficients</span><span class="p">(</span><span class="n">scalingOfTheColumns</span><span class="p">)</span>
+
+        <span class="n">rowSums</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_massScaling</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">performancetiming</span><span class="o">.</span><span class="n">timeit</span><span class="p">(</span><span class="s2">"critical time step of penalty constraints"</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">constraint</span><span class="p">,</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dofsOfConstraint</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="n">bound</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">constraint</span><span class="o">.</span><span class="n">nDof</span><span class="p">)</span>
+                <span class="n">constraint</span><span class="o">.</span><span class="n">addBoundOfAbsoluteStiffnessTimes</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_U</span><span class="p">[</span><span class="n">constraint</span><span class="p">],</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_dU</span><span class="p">[</span><span class="n">constraint</span><span class="p">],</span>
+                    <span class="n">scalingOfTheColumns</span><span class="p">[</span><span class="n">dofs</span><span class="p">],</span>
+                    <span class="n">bound</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">timeStep</span><span class="p">,</span>
+                    <span class="kc">None</span> <span class="k">if</span> <span class="n">nextIncrement</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">nextIncrement</span><span class="o">.</span><span class="n">restrictedTo</span><span class="p">(</span><span class="n">constraint</span><span class="p">),</span>
+                <span class="p">)</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">add</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">rowSums</span><span class="p">,</span> <span class="n">dofs</span><span class="p">,</span> <span class="n">bound</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">rowSums</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mpcTransformation</span><span class="o">.</span><span class="n">foldRowSumsOfAbsoluteCoefficients</span><span class="p">(</span><span class="n">rowSums</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">scalingOfTheRows</span> <span class="o">*</span> <span class="n">rowSums</span></div>
+</div>
+
+
+
 <div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints">
 <a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">CriticalTimeStepWithThePenaltyConstraints</span><span class="p">(</span><span class="n">CriticalTimeStepOfAPart</span><span class="p">):</span>
@@ -991,6 +1202,12 @@
 <span class="sd">    their bound takes the rows of those fields with :math:`\\lambda_i = 0`</span>
 <span class="sd">    (:class:`CriticalTimeStepEstimateFromTheBoundOfEachDof`): the constraints' rate is bounded, the elements' own is</span>
 <span class="sd">    not, as without the constraints.</span>
+
+<span class="sd">    **With the weights of the entities.** Where the estimate of the entities takes its own row sums with weights</span>
+<span class="sd">    (:attr:`CriticalTimeStepEstimate.weightsOfTheRows`), the rows of the constraints are taken with the same ones, at</span>
+<span class="sd">    every degree of freedom the constraints couple, those outside the entities included: the two are then rows of one</span>
+<span class="sd">    weighted matrix, whose largest row bounds the two together (:doc:`/theory/criticaltimestep`, "With carried</span>
+<span class="sd">    weights").</span>
 
 <span class="sd">    **The value is not the constraints' own.** It is the critical time step of the parts *with* the constraints' rows</span>
 <span class="sd">    added at the degrees of freedom they couple, so it is never above the parts' own estimates as they were when it was</span>
@@ -1019,7 +1236,7 @@
 <span class="sd">    raised as soon as the stiffness falls, and stiffness that is new in :math:`\\boldsymbol{f}_{n+1}` would meet the</span>
 <span class="sd">    raised increment. So the estimate at the state is followed by one over the states the next increment can reach</span>
 <span class="sd">    (:class:`NextIncrement`, up to the largest time increment the estimate at the state allows), and the smaller of the</span>
-<span class="sd">    two is kept (:meth:`estimateOverTheNextIncrement`): :math:`\\Delta t_{n+1}` is then within the critical time step of</span>
+<span class="sd">    two is kept: :math:`\\Delta t_{n+1}` is then within the critical time step of</span>
 <span class="sd">    both forces it is averaged in, :math:`\\boldsymbol{f}_n` and :math:`\\boldsymbol{f}_{n+1}`, as far as the bound over</span>
 <span class="sd">    the states holds (:doc:`/theory/criticaltimestep`, "Over the next increment"). Where the connectivity changes</span>
 <span class="sd">    between the force and the next increment -- after a contact search --, the bound over the next increment is taken</span>
@@ -1029,122 +1246,68 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"the parts with the penalty constraints"</span><span class="p">)</span>
 
-<div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints.estimate">
-<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">estimate</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-        <span class="n">system</span><span class="p">,</span>
-        <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
-        <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
-        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Estimate the critical time step of the parts with the penalty constraints, from the last estimates of the</span>
-<span class="sd">        parts.</span>
+<div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints.take">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.take">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">take</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">criticalTimeStep</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Take a new critical time step of the parts with the penalty constraints.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
+<span class="sd">        criticalTimeStep</span>
+<span class="sd">            The critical time step (:meth:`criticalTimeStepOfThePartsWith`).</span>
+<span class="sd">        """</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span><span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints.lowerTo">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.lowerTo">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">lowerTo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">criticalTimeStep</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Lower the last critical time step, if the one given is smaller: the same net force bounded over the next</span>
+<span class="sd">        increment on a new pairing of the constraints. Not counted as an estimate of its own.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        criticalTimeStep</span>
+<span class="sd">            The critical time step (:meth:`criticalTimeStepOfThePartsWith`).</span>
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="n">criticalTimeStep</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">criticalTimeStep</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith">
+<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">criticalTimeStepOfThePartsWith</span><span class="p">(</span>
+        <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">system</span><span class="p">,</span>
+        <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
+        <span class="n">estimateOfTheEntities</span><span class="p">:</span> <span class="n">CriticalTimeStepEstimateOfTheDofs</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+        <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The critical time step of the parts with the row sums of the penalty constraints added.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        rowSumsOfThePenaltyConstraints</span>
+<span class="sd">            The row sums :math:`r_i` of the penalty constraints, one per degree of freedom of the numbering, taken with</span>
+<span class="sd">            the weights of the estimate of the entities (:meth:`PenaltyConstraintsAtAState.rowSums`).</span>
 <span class="sd">        system</span>
 <span class="sd">            The discrete system.</span>
-<span class="sd">        rowSumsOfThePenaltyConstraints</span>
-<span class="sd">            The row sums :math:`r_i` of the penalty constraints, one per degree of freedom of the numbering, folded onto</span>
-<span class="sd">            the masters of multi-point constraints.</span>
 <span class="sd">        elements</span>
 <span class="sd">            The critical time step of the finite elements, as last estimated.</span>
-<span class="sd">        entities</span>
-<span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
+<span class="sd">        estimateOfTheEntities</span>
+<span class="sd">            The estimate of the entities that carry their own inertia: the last one, or one that is being taken. None in</span>
+<span class="sd">            a model without them.</span>
 <span class="sd">        integratedByCentralDifferences</span>
 <span class="sd">            One where a degree of freedom of the numbering is integrated by central differences, zero where by forward</span>
-<span class="sd">            Euler or not at all: whether the elements add its row to a squared frequency or to a rate.</span>
+<span class="sd">            Euler or not at all: whether the elements add its row to a squared frequency or to a rate. The entities know</span>
+<span class="sd">            the order of their own blocks.</span>
 <span class="sd">        mpcTransformation</span>
 <span class="sd">            The condensation of the multi-point constraints of the discrete system; None if it has none</span>
 <span class="sd">            (:meth:`CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof`).</span>
-<span class="sd">        """</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">_take</span><span class="p">(</span>
-            <span class="n">CriticalTimeStepEstimate</span><span class="p">(</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_withTheRowSums</span><span class="p">(</span>
-                    <span class="n">system</span><span class="p">,</span>
-                    <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">,</span>
-                    <span class="n">elements</span><span class="p">,</span>
-                    <span class="n">entities</span><span class="p">,</span>
-                    <span class="n">integratedByCentralDifferences</span><span class="p">,</span>
-                    <span class="n">mpcTransformation</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
-        <span class="p">)</span></div>
-
-
-<div class="viewcode-block" id="CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement">
-<a class="viewcode-back" href="../../../../theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">estimateOverTheNextIncrement</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-        <span class="n">system</span><span class="p">,</span>
-        <span class="n">rowSumsOverTheNextIncrement</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
-        <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
-        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">mpcTransformation</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Lower the last estimate to the critical time step of the parts with the row sums of the penalty constraints</span>
-<span class="sd">        over the states the next increment can reach, if that is smaller: the next increment is averaged with the force</span>
-<span class="sd">        of the state as well (see "Over the next increment"). It refines the last estimate, and is not counted as one</span>
-<span class="sd">        of its own.</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        system</span>
-<span class="sd">            The discrete system.</span>
-<span class="sd">        rowSumsOverTheNextIncrement</span>
-<span class="sd">            The row sums :math:`r_i` of the penalty constraints over the states the next increment can reach</span>
-<span class="sd">            (:class:`NextIncrement`), as for :meth:`estimate`.</span>
-<span class="sd">        elements</span>
-<span class="sd">            The critical time step of the finite elements, as last estimated.</span>
-<span class="sd">        entities</span>
-<span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
-<span class="sd">        integratedByCentralDifferences</span>
-<span class="sd">            One where a degree of freedom of the numbering is integrated by central differences, zero elsewhere, as for</span>
-<span class="sd">            :meth:`estimate`.</span>
-<span class="sd">        mpcTransformation</span>
-<span class="sd">            The condensation of the multi-point constraints of the discrete system; None if it has none.</span>
-<span class="sd">        """</span>
-
-        <span class="n">overTheNextIncrement</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_withTheRowSums</span><span class="p">(</span>
-            <span class="n">system</span><span class="p">,</span> <span class="n">rowSumsOverTheNextIncrement</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="n">entities</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">,</span> <span class="n">mpcTransformation</span>
-        <span class="p">)</span>
-        <span class="k">if</span> <span class="n">overTheNextIncrement</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">lastEstimate</span> <span class="o">=</span> <span class="n">CriticalTimeStepEstimate</span><span class="p">(</span><span class="n">overTheNextIncrement</span><span class="p">)</span></div>
-
-
-    <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_withTheRowSums</span><span class="p">(</span>
-        <span class="n">system</span><span class="p">,</span>
-        <span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">elements</span><span class="p">:</span> <span class="n">CriticalTimeStepOfTheElements</span><span class="p">,</span>
-        <span class="n">entities</span><span class="p">:</span> <span class="n">CriticalTimeStepOfEntitiesWithOwnInertia</span><span class="p">,</span>
-        <span class="n">integratedByCentralDifferences</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">mpcTransformation</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The critical time step of the parts, as last estimated, with the row sums of the penalty constraints added</span>
-<span class="sd">        (see :meth:`estimate`).</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        system</span>
-<span class="sd">            The discrete system.</span>
-<span class="sd">        rowSumsOfThePenaltyConstraints</span>
-<span class="sd">            The row sums of the constraints, scaled by the lumped mass, one per degree of freedom.</span>
-<span class="sd">        elements</span>
-<span class="sd">            The critical time step of the elements, as last estimated.</span>
-<span class="sd">        entities</span>
-<span class="sd">            The critical time step of the entities that carry their own inertia, as last estimated.</span>
-<span class="sd">        integratedByCentralDifferences</span>
-<span class="sd">            One where a degree of freedom is integrated by central differences, zero elsewhere: the elements add its row</span>
-<span class="sd">            to a squared frequency there, to a rate where it is integrated by forward Euler; the entities know the order</span>
-<span class="sd">            of their own blocks.</span>
-<span class="sd">        mpcTransformation</span>
-<span class="sd">            The condensation of the multi-point constraints; None without.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -1152,12 +1315,11 @@
 <span class="sd">            The critical time step.</span>
 <span class="sd">        """</span>
 
-        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span>
-            <span class="n">elements</span><span class="o">.</span><span class="n">estimateFromTheBoundOfEachDof</span><span class="p">(</span>
-                <span class="n">system</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">,</span> <span class="n">mpcTransformation</span>
-            <span class="p">)</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">),</span>
-            <span class="n">entities</span><span class="o">.</span><span class="n">withThePenaltyConstraints</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">),</span>
-        <span class="p">)</span></div>
+        <span class="n">estimates</span> <span class="o">=</span> <span class="p">[</span><span class="n">elements</span><span class="o">.</span><span class="n">estimateFromTheBoundOfEachDof</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">integratedByCentralDifferences</span><span class="p">,</span> <span class="n">mpcTransformation</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="n">estimateOfTheEntities</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">estimates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">estimateOfTheEntities</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">estimate</span><span class="o">.</span><span class="n">criticalTimeStep</span><span class="p">(</span><span class="n">rowSumsOfThePenaltyConstraints</span><span class="p">)</span> <span class="k">for</span> <span class="n">estimate</span> <span class="ow">in</span> <span class="n">estimates</span><span class="p">)</span></div>
+</div>
 
 </pre></div>
 

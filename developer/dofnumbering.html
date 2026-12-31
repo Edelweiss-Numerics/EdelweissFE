@@ -205,6 +205,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#module-edelweissfe.numerics.parallelizationutilities">Parallelization Utilities</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.chunked_iterable"><code class="docutils literal notranslate"><span class="pre">chunked_iterable()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.floatsOfThisThread"><code class="docutils literal notranslate"><span class="pre">floatsOfThisThread()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel"><code class="docutils literal notranslate"><span class="pre">forEachSliceInParallel()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.getNumberOfAvailableCpus"><code class="docutils literal notranslate"><span class="pre">getNumberOfAvailableCpus()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#edelweissfe.numerics.parallelizationutilities.getNumberOfThreads"><code class="docutils literal notranslate"><span class="pre">getNumberOfThreads()</span></code></a></li>
@@ -2126,6 +2127,27 @@ after the other: the layout of the constraints that couple only some of their de
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="edelweissfe.numerics.parallelizationutilities.floatsOfThisThread">
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">floatsOfThisThread</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#floatsOfThisThread"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.floatsOfThisThread" title="Link to this definition"></a></dt>
+<dd><p>New float objects of the given values, which belong to the calling thread alone.</p>
+<p>A number that every thread hands to a method of every entity, e.g. the time, is one Python object all threads share,
+and a compiled (Cython) method counts a reference to each argument it is given: the threads take turns at the count
+(see the page “Parallelization” of the documentation, “What all threads share”). A chunk takes its own floats once,
+before its loop.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>*values</strong> (<em>float</em>) – The numbers all threads share.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The same numbers, as objects no other thread knows.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[float, …]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel">
 <span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">forEachSliceInParallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">work</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">length</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sliceLength</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1048576</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#forEachSliceInParallel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.forEachSliceInParallel" title="Link to this definition"></a></dt>
 <dd><p>Call <code class="docutils literal notranslate"><span class="pre">work(s)</span></code> for consecutive slices <code class="docutils literal notranslate"><span class="pre">s</span></code> that together cover <code class="docutils literal notranslate"><span class="pre">range(length)</span></code>, on the
@@ -2249,7 +2271,7 @@ This function checks if the current build of EdelweissFE supports this feature.<
 
 <dl class="py function">
 <dt class="sig sig-object py" id="edelweissfe.numerics.parallelizationutilities.mapChunksInParallel">
-<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">mapChunksInParallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">items</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">work</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chunksPerThread</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#mapChunksInParallel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">edelweissfe.numerics.parallelizationutilities.</span></span><span class="sig-name descname"><span class="pre">mapChunksInParallel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">items</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">work</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chunksPerThread</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/edelweissfe/numerics/parallelizationutilities.html#mapChunksInParallel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="Link to this definition"></a></dt>
 <dd><p>Call <code class="docutils literal notranslate"><span class="pre">work(chunk)</span></code> for consecutive chunks of <code class="docutils literal notranslate"><span class="pre">items</span></code> on the persistent thread pool, and return what the calls
 returned, in the order of the chunks.</p>
 <p>Meant for a loop over entities (the elements) whose iterations are independent: each call handles a whole chunk, so
@@ -2267,7 +2289,8 @@ the running ones are waited for.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>items</strong> – The entities, a sequence (a list, a range) or a sized iterable (a dictionary view).</p></li>
 <li><p><strong>work</strong> – Called once per chunk, with a slice of <code class="docutils literal notranslate"><span class="pre">items</span></code>; a worker must write only to what belongs to its items.</p></li>
-<li><p><strong>chunksPerThread</strong> (<em>int</em>) – How many chunks each thread is handed.</p></li>
+<li><p><strong>chunksPerThread</strong> (<em>int</em>) – How many chunks there are per thread. Many balance the load well; fewer are better where every chunk costs
+something of its own, e.g. a vector it sums into.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

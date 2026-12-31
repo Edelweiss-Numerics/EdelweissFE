@@ -226,14 +226,19 @@ for every particle:</p>
 one thread handles in one go). So it takes what is shared once, before its loop, and works in the loop with objects of
 its own:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">advance</span><span class="p">(</span><span class="n">particles</span><span class="p">):</span>
-    <span class="n">increment</span><span class="p">,</span> <span class="n">time</span><span class="p">,</span> <span class="n">dT</span> <span class="o">=</span> <span class="n">dU</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">),</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">totalTime</span><span class="p">,</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span>
+    <span class="n">increment</span> <span class="o">=</span> <span class="n">dU</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span>
+    <span class="n">time</span><span class="p">,</span> <span class="n">dT</span> <span class="o">=</span> <span class="n">floatsOfThisThread</span><span class="p">(</span><span class="n">timeStep</span><span class="o">.</span><span class="n">totalTime</span><span class="p">,</span> <span class="n">timeStep</span><span class="o">.</span><span class="n">timeIncrement</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">particle</span><span class="p">,</span> <span class="n">dofs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">particles</span><span class="p">,</span> <span class="n">locations</span><span class="o">.</span><span class="n">ofEntities</span><span class="p">(</span><span class="n">particles</span><span class="p">)):</span>
         <span class="n">particle</span><span class="o">.</span><span class="n">updatePhysicsExplicit</span><span class="p">(</span><span class="n">increment</span><span class="p">[</span><span class="n">dofs</span><span class="p">],</span> <span class="n">time</span><span class="p">,</span> <span class="n">dT</span><span class="p">)</span>
 </pre></div>
 </div>
 <ul class="simple">
 <li><p><em>Local names.</em> A variable of the enclosing function, or an attribute such as <code class="docutils literal notranslate"><span class="pre">timeStep.totalTime</span></code>, is looked up, and
-its value counted, at every use. The local variables <code class="docutils literal notranslate"><span class="pre">time</span></code> and <code class="docutils literal notranslate"><span class="pre">dT</span></code> are not.</p></li>
+its value counted, at every use. A local variable is not.</p></li>
+<li><p><em>Numbers handed on.</em> A number is an object as well, and a compiled (Cython) method counts a reference to each argument
+it is given, also to a local variable of the caller. If all threads hand on the same <code class="docutils literal notranslate"><span class="pre">timeStep.totalTime</span></code>, they
+take turns at its count.
+<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.floatsOfThisThread" title="edelweissfe.numerics.parallelizationutilities.floatsOfThisThread"><code class="xref py py-func docutils literal notranslate"><span class="pre">floatsOfThisThread()</span></code></a> makes the thread floats of its own.</p></li>
 <li><p><em>Many entries of one dictionary.</em> <a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.doflocations.DofLocations.ofEntities" title="edelweissfe.numerics.doflocations.DofLocations.ofEntities"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ofEntities()</span></code></a> looks up the
 degrees of freedom of a whole chunk in one call. The loop <code class="docutils literal notranslate"><span class="pre">for</span> <span class="pre">entity</span> <span class="pre">in</span> <span class="pre">entities:</span> <span class="pre">ofEntity[entity]</span></code> counts a
 reference to the dictionary for every entity, also where <code class="docutils literal notranslate"><span class="pre">ofEntity</span></code> is a local name: the exception to the first
@@ -243,6 +248,9 @@ all threads share. Indexing it counts references to the view only.</p></li>
 <li><p><em>Functions of a module.</em> <code class="docutils literal notranslate"><span class="pre">np.empty</span></code> is looked up in the module <code class="docutils literal notranslate"><span class="pre">np</span></code>, and counted, at every use. Methods of an
 array of the thread (<code class="docutils literal notranslate"><span class="pre">values.fill(0.0)</span></code>, <code class="docutils literal notranslate"><span class="pre">values.take(dofs)</span></code>) do not go through the module. Where a function of a
 module is needed in the loop, a local name for it, taken before the loop, avoids the lookup.</p></li>
+<li><p><em>Many writes to one shared array.</em> <code class="docutils literal notranslate"><span class="pre">reached[dofs]</span> <span class="pre">=</span> <span class="pre">True</span></code>, once per particle, counts a reference to <code class="docutils literal notranslate"><span class="pre">reached</span></code>
+every time. One assignment with the degrees of freedom of the whole chunk,
+<code class="docutils literal notranslate"><span class="pre">reached[np.concatenate(dofsOfChunk)]</span> <span class="pre">=</span> <span class="pre">True</span></code>, counts one.</p></li>
 <li><p><em>Checks of the input.</em> They belong before the loop: <code class="docutils literal notranslate"><span class="pre">isinstance</span></code> with an abstract base class (e.g. <code class="docutils literal notranslate"><span class="pre">Sequence</span></code>)
 looks the class up in a table all threads share.</p></li>
 </ul>
@@ -275,7 +283,11 @@ anew in every increment, which costs more than computing the elements.</p>
 part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
 thread soon takes longer than the particles themselves.
 <a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk" title="edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk"><code class="xref py py-func docutils literal notranslate"><span class="pre">assembleChunkByChunk()</span></code></a> sums every chunk into vectors of its own as it
-goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached.</p>
+goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached. Every chunk costs vectors
+and additions, so the loop a parallel solver hands to the model for its particles and material points
+(<code class="xref py py-meth docutils literal notranslate"><span class="pre">forEachChunk()</span></code>) cuts fewer chunks per thread than
+<a class="reference internal" href="../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel" title="edelweissfe.numerics.parallelizationutilities.mapChunksInParallel"><code class="xref py py-func docutils literal notranslate"><span class="pre">mapChunksInParallel()</span></code></a> does by itself. It does not know whether the
+work sums anything, so the loop that computes the particles gets as few.</p>
 <p>This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.</p>
 </section>

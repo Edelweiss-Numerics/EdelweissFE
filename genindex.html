@@ -452,7 +452,7 @@
         <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength.assembleLoadsAtIncrementEnd">(edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.NISTPArcLength method)</a>
 </li>
       </ul></li>
-      <li><a href="developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedDampingOfEntitiesWithOwnInertia">assembleLumpedDampingOfEntitiesWithOwnInertia() (edelweissfe.models.discretesystem.DiscreteSystem method)</a>
+      <li><a href="developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassAndDampingOfEntitiesWithOwnInertia">assembleLumpedMassAndDampingOfEntitiesWithOwnInertia() (edelweissfe.models.discretesystem.DiscreteSystem method)</a>
 </li>
       <li><a href="developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.assembleLumpedMassOfEntitiesWithOwnInertia">assembleLumpedMassOfEntitiesWithOwnInertia() (edelweissfe.models.discretesystem.DiscreteSystem method)</a>
 </li>
@@ -576,10 +576,10 @@
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.presets.blockAMG">blockAMG() (in module edelweissfe.linsolve.composition.presets)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.presets.blockAMGFieldPreconditioner">blockAMGFieldPreconditioner() (in module edelweissfe.linsolve.composition.presets)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.types.BlockAMGSchema">BlockAMGSchema (class in edelweissfe.linsolve.types)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.schurcomplement.blockLU">blockLU() (in module edelweissfe.linsolve.composition.schurcomplement)</a>
@@ -595,6 +595,8 @@
       <li><a href="analysis/stepactions.html#edelweissfe.stepactions.base.bodyloadbase.BodyLoadBase">BodyLoadBase (class in edelweissfe.stepactions.base.bodyloadbase)</a>
 </li>
       <li><a href="developer/models.html#edelweissfe.models.topologypipeline.TopologyPipeline.boundTo">boundTo() (edelweissfe.models.topologypipeline.TopologyPipeline method)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame">BoxInTheBodyFrame (class in edelweissfe.constraints.base.contactpoints)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.cornernodetwolevelcycle.CornerNodeTwoLevelCycle.build">build() (edelweissfe.linsolve.composition.cornernodetwolevelcycle.CornerNodeTwoLevelCycle method)</a>
 
@@ -1046,6 +1048,8 @@
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface">ContactPointsOnSlaveSurface (class in edelweissfe.constraints.base.contactpointsonslavesurface)</a>
 </li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.contains">contains() (edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame method)</a>
+</li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.Preconditioner.containsDirectSolver">containsDirectSolver (edelweissfe.linsolve.composition.base.Preconditioner property)</a>
 
       <ul>
@@ -1152,6 +1156,8 @@
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.createSystemMatrixAssembly">createSystemMatrixAssembly() (edelweissfe.solvers.nonlinearimplicitstatic.NIST method)</a>
 </li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints.criticalTimeStep">criticalTimeStep (edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints attribute)</a>
+</li>
       <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof.criticalTimeStep">criticalTimeStep() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateFromTheBoundOfEachDof method)</a>
 
       <ul>
@@ -1173,6 +1179,8 @@
       <li><a href="developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.criticalTimeStepOfEntitiesWithOwnInertia">criticalTimeStepOfEntitiesWithOwnInertia() (edelweissfe.models.discretesystem.DiscreteSystem method)</a>
 </li>
       <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements">CriticalTimeStepOfTheElements (class in edelweissfe.solvers.base.criticaltimestep)</a>
+</li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith">criticalTimeStepOfThePartsWith() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints static method)</a>
 </li>
       <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints">CriticalTimeStepWithThePenaltyConstraints (class in edelweissfe.solvers.base.criticaltimestep)</a>
 </li>
@@ -1198,6 +1206,8 @@
         <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.currentPointCoordinates">(edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface method)</a>
 </li>
       </ul></li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin">currentPointsWithin() (edelweissfe.constraints.base.contactpoints.ContactPoints method)</a>
+</li>
       <li><a href="developer/utils.html#edelweissfe.timesteppers.adaptivetimestepper.AdaptiveTimeStepper.currentTime">currentTime (edelweissfe.timesteppers.adaptivetimestepper.AdaptiveTimeStepper attribute)</a>
 
       <ul>
@@ -2663,12 +2673,10 @@
       <ul>
         <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimate">(edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements method)</a>
 </li>
-        <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimate">(edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints method)</a>
-</li>
       </ul></li>
       <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.estimateFromTheBoundOfEachDof">estimateFromTheBoundOfEachDof() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements method)</a>
 </li>
-      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.estimateOverTheNextIncrement">estimateOverTheNextIncrement() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints method)</a>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints">EstimateWithThePenaltyConstraints (class in edelweissfe.solvers.base.criticaltimestep)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.krylov.SolveRecord.eta">eta (edelweissfe.linsolve.composition.krylov.SolveRecord attribute)</a>
 </li>
@@ -2820,8 +2828,6 @@
       </ul></li>
       <li><a href="analysis/solvers.html#edelweissfe.stepactions.base.arclengthcontrollerbase.ArcLengthControllerBase.finishIncrement">finishIncrement() (edelweissfe.stepactions.base.arclengthcontrollerbase.ArcLengthControllerBase method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.base.Preconditioner.finishSolve">finishSolve() (edelweissfe.linsolve.composition.base.Preconditioner method)</a>
 
       <ul>
@@ -2832,6 +2838,8 @@
         <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.schurcomplement.SchurComplement.finishSolve">(edelweissfe.linsolve.composition.schurcomplement.SchurComplement method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="model/constraints.html#edelweissfe.utils.residualtangentcheck.finiteDifferenceTangent">finiteDifferenceTangent() (in module edelweissfe.utils.residualtangentcheck)</a>
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.ContactPoints.finiteElementNodes">finiteElementNodes() (edelweissfe.constraints.base.contactpoints.ContactPoints method)</a>
@@ -2855,6 +2863,8 @@
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.krylov.ResidualGapCompensation.firstPassTolerance">firstPassTolerance() (edelweissfe.linsolve.composition.krylov.ResidualGapCompensation method)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.krylov.FixedTolerance">FixedTolerance (class in edelweissfe.linsolve.composition.krylov)</a>
+</li>
+      <li><a href="developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.floatsOfThisThread">floatsOfThisThread() (in module edelweissfe.numerics.parallelizationutilities)</a>
 </li>
       <li><a href="developer/assembly.html#edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly.flush">flush() (edelweissfe.numerics.systemmatrixassembly.SystemMatrixAssembly method)</a>
 
@@ -3290,10 +3300,10 @@
 </li>
       <li><a href="analysis/modelmodifiers.html#edelweissfe.modelmodifiers.base.modelmodifierbase.ModelModifierBase.initiatesTopologyChanges">initiatesTopologyChanges (edelweissfe.modelmodifiers.base.modelmodifierbase.ModelModifierBase attribute)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/exceptions.html#edelweissfe.utils.exceptions.InputExecption">InputExecption</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.integrationWeights">integrationWeights (edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface attribute)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.ArcLengthIncrement.internalForces">internalForces (edelweissfe.solvers.nonlinearimplicitstaticparallelarclength.ArcLengthIncrement attribute)</a>
@@ -3316,6 +3326,8 @@
         <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface.interpolationOfLocatedPoint">(edelweissfe.constraints.base.contactpointsonslavesurface.ContactPointsOnSlaveSurface method)</a>
 </li>
       </ul></li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.inTheBodyFrame">inTheBodyFrame() (edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame method)</a>
+</li>
       <li><a href="model/sections.html#edelweissfe.utils.beamsections.iProfile">iProfile() (in module edelweissfe.utils.beamsections)</a>
 </li>
       <li><a href="developer/utils.html#edelweissfe.timesteppers.adaptivetimestepper.AdaptiveTimeStepper.isAtStepStart">isAtStepStart() (edelweissfe.timesteppers.adaptivetimestepper.AdaptiveTimeStepper method)</a>
@@ -3338,6 +3350,8 @@
         <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements.isDue">(edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfTheElements method)</a>
 </li>
       </ul></li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.isDueWithThePenaltyConstraints">isDueWithThePenaltyConstraints() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia method)</a>
+</li>
       <li><a href="developer/models.html#edelweissfe.models.modelchange.ModelChange.isEmpty">isEmpty (edelweissfe.models.modelchange.ModelChange property)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback.isEngaged">isEngaged (edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback attribute)</a>
@@ -3572,6 +3586,8 @@
 </li>
       <li><a href="developer/inputsystem.html#edelweissfe.config.registry.lookup">lookup() (in module edelweissfe.config.registry)</a>
 </li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.lowerTo">lowerTo() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints method)</a>
+</li>
   </ul></td>
 </tr></table>
 
@@ -3615,6 +3631,8 @@
       <li><a href="developer/models.html#edelweissfe.models.topologypipeline.TopologyPipeline.maxRounds">maxRounds (edelweissfe.models.topologypipeline.TopologyPipeline attribute)</a>
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase.mayYieldSlaveToEarlierClaim">mayYieldSlaveToEarlierClaim (edelweissfe.constraints.base.multipointconstraintbase.MultiPointConstraintBase attribute)</a>
+</li>
+      <li><a href="model/constraints.html#edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame.meetsTheBoundingBoxesOf">meetsTheBoundingBoxesOf() (edelweissfe.constraints.base.contactpoints.BoxInTheBodyFrame method)</a>
 </li>
       <li><a href="developer/utils.html#edelweissfe.numerics.csrgeneratorv2.CSRGenerator.memoryBytes">memoryBytes (edelweissfe.numerics.csrgeneratorv2.CSRGenerator attribute)</a>
 
@@ -4395,6 +4413,8 @@
 </li>
       <li><a href="developer/utils.html#edelweissfe.utils.facetcontactgeometry.FacetedSurface.patchOfFacet">patchOfFacet() (edelweissfe.utils.facetcontactgeometry.FacetedSurface method)</a>
 </li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState">PenaltyConstraintsAtAState (class in edelweissfe.solvers.base.criticaltimestep)</a>
+</li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.PenaltyLaw">PenaltyLaw (class in edelweissfe.constraints.base.penaltylaw)</a>
 </li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.penaltyLaw">penaltyLaw() (in module edelweissfe.constraints.base.penaltylaw)</a>
@@ -4655,10 +4675,10 @@
 </li>
       <li><a href="developer/models.html#edelweissfe.models.femodel.FEModel.removeElement">removeElement() (edelweissfe.models.femodel.FEModel method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/models.html#edelweissfe.models.femodel.FEModel.removeNodes">removeNodes() (edelweissfe.models.femodel.FEModel method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="model/sets.html#edelweissfe.sets.elementset.ElementSet.replaceMembers">replaceMembers() (edelweissfe.sets.elementset.ElementSet method)</a>
 
       <ul>
@@ -4784,6 +4804,10 @@
       <li><a href="developer/models.html#edelweissfe.models.modelchange.TopologyRecord.roundNumber">roundNumber (edelweissfe.models.modelchange.TopologyRecord attribute)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.base.convergencetable.ConvergenceTable.row">row() (edelweissfe.solvers.base.convergencetable.ConvergenceTable method)</a>
+</li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints.rowSums">rowSums (edelweissfe.solvers.base.criticaltimestep.EstimateWithThePenaltyConstraints attribute)</a>
+</li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState.rowSums">rowSums() (edelweissfe.solvers.base.criticaltimestep.PenaltyConstraintsAtAState method)</a>
 </li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.views.runStatistics">runStatistics() (in module edelweissfe.linsolve.composition.views)</a>
 </li>
@@ -5243,6 +5267,8 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="developer/solverbase.html#edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase.tableHeaderWritten">tableHeaderWritten (edelweissfe.solvers.base.nonlinearsolverbase.NonlinearSolverBase attribute)</a>
 </li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints.take">take() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepWithThePenaltyConstraints method)</a>
+</li>
       <li><a href="model/constraints.html#edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw.tangentialSprings">tangentialSprings() (edelweissfe.constraints.base.penaltylaw.CoulombFrictionPenaltyLaw method)</a>
 </li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback.tangentOfFirstIteration">tangentOfFirstIteration (edelweissfe.solvers.nonlinearimplicitstatic.QuasiNewtonFallback attribute)</a>
@@ -5283,10 +5309,10 @@
       </ul></li>
       <li><a href="analysis/solvers.html#edelweissfe.solvers.nonlinearimplicitstatic.NIST.timeStepOfIncrementBeforeLast">timeStepOfIncrementBeforeLast (edelweissfe.solvers.nonlinearimplicitstatic.NIST attribute)</a>
 </li>
-      <li><a href="developer/utils.html#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase">TimeStepperBase (class in edelweissfe.timesteppers.base.timestepperbase)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="developer/utils.html#edelweissfe.timesteppers.base.timestepperbase.TimeStepperBase">TimeStepperBase (class in edelweissfe.timesteppers.base.timestepperbase)</a>
+</li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.twolevelcycle.TwoLevelCycle.timings">timings() (edelweissfe.linsolve.composition.twolevelcycle.TwoLevelCycle method)</a>
 </li>
       <li><a href="developer/dofnumbering.html#edelweissfe.numerics.scatterdofvector.ScatterDofVector.toDofVector">toDofVector() (edelweissfe.numerics.scatterdofvector.ScatterDofVector method)</a>
@@ -5467,6 +5493,10 @@
 <h2 id="W">W</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsForTheNextEstimate">weightsForTheNextEstimate() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate method)</a>
+</li>
+      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsOfTheRows">weightsOfTheRows (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate property)</a>
+</li>
       <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.schurcomplement.Window">Window (class in edelweissfe.linsolve.composition.schurcomplement)</a>
 </li>
       <li><a href="developer/assembly.html#edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation.withCondensedPattern">withCondensedPattern() (edelweissfe.numerics.mpctransformation.MultiPointConstraintTransformation method)</a>
@@ -5487,8 +5517,6 @@
         <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.krylov.KrylovSolver.withRebuildReasons">(edelweissfe.linsolve.composition.krylov.KrylovSolver method)</a>
 </li>
       </ul></li>
-      <li><a href="theory/criticaltimestep.html#edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia.withThePenaltyConstraints">withThePenaltyConstraints() (edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia method)</a>
-</li>
       <li><a href="output/outputmanagers.html#edelweissfe.utils.checkpoint.writeCheckpoint">writeCheckpoint() (in module edelweissfe.utils.checkpoint)</a>
 </li>
       <li><a href="developer/dofnumbering.html#edelweissfe.numerics.dofnumbering.DofNumbering.writeDofVectorToNodeField">writeDofVectorToNodeField() (edelweissfe.numerics.dofnumbering.DofNumbering method)</a>
@@ -5497,10 +5525,10 @@
 </li>
       <li><a href="developer/models.html#edelweissfe.models.discretesystem.DiscreteSystem.writeEntryOfNodeField">writeEntryOfNodeField() (edelweissfe.models.discretesystem.DiscreteSystem method)</a>
 </li>
-      <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.views.writeHtml">writeHtml() (in module edelweissfe.linsolve.composition.views)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="developer/linsolveapi.html#edelweissfe.linsolve.composition.views.writeHtml">writeHtml() (in module edelweissfe.linsolve.composition.views)</a>
+</li>
       <li><a href="output/fieldoutput.html#edelweissfe.utils.fieldoutput._FieldOutputBase.writeLastResult">writeLastResult() (edelweissfe.utils.fieldoutput._FieldOutputBase method)</a>
 </li>
       <li><a href="developer/dofnumbering.html#edelweissfe.numerics.dofnumbering.DofNumbering.writeNodeFieldToDofVector">writeNodeFieldToDofVector() (edelweissfe.numerics.dofnumbering.DofNumbering method)</a>

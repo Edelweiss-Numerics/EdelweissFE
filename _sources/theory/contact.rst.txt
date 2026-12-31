@@ -863,10 +863,10 @@ thickness of the section in a plane model, the circumference :math:`2 \pi r` in 
 
 What a constraint needs from its slave side is the same for both, and is written down once, as
 :class:`~edelweissfe.constraints.base.contactpoints.ContactPoints`: the current coordinates of all points, for the
-contact search; the *located* points, the paired ones, which name the nodes they act on and so become the slave part
-of the constraint's block; and, for the located points, where they are, the residual contribution of their forces,
-and their interpolation vectors for the tangent and for the bound of the stiffness in the critical time step
-(:doc:`criticaltimestep`). The contact with a deformable master surface,
+contact search, or of those in a box around a rigid body; the *located* points, the paired ones, which name the
+nodes they act on and so become the slave part of the constraint's block; and, for the located points, where they
+are, the residual contribution of their forces, and their interpolation vectors for the tangent and for the bound of
+the stiffness in the critical time step (:doc:`criticaltimestep`). The contact with a deformable master surface,
 :mod:`~edelweissfe.constraints.surfacetodeformablesurfacepenalty` (:ref:`contact-one-constraint`), and the contact
 with a discrete rigid body, :mod:`~edelweissfe.constraints.surfacetodiscreterigidbodypenalty`
 (:ref:`integrated-contact-rigid-body`), are written against it, each once for both kinds.
@@ -1508,8 +1508,8 @@ damping, are rates: they add to the rates of the particles' field block, and at 
 elements, whose estimate holds no rate of a first-order field (Marmot's elements do not bound it), they are bounded
 alone, :math:`\Delta t \le 2/\max_i r_i` (:doc:`/theory/criticaltimestep`, "A penalty on a field integrated by
 forward Euler"). The tie of a first-order nonlocal field is thus in the critical time step on both sides. Under
-``carry-critical-time-step-weights`` the weights of a field a constraint acts on stay constant per field, so a tied
-nonlocal field keeps them, as the displacement does.
+``carry-critical-time-step-weights`` the rows of a constraint are taken with the weights of the particles' estimate,
+those of a tied nonlocal field as those of the displacement.
 The springs of the field store no mechanical energy: the energy, the forces and the tractions the tie reports are
 those of its displacement springs.
 
@@ -1835,7 +1835,13 @@ outward body-frame normal :math:`\boldsymbol{N}_p` and its plane offset
 :math:`d_p = \boldsymbol{N}_p \cdot (\boldsymbol{Y}_t - \boldsymbol{X}_{RP})` (:math:`\boldsymbol{Y}_t`
 a vertex of the triangle). The point then sees the triangle's plane, moving rigidly with the body. The points
 with a triangle -- within ``searchDistance`` of the rigid surface, or all without one -- are *located* in the
-block; the others take no part until a later search finds them within reach.
+block; the others take no part until a later search finds them within reach. A body often touches a small part of a
+large slave surface, e.g. a projectile a slab. So the search looks only at the points in the bounding box of the body,
+widened by ``searchDistance``
+(:meth:`~edelweissfe.constraints.base.contactpoints.ContactPoints.currentPointsWithin`), and only the points with a
+triangle are kept. Whether a point is in the box is asked for every point of a surface of finite elements, but only for
+the points of the particles near the body on a surface of particles; the search itself, and what is kept, follow the
+number of points near the body, not the size of the surface.
 The rigid surface must be closed and free of zero-area triangles, so that the outward normals are
 defined; both are checked when the constraint is created.
 

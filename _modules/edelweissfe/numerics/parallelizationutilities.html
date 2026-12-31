@@ -451,7 +451,7 @@
 
 <div class="viewcode-block" id="mapChunksInParallel">
 <a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.mapChunksInParallel">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">mapChunksInParallel</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">work</span><span class="p">,</span> <span class="n">chunksPerThread</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">4</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mapChunksInParallel</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">work</span><span class="p">,</span> <span class="n">chunksPerThread</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">16</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Call ``work(chunk)`` for consecutive chunks of ``items`` on the persistent thread pool, and return what the calls</span>
 <span class="sd">    returned, in the order of the chunks.</span>
 
@@ -475,7 +475,8 @@
 <span class="sd">    work</span>
 <span class="sd">        Called once per chunk, with a slice of ``items``; a worker must write only to what belongs to its items.</span>
 <span class="sd">    chunksPerThread</span>
-<span class="sd">        How many chunks each thread is handed.</span>
+<span class="sd">        How many chunks there are per thread. Many balance the load well; fewer are better where every chunk costs</span>
+<span class="sd">        something of its own, e.g. a vector it sums into.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -566,6 +567,32 @@
         <span class="n">_raiseTheFirstFailure</span><span class="p">(</span><span class="n">failures</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">results</span></div>
+
+
+
+<div class="viewcode-block" id="floatsOfThisThread">
+<a class="viewcode-back" href="../../../developer/dofnumbering.html#edelweissfe.numerics.parallelizationutilities.floatsOfThisThread">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">floatsOfThisThread</span><span class="p">(</span><span class="o">*</span><span class="n">values</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""New float objects of the given values, which belong to the calling thread alone.</span>
+
+<span class="sd">    A number that every thread hands to a method of every entity, e.g. the time, is one Python object all threads share,</span>
+<span class="sd">    and a compiled (Cython) method counts a reference to each argument it is given: the threads take turns at the count</span>
+<span class="sd">    (see the page "Parallelization" of the documentation, "What all threads share"). A chunk takes its own floats once,</span>
+<span class="sd">    before its loop.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    *values</span>
+<span class="sd">        The numbers all threads share.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    tuple[float, ...]</span>
+<span class="sd">        The same numbers, as objects no other thread knows.</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># The result of an operation is a new object; float(value) would return the shared one, if it is a float already.</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">value</span> <span class="o">*</span> <span class="mf">1.0</span> <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">values</span><span class="p">)</span></div>
 
 
 
