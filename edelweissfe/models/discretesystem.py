@@ -450,7 +450,7 @@ class DiscreteSystem:
         (:meth:`advanceEntitiesWithOwnInertia`), the model reconnects them after every increment, and they return their
         force, their lumped mass and their lumped momentum on the nodes they couple then
         (:meth:`assembleInternalForceOfEntitiesWithOwnInertia`,
-        :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, :meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`,
+        :meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`,
         :meth:`assembleLumpedMomentumOfEntitiesWithOwnInertia`,
         :meth:`criticalTimeStepOfEntitiesWithOwnInertia`). The nodes they couple carry no total solution: their
         values are the coefficients of one increment, and no element assembles a mass there (see
@@ -494,10 +494,9 @@ class DiscreteSystem:
     ) -> DofVector | None:
         """The internal force of the entities that carry their own inertia (:attr:`entitiesWithOwnInertia`), their
         residual contribution at the state they accepted, at the nodes they couple now: what ``NED`` evaluates after
-        every increment, once the model has reconnected them, with their lumped mass
-        (:meth:`assembleLumpedMassOfEntitiesWithOwnInertia`), their lumped damping
-        (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled system
-        (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
+        every increment, once the model has reconnected them, with their lumped mass and damping
+        (:meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia`) and the critical time step of their assembled
+        system (:meth:`criticalTimeStepOfEntitiesWithOwnInertia`).
 
         A finite element model has no such entity: None.
 
@@ -536,14 +535,15 @@ class DiscreteSystem:
 
         return None
 
-    def assembleLumpedDampingOfEntitiesWithOwnInertia(
+    def assembleLumpedMassAndDampingOfEntitiesWithOwnInertia(
         self, forEachChunk: Callable[[list, Callable], list]
-    ) -> DofVector | None:
-        """The lumped (diagonal) damping, at the nodes they couple, of the entities that carry their own inertia
-        (:attr:`entitiesWithOwnInertia`): the coefficient of each field's first time derivative, as
-        :meth:`assembleLumpedMassOfEntitiesWithOwnInertia` gives the one of the second, e.g. the nonlocal viscosity of a
-        gradient-enhanced particle. ``NED`` takes it in every increment with the mass: a field with a damping alone is
-        integrated by forward Euler, and the damping damps a field with an inertia.
+    ) -> tuple[DofVector, DofVector] | None:
+        """The lumped (diagonal) mass and damping, at the nodes they couple, of the entities that carry their own
+        inertia (:attr:`entitiesWithOwnInertia`): the mass of :meth:`assembleLumpedMassOfEntitiesWithOwnInertia`, the
+        coefficient of each field's second time derivative, and the damping, the coefficient of its first one, e.g. the
+        nonlocal viscosity of a gradient-enhanced particle. ``NED`` takes both in every increment, so they are assembled
+        in one loop over the entities: a field with a damping alone is integrated by forward Euler, and the damping
+        damps a field with an inertia.
 
         A finite element model has no such entity: None.
 
@@ -554,8 +554,9 @@ class DiscreteSystem:
 
         Returns
         -------
-        DofVector | None
-            The lumped damping, one value per degree of freedom; None if the model has no such entity.
+        tuple[DofVector, DofVector] | None
+            The lumped mass and the lumped damping, one value per degree of freedom; None if the model has no such
+            entity.
         """
 
         return None
@@ -565,7 +566,7 @@ class DiscreteSystem:
         lumpedMass: DofVector,
         lumpedDamping: DofVector,
         forEachChunk: Callable[[list, Callable], list],
-        weightsOfTheEstimate: np.ndarray | None = None,
+        carriedWeights: np.ndarray | None = None,
     ) -> "CriticalTimeStepEstimateOfTheDofs | None":
         """An estimate of the critical time step of the explicit scheme for the entities that carry their own inertia
         (:attr:`entitiesWithOwnInertia`) at their current configuration, a lower bound of it. A property of their
@@ -580,9 +581,12 @@ class DiscreteSystem:
         (\\boldsymbol{A}\\boldsymbol{w})_i / w_i`, which holds for every positive weight vector :math:`\\boldsymbol{w}`
         and is exact for the Perron vector. ``NED`` may carry the weights from one estimate to the next
         (``carry-critical-time-step-weights``): each estimate then takes the weights the last one left, and leaves
-        :math:`\\boldsymbol{A}\\boldsymbol{w}` for the next, one step of the power iteration per estimate. Weights of
-        zero start the iteration anew, from the estimate's own start weights. Whatever its weights, the estimate takes
-        the row sums of the penalty constraints as they are
+        :math:`\\boldsymbol{A}\\boldsymbol{w}` for the next
+        (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsForTheNextEstimate`), one
+        step of the power iteration per estimate. Weights of zero start the iteration anew, from the estimate's own
+        start weights. An estimate that takes its rows with weights says so
+        (:attr:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimate.weightsOfTheRows`): the row sums of
+        the penalty constraints it is given are then taken with the same weights
         (:meth:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepEstimateOfTheDofs.criticalTimeStep`).
 
         A finite element model has no such entity: None.
@@ -591,15 +595,15 @@ class DiscreteSystem:
         ----------
         lumpedMass
             The lumped mass of the entities at their current configuration, as
-            :meth:`assembleLumpedMassOfEntitiesWithOwnInertia` returns it: the solver has just assembled it.
+            :meth:`assembleLumpedMassAndDampingOfEntitiesWithOwnInertia` returns it: the solver has just assembled it.
         lumpedDamping
-            Their lumped damping, likewise (:meth:`assembleLumpedDampingOfEntitiesWithOwnInertia`).
+            Their lumped damping, likewise.
         forEachChunk
             The solver's loop over chunks of independent entities, see :meth:`updateMaterialPoints`.
-        weightsOfTheEstimate
-            The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet;
-            replaced in place by the weights for the next estimate. None for the estimate with its own start weights
-            alone.
+        carriedWeights
+            The weights the last estimate left, a vector of the numbering, zero where a degree of freedom has none yet.
+            All zero: the estimate starts from weights constant per field; only the solver decides when. None for the
+            estimate with its own start weights alone.
 
         Returns
         -------

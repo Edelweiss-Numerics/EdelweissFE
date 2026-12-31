@@ -31,7 +31,7 @@ soft spring that hits a stiff rigid wall in every swing, beside a second mass at
 While the contact is open, the critical time step is the one of the stiffer spring, and the time increment is raised to
 it; while it is closed, the one of the wall, shorter. The time increment drops before the mass reaches the wall, not
 half an increment late: the contact is bounded over the states the next increment can reach as well
-(:meth:`~edelweissfe.solvers.nonlinearexplicitdynamic.NED._estimateThePenaltyConstraintsOverTheNextIncrement`), and
+(:meth:`~edelweissfe.solvers.nonlinearexplicitdynamic.NED._criticalTimeStepOverTheNextIncrement`), and
 the mass, whose gap is at most what it approaches the wall by in it with its velocity and its acceleration, has its
 spring in the bound before it closes: the wall is bounded from its tangent, in the corners of those states. So:
 
@@ -237,7 +237,7 @@ def test_without_the_bound_over_the_next_increment_the_mass_reaches_the_wall_in_
     """The control: the contact bounded at the state after an increment only, as without ``follow-critical-time-step``,
     while the increment is raised to the open one."""
 
-    monkeypatch.setattr(NED, "_estimateThePenaltyConstraintsOverTheNextIncrement", lambda *args: None)
+    monkeypatch.setattr(NED, "_criticalTimeStepOverTheNextIncrement", lambda *args: np.inf)
     timeIncrement, x, energy = run(STEP_LENGTH)
 
     reachesTheWall = (x[1:] > WALL) & (x[:-1] <= WALL)
@@ -253,7 +253,7 @@ def test_lowered_only_the_constraints_are_bounded_at_the_state_alone(monkeypatch
     def refused(*args):
         raise AssertionError("bounded over the next increment")
 
-    monkeypatch.setattr(NED, "_estimateThePenaltyConstraintsOverTheNextIncrement", refused)
+    monkeypatch.setattr(NED, "_criticalTimeStepOverTheNextIncrement", refused)
     timeIncrement, _, _ = run(STEP_LENGTH, follow=False)
     # lowered once, for good, when the mass first reaches the wall
     np.testing.assert_allclose(timeIncrement[-20:-1], CLOSED_INCREMENT, rtol=1e-12)

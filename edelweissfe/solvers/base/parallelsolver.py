@@ -80,4 +80,8 @@ class ParallelSolver:
             What ``work`` returned for each chunk, in the order of the entities.
         """
 
-        return mapChunksInParallel(entities, work)
+        # Fewer chunks than mapChunksInParallel cuts by itself: an assembly
+        # (:func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk`) sums every chunk into vectors of its
+        # own, which it adds at the end. What ``work`` does is not known here, so a loop that sums nothing, e.g. the
+        # one that computes the particles, gets as few.
+        return mapChunksInParallel(entities, work, chunksPerThread=4)

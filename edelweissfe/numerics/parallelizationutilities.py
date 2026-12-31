@@ -287,7 +287,7 @@ def mapTasksInParallel(work, tasks, numThreads: int) -> list:
     return results
 
 
-def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
+def mapChunksInParallel(items, work, chunksPerThread: int = 16) -> list:
     """Call ``work(chunk)`` for consecutive chunks of ``items`` on the persistent thread pool, and return what the calls
     returned, in the order of the chunks.
 
@@ -311,7 +311,8 @@ def mapChunksInParallel(items, work, chunksPerThread: int = 4) -> list:
     work
         Called once per chunk, with a slice of ``items``; a worker must write only to what belongs to its items.
     chunksPerThread
-        How many chunks each thread is handed.
+        How many chunks there are per thread. Many balance the load well; fewer are better where every chunk costs
+        something of its own, e.g. a vector it sums into.
 
     Returns
     -------
@@ -399,6 +400,29 @@ def mapChunksOnWorkers(items, work, numberOfWorkers: int, chunksPerWorker: int =
         _raiseTheFirstFailure(failures)
 
     return results
+
+
+def floatsOfThisThread(*values: float) -> tuple[float, ...]:
+    """New float objects of the given values, which belong to the calling thread alone.
+
+    A number that every thread hands to a method of every entity, e.g. the time, is one Python object all threads share,
+    and a compiled (Cython) method counts a reference to each argument it is given: the threads take turns at the count
+    (see the page "Parallelization" of the documentation, "What all threads share"). A chunk takes its own floats once,
+    before its loop.
+
+    Parameters
+    ----------
+    *values
+        The numbers all threads share.
+
+    Returns
+    -------
+    tuple[float, ...]
+        The same numbers, as objects no other thread knows.
+    """
+
+    # The result of an operation is a new object; float(value) would return the shared one, if it is a float already.
+    return tuple(value * 1.0 for value in values)
 
 
 def forEachSliceInParallel(work, length: int, sliceLength: int = 1 << 20) -> list:

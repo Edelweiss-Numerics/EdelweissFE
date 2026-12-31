@@ -99,12 +99,17 @@ its own:
 .. code-block:: python
 
     def advance(particles):
-        increment, time, dT = dU.view(np.ndarray), timeStep.totalTime, timeStep.timeIncrement
+        increment = dU.view(np.ndarray)
+        time, dT = floatsOfThisThread(timeStep.totalTime, timeStep.timeIncrement)
         for particle, dofs in zip(particles, locations.ofEntities(particles)):
             particle.updatePhysicsExplicit(increment[dofs], time, dT)
 
 - *Local names.* A variable of the enclosing function, or an attribute such as ``timeStep.totalTime``, is looked up, and
-  its value counted, at every use. The local variables ``time`` and ``dT`` are not.
+  its value counted, at every use. A local variable is not.
+- *Numbers handed on.* A number is an object as well, and a compiled (Cython) method counts a reference to each argument
+  it is given, also to a local variable of the caller. If all threads hand on the same ``timeStep.totalTime``, they
+  take turns at its count.
+  :func:`~edelweissfe.numerics.parallelizationutilities.floatsOfThisThread` makes the thread floats of its own.
 - *Many entries of one dictionary.* :meth:`~edelweissfe.numerics.doflocations.DofLocations.ofEntities` looks up the
   degrees of freedom of a whole chunk in one call. The loop ``for entity in entities: ofEntity[entity]`` counts a
   reference to the dictionary for every entity, also where ``ofEntity`` is a local name: the exception to the first
@@ -114,6 +119,9 @@ its own:
 - *Functions of a module.* ``np.empty`` is looked up in the module ``np``, and counted, at every use. Methods of an
   array of the thread (``values.fill(0.0)``, ``values.take(dofs)``) do not go through the module. Where a function of a
   module is needed in the loop, a local name for it, taken before the loop, avoids the lookup.
+- *Many writes to one shared array.* ``reached[dofs] = True``, once per particle, counts a reference to ``reached``
+  every time. One assignment with the degrees of freedom of the whole chunk,
+  ``reached[np.concatenate(dofsOfChunk)] = True``, counts one.
 - *Checks of the input.* They belong before the loop: ``isinstance`` with an abstract base class (e.g. ``Sequence``)
   looks the class up in a table all threads share.
 
@@ -149,7 +157,11 @@ The particles of a meshfree model need another scheme. A particle in 3D couples 
 part for every particle holds a hundred times the numbers of the vector it is summed into, and summing it up in one
 thread soon takes longer than the particles themselves.
 :func:`~edelweissfe.numerics.chunkwiseassembly.assembleChunkByChunk` sums every chunk into vectors of its own as it
-goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached.
+goes, and adds these at the end, in parallel, only the parts of the vectors the chunk reached. Every chunk costs vectors
+and additions, so the loop a parallel solver hands to the model for its particles and material points
+(:meth:`~edelweissfe.solvers.base.parallelsolver.ParallelSolver.forEachChunk`) cuts fewer chunks per thread than
+:func:`~edelweissfe.numerics.parallelizationutilities.mapChunksInParallel` does by itself. It does not know whether the
+work sums anything, so the loop that computes the particles gets as few.
 
 This is worth keeping in mind when adding a parallel loop of your own: prefer giving each task its
 own buffer and merging once, over having every task write into one shared object as it goes.

@@ -183,16 +183,14 @@ def _run(tmp_path, monkeypatch, deck: str) -> list[Increment]:
     solveIncrement = NED.solveIncrement
 
     def estimateAt(solver, U, dU, timeStep) -> float:
-        estimate = CriticalTimeStepWithThePenaltyConstraints()
-        estimate.estimate(
+        return CriticalTimeStepWithThePenaltyConstraints.criticalTimeStepOfThePartsWith(
+            solver._penaltyConstraintsAt(U, dU, timeStep).rowSums(None),
             solver.system,
-            solver._rowSumsOfThePenaltyConstraints(U, dU, timeStep),
             solver._criticalTimeStepOfTheElements,
-            solver._criticalTimeStepOfTheEntities,
+            None,
             solver._secondOrderMask,
             solver.mpcTransformation,
         )
-        return estimate.value
 
     def recordingSolveIncrement(self, U_n, dU, V, netForce, internalForce, stepActions, model, timeStep, *args):
         if not ofTheLastForce:

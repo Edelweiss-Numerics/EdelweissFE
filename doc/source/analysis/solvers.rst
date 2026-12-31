@@ -479,10 +479,14 @@ estimate over the time increment in use may be used up (option ``critical-time-s
 :doc:`/theory/criticaltimestep`). A penalty constraint on the particles -- a support, the contact with a projectile --
 adds its stiffness to their rows in every increment. With ``carry-critical-time-step-weights``, every estimate starts
 from the weights the last one left and refines them by one step of the power iteration, which tightens it over a few
-estimates at no extra cost; an estimate below the one the weights started from starts them anew, so an increment that
-is lowered only never falls below the smallest estimate without them (see "Entities that carry their own inertia"
-above). With ``project-velocity-every-increment``, the velocity of the particles' nodes is projected from their momentum
-in every increment.
+estimates in the pass over the particles the estimate takes anyway; the rows of the penalty constraints are taken with
+these weights and take part in the step. Where the weights no longer suit the configuration, they start anew
+(:class:`~edelweissfe.solvers.base.criticaltimestep.CriticalTimeStepOfEntitiesWithOwnInertia`, "Carried weights"). An
+increment that is lowered only never falls below the smallest estimate from weights constant per field. An increment
+that follows the critical time step can fall below the one without the option: where a contact closes and opens often,
+the weights start anew just as often, and a run can need more increments. With
+``project-velocity-every-increment``, the velocity of the particles' nodes is projected from their momentum in every
+increment.
 
 .. _ned-time-increment-lowered-or-followed:
 

@@ -100,6 +100,7 @@ a slave surface (:mod:`~edelweissfe.constraints.base.contactpointsatslavenodes`)
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -270,11 +271,94 @@ def dofsOfNodes(nodes: np.ndarray, nComponents: int) -> np.ndarray:
     return (np.asarray(nodes)[:, None] * nComponents + np.arange(nComponents)).ravel()
 
 
+@dataclass(frozen=True, eq=False)
+class BoxInTheBodyFrame:
+    """A box fixed to a rigid body, with its edges along the axes of the frame of the body: the region around the body
+    in which a contact search looks for contact points (:meth:`ContactPoints.currentPointsWithin`).
+
+    The frame of the body is its reference configuration: a point :math:`\\boldsymbol{x}` that moves with the body was
+    at :math:`\\boldsymbol{X}_{RP} + \\boldsymbol{R}^T (\\boldsymbol{x} - \\boldsymbol{x}_{RP})`.
+
+    Parameters
+    ----------
+    lowest
+        The lower corner of the box in the frame of the body; ``-inf`` where it has no bound.
+    highest
+        The upper corner; ``inf`` where it has no bound.
+    referencePosition
+        The reference position :math:`\\boldsymbol{X}_{RP}` of the reference point of the body.
+    currentPosition
+        Its current position :math:`\\boldsymbol{x}_{RP}`.
+    rotationMatrix
+        The rotation :math:`\\boldsymbol{R}` of the body.
+    """
+
+    lowest: np.ndarray
+    highest: np.ndarray
+    referencePosition: np.ndarray
+    currentPosition: np.ndarray
+    rotationMatrix: np.ndarray
+
+    def inTheBodyFrame(self, points: np.ndarray) -> np.ndarray:
+        """Pull points back into the frame of the body.
+
+        Parameters
+        ----------
+        points
+            Their current coordinates, of shape (..., 3).
+
+        Returns
+        -------
+        numpy.ndarray
+            Their coordinates in the frame of the body, of the same shape.
+        """
+
+        # for row vectors, (x - x_RP) @ R computes R^T (x - x_RP)
+        return self.referencePosition + (points - self.currentPosition) @ self.rotationMatrix
+
+    def contains(self, points: np.ndarray) -> np.ndarray:
+        """Whether each point is in the box.
+
+        Parameters
+        ----------
+        points
+            Their current coordinates, (nPoints, 3).
+
+        Returns
+        -------
+        numpy.ndarray
+            One truth value per point.
+        """
+
+        points = self.inTheBodyFrame(points)
+        return np.all((points >= self.lowest) & (points <= self.highest), axis=1)
+
+    def meetsTheBoundingBoxesOf(self, groups: np.ndarray) -> np.ndarray:
+        """Whether the box and the bounding box of each group of points, along the axes of the frame of the body, have a
+        point in common. False means that no point of the convex hull of the group is in the box, e.g. no point on a
+        particle with these vertices.
+
+        Parameters
+        ----------
+        groups
+            The current coordinates of the points, (nGroups, points per group, 3).
+
+        Returns
+        -------
+        numpy.ndarray
+            One truth value per group.
+        """
+
+        points = self.inTheBodyFrame(groups)
+        return np.all((points.max(axis=1) >= self.lowest) & (points.min(axis=1) <= self.highest), axis=1)
+
+
 class ContactPoints(ABC):
     """The contact points of the slave side of a contact constraint.
 
     A constraint uses them so. In every update of the connectivity, it asks for the current coordinates of all points
-    (:meth:`currentPointCoordinates`), pairs those within reach with the master surface, and then *locates* the paired
+    (:meth:`currentPointCoordinates`), or of those near a rigid body only (:meth:`currentPointsWithin`), pairs those
+    within reach with the master surface, and then *locates* the paired
     ones (:meth:`locatePoints`): they name the nodes they act on, which become the slave part of the constraint's
     block. Within the increment the constraint evaluates the located points only: where they are, from their origins
     (:meth:`originsOfLocatedPoints`) and their displacements (:meth:`changesFromTheOriginsOfLocatedPoints`), the
@@ -323,6 +407,28 @@ class ContactPoints(ABC):
         numpy.ndarray
             The coordinates, of shape (nPoints, nDim).
         """
+
+    def currentPointsWithin(self, box: BoxInTheBodyFrame, model: FEModel) -> tuple[np.ndarray, np.ndarray]:
+        """The contact points in a box around a rigid body, for the contact search. A search looks at few of the points
+        if the body touches a small part of the slave surface. A kind of points that can tell from the entities they
+        belong to that none of their points is in the box overrides this, and does not compute the others.
+
+        Parameters
+        ----------
+        box
+            The box.
+        model
+            The model.
+
+        Returns
+        -------
+        tuple[numpy.ndarray, numpy.ndarray]
+            The indices of the points in the box, ascending, and their current coordinates, (number of them, nDim).
+        """
+
+        coordinates = self.currentPointCoordinates(model)
+        points = np.flatnonzero(box.contains(coordinates))
+        return points, coordinates[points]
 
     @abstractmethod
     def locatePoints(self, points: np.ndarray) -> list:

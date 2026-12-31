@@ -341,19 +341,23 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
         for gap in (5.0, 1.2):
             model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=-gap)
             constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=1.0)
-            np.testing.assert_array_equal(constraint._frozenBodyNormals, 0.0)
+            np.testing.assert_array_equal(constraint._frozenProjection()["bodyNormals"], 0.0)
             self.assertEqual(constraint.nDof, 6, "a point out of reach takes no part, only the RP is left")
             self._forces(constraint, np.zeros(constraint.nDof))
             np.testing.assert_array_equal(constraint.getGaps(), 0.0)
 
         model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=1.5)
         constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=1.0)
-        self.assertTrue(np.all(constraint._frozenBodyNormals[:, 1] < 0.5), "the top face lies 1.5 above the points")
+        self.assertTrue(
+            np.all(constraint._frozenProjection()["bodyNormals"][:, 1] < 0.5), "the top face lies 1.5 above the points"
+        )
 
     def test_without_search_distance_every_point_is_assigned(self):
         model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=-5.0)
         constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=None)
-        np.testing.assert_array_equal(constraint._frozenBodyNormals, [[0.0, 1.0, 0.0]] * constraint.nPoints)
+        np.testing.assert_array_equal(
+            constraint._frozenProjection()["bodyNormals"], [[0.0, 1.0, 0.0]] * constraint.nPoints
+        )
         self._forces(constraint, np.zeros(constraint.nDof))
         np.testing.assert_allclose(constraint.getGaps(), 5.0, rtol=1e-6)
 
@@ -368,7 +372,7 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
                 for searchDistance in (None, 0.5):
                     constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=searchDistance)
                     assigned[threads, searchDistance] = np.column_stack(
-                        [constraint._frozenBodyNormals, constraint._frozenPlaneOffsets]
+                        [constraint._frozenProjection()["bodyNormals"], constraint._frozenProjection()["planeOffsets"]]
                     )
         distance = np.maximum(constraint.slave.currentPointCoordinates(model)[:, 0] - 1.0, 0.0)
         inReach = np.hypot(distance, 0.01) <= 0.5
@@ -377,6 +381,45 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
             np.testing.assert_array_equal(assigned[threads, None], assigned["1", None])
             np.testing.assert_array_equal(assigned[threads, 0.5][inReach], assigned["1", None][inReach])
             np.testing.assert_array_equal(assigned[threads, 0.5][~inReach], 0.0)
+
+    def test_a_point_that_lost_its_triangle_has_no_gap_and_no_force(self):
+        """The body moves out of reach: the points that lose their triangle report neither the gap nor the pressure of
+        the last evaluation in which they had one."""
+
+        model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=0.01)
+        constraint = self._constraint(model, slaveSurface, rigidBody)
+        self._forces(constraint, np.zeros(constraint.nDof))
+        self.assertTrue(np.all(constraint.getGaps() < 0.0) and np.all(constraint.getNormalPressures() > 0.0))
+
+        displacement = model.nodeFields["displacement"]
+        displacement["U"][displacement.indexOfNode(rigidBody.rpNode)] = [0.0, -5.0, 0.0]
+        constraint.updateConnectivity(model)
+
+        self.assertEqual(constraint.nDof, 6)
+        np.testing.assert_array_equal(constraint.getGaps(), 0.0)
+        np.testing.assert_array_equal(constraint.getNormalPressures(), 0.0)
+
+    def test_a_checkpoint_continues_the_assignment(self):
+        """The frozen assignment of some of the points, written to a checkpoint and read by a new constraint, gives the
+        same forces."""
+
+        model, slaveSurface, rigidBody = self._blockOnRigidSupport(penetration=0.01, supportXMax=1.0)
+        constraint = self._constraint(model, slaveSurface, rigidBody, searchDistance=0.3)
+        self.assertTrue(0 < len(constraint._locatedPoints) < constraint.nPoints)
+
+        # another constraint, whose own search finds no point: the body is far away
+        restored = self._constraint(model, slaveSurface, rigidBody, searchDistance=0.3)
+        displacement = model.nodeFields["displacement"]
+        displacement["U"][displacement.indexOfNode(rigidBody.rpNode)] = [0.0, -5.0, 0.0]
+        restored.updateConnectivity(model)
+        self.assertEqual(len(restored._locatedPoints), 0)
+
+        # the checkpoint gives it the assignment of the first one
+        restored.setRestartData(constraint.getRestartData())
+
+        U = np.zeros(constraint.nDof)
+        np.testing.assert_array_equal(self._forces(restored, U), self._forces(constraint, U))
+        np.testing.assert_array_equal(restored.getGaps(), constraint.getGaps())
 
     def test_overhanging_points_are_not_supported_by_an_extended_plane(self):
         """A cube overhanging the support's edge at x = 1, slightly above it: beyond the edge, the top
@@ -391,7 +434,7 @@ class TestSurfaceToDiscreteRigidBodyContact(unittest.TestCase):
             pointX = constraint.slave.currentPointCoordinates(model)[:, 0]
             overhanging = pointX > 1.0 + 1e-6
             self.assertTrue(overhanging.any() and (~overhanging).any())
-            np.testing.assert_allclose(constraint._frozenBodyNormals[overhanging, 0], 1.0, atol=1e-6)
+            np.testing.assert_allclose(constraint._frozenProjection()["bodyNormals"][overhanging, 0], 1.0, atol=1e-6)
 
             U = np.zeros(constraint.nDof)
             U[1 : constraint.nSlaveDof : 3] = -0.03
