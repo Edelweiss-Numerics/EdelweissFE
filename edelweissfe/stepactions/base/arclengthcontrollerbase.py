@@ -60,15 +60,17 @@ class ArcLengthControllerBase(StepActionBase):
     override the optional hooks: :meth:`beginControl` and :meth:`endControl` (the step it controls),
     :meth:`setSystemState` (the state of the iterate, with :attr:`receivesSystemState`), :meth:`isConstraintSatisfied`
     (its equation in the convergence check, as it is only linearized in :meth:`computeDDLambda`) and
-    :meth:`getExtrapolationFactor` (the predictor), with :attr:`extrapolatesAfterCutback`.
+    :meth:`getExtrapolationFactor` (the predictor), with :attr:`needsPrediction`.
     """
 
     #: The name of this step action, by which the solver option ``arcLengthController`` selects it.
     name: str
 
-    #: Whether the increment that follows a cutback is predicted from the last accepted increment as well, for a
-    #: controller whose equation needs the direction of the path (a zero prediction may follow an unloading branch).
-    extrapolatesAfterCutback = False
+    #: Whether the controller's equation needs the direction of the path, which only a prediction from the last
+    #: accepted increment gives: from a zero prediction, an increment past a peak may follow an elastic unloading
+    #: branch. The solver then refuses a step without a prediction (``extrapolation=off``), and keeps the prediction
+    #: after a cutback and across a change of the connectivity alone (as ``extrapolateAcrossConnectivityChange``).
+    needsPrediction = False
 
     #: Whether the controller receives the state of every iterate (:meth:`setSystemState`); the solver builds it only
     #: for a controller that does.

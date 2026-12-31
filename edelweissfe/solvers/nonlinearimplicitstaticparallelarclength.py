@@ -264,6 +264,11 @@ class NISTPArcLength(NISTParallel):
             The field output controller.
         outputmanagers
             The output managers.
+
+        Raises
+        ------
+        ValueError
+            If the controller of the step needs a prediction and the step has ``extrapolation=off``.
         """
 
         self.validateModelCapabilities(model)
@@ -272,6 +277,12 @@ class NISTPArcLength(NISTParallel):
         if self.arcLengthController is None:
             self.journal.message("No ArcLengthController specified in current step", self.identification)
         else:
+            if self.controllerNeedsPrediction() and self.options["extrapolation"] == "off":
+                raise ValueError(
+                    "arcLengthController={:}: the controller needs a prediction (extrapolation=linear or quadratic); "
+                    "from a zero prediction (extrapolation=off), an increment past a peak may follow an elastic "
+                    "unloading branch".format(self.arcLengthController.name)
+                )
             self.arcLengthController.beginControl(model)
 
         stopCondition = self.options["stopCondition"]
@@ -1000,17 +1011,43 @@ class NISTPArcLength(NISTParallel):
 
         return self.arcLengthController.getExtrapolationFactor(timeStep, weightOfLast), None
 
+    def controllerNeedsPrediction(self) -> bool:
+        """Whether the controller of the step needs a prediction from the last accepted increment (see
+        :attr:`~edelweissfe.stepactions.base.arclengthcontrollerbase.ArcLengthControllerBase.needsPrediction`).
+
+        Returns
+        -------
+        bool
+            True if a step is controlled by a controller that needs a prediction.
+        """
+
+        return self.arcLengthController is not None and self.arcLengthController.needsPrediction
+
     def forgetPredictionAfterFailure(self):
         """Drop the prediction after a failed increment as
         :meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.forgetPredictionAfterFailure` does, unless the
-        controller predicts the increment that follows a cutback from the last accepted increment as well (see
-        :attr:`~edelweissfe.stepactions.base.arclengthcontrollerbase.ArcLengthControllerBase.extrapolatesAfterCutback`).
+        controller needs it (:meth:`controllerNeedsPrediction`): the increment that follows the cutback is predicted from
+        the last accepted increment as well.
         """
 
-        if self.arcLengthController is not None and self.arcLengthController.extrapolatesAfterCutback:
+        if self.controllerNeedsPrediction():
             return
 
         super().forgetPredictionAfterFailure()
+
+    def extrapolatesAcrossConnectivityChange(self) -> bool:
+        """Whether the prediction survives a change of the connectivity alone, see
+        :meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.extrapolatesAcrossConnectivityChange`: also without the
+        option ``extrapolateAcrossConnectivityChange`` if the controller needs it (:meth:`controllerNeedsPrediction`),
+        e.g. across the contact searches of a step under dissipation control.
+
+        Returns
+        -------
+        bool
+            True if the prediction survives a change of the connectivity alone.
+        """
+
+        return super().extrapolatesAcrossConnectivityChange() or self.controllerNeedsPrediction()
 
     def acceptIncrement(self, step, model: FEModel, timeStep: TimeStep):
         """Accept the increment as :meth:`~edelweissfe.solvers.nonlinearimplicitstatic.NIST.acceptIncrement` does,
