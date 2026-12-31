@@ -22,6 +22,7 @@ from scipy.optimize import brentq
 from edelweissfe.drivers.inputfiledrivensimulation import finiteElementSimulation
 from edelweissfe.stepactions.dissipationcontrol import StepAction as DissipationControl
 from edelweissfe.timesteppers.timestep import TimeStep
+from edelweissfe.utils.exceptions import CutbackRequest
 from edelweissfe.utils.inputfileparser import parseInputFile
 
 TESTFILES = Path(__file__).parents[1] / "testfiles" / "marmot"
@@ -142,7 +143,14 @@ def _nonzeroIncrements(fieldOutputController):
     )
 
 
-@pytest.fixture(scope="module", params=["DissipationControlSnapBacks", "DissipationControlSnapBacksThreshold"])
+@pytest.fixture(
+    scope="module",
+    params=[
+        "DissipationControlSnapBacks",
+        "DissipationControlSnapBacksThreshold",
+        "DissipationControlSnapBacksThresholdBordered",
+    ],
+)
 def snapBackRun(request):
     return _simulate(TESTFILES / request.param / "test.inp")
 
@@ -236,6 +244,34 @@ def test_refinement_conserves_the_dissipation_and_keeps_the_control():
     dD = np.diff(D)[nonzero]
     assert np.all(dD <= (1 + TOLERANCE) * dTau)
     assert np.sum(np.abs(dD - dTau) <= TOLERANCE * dTau) > 10
+
+
+def test_the_bordered_system_follows_the_same_path_across_a_refinement(tmp_path):
+    """The threshold variant across the refinement of AMR_DissipationControl, solved with two right-hand sides and as
+    the bordered system with an iterative linear solver: the refinement creates hanging nodes, at which the gradient of
+    the dissipation enters the bordered system condensed onto their masters. Both dissipate the same increments."""
+
+    deck = (TESTFILES / "AMR_DissipationControl" / "test.inp").read_text()
+    deck = deck.replace("displacement=0.002", "loadParameter=1.0, threshold=1e-9")
+    histories = {}
+    for name, solverOptions in (("twoRightHandSides", ""), ("bordered", "borderedSystem=True\nlinsolver=blockamg\n")):
+        (tmp_path / name).mkdir()
+        variant = deck.replace(
+            "*solver, solver=NISTPArcLength, name=S\n", "*solver, solver=NISTPArcLength, name=S\n" + solverOptions
+        )
+        (tmp_path / name / "test.inp").write_text(variant)
+        _, model, fieldOutputController = _simulate(tmp_path / name / "test.inp")
+        assert len(model.elements) > 2, "the stress marker never refined"
+        histories[name] = np.ravel(_history(fieldOutputController, "D"))
+
+    D, DBordered = histories["twoRightHandSides"], histories["bordered"]
+    assert DBordered.shape == D.shape
+    # the same increments dissipate, and those the dissipation controls dissipate the same; the load controlled
+    # increment in which the cantilever starts to dissipate controls no dissipation, which is only as exact as
+    # Newton's method converged, with a direct and with an inexact iterative linear solve
+    np.testing.assert_array_equal(DBordered > 0.0, D > 0.0)
+    controlled = D[:-1] > 1e-9
+    np.testing.assert_allclose(np.diff(DBordered)[controlled], np.diff(D)[controlled], rtol=1e-6)
 
 
 # The edge cases, with stand-ins for the elements and the model
@@ -407,6 +443,29 @@ def test_an_elastic_iterate_without_a_secant_follows_the_load_parameter():
     ddLambda = controller.computeDDLambda(np.zeros(2), np.zeros(2), np.ones(2), _timeStep(0.1), _System())
 
     assert ddLambda == pytest.approx(0.1 * 2.0)
+
+
+@pytest.mark.parametrize(
+    "allowLoadReversal, dLambda, cutBack",
+    [(True, -0.01, False), (False, -0.01, True), (False, 0.01, False)],
+)
+def test_an_increment_that_reverses_the_load_is_cut_back_only_if_not_allowed(allowLoadReversal, dLambda, cutBack):
+    """Dissipation controlled (without displacement), an increment on its dissipation target with the load parameter
+    decreasing is the second root of the dissipation equation; ``allowLoadReversal=False`` cuts it back."""
+
+    element = _Element(1, dissipation=1.1)
+    controller = _controller([element], loadParameter=2.0, threshold=0.5, allowLoadReversal=allowLoadReversal)
+    controller.beginControl(_Model())
+    controller.D_n = 1.0
+    controller.dLambda = dLambda
+    assert controller.isDissipationControlled()
+
+    if cutBack:
+        with pytest.raises(CutbackRequest, match="load reversed") as request:
+            controller.isConstraintSatisfied(_timeStep(0.1), np.zeros(2), _System())
+        assert request.value.cutbackSize == DissipationControl.loadReversalCutback
+    else:
+        assert controller.isConstraintSatisfied(_timeStep(0.1), np.zeros(2), _System())
 
 
 @pytest.mark.parametrize("extrapolatesAfterCutback", [True, False])
