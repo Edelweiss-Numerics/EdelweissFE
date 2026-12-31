@@ -72,10 +72,10 @@ from edelweissfe.utils.exceptions import RestartError
 from edelweissfe.utils.fieldoutput import FieldOutputController
 from edelweissfe.utils.inputfileparser import parseInputFile
 
-#: Two blocks pressed into each other, with a penalty contact between them whose connectivity is
-#: searched again every few increments -- which is what makes new locations, which this test is about.
-#: A coarsened, shortened relative of testfiles/edelweiss-only/NEDContact, small enough to run in
-#: seconds and still cross a connectivity change.
+#: Two blocks pressed into each other, the upper one slid along the lower one, with a penalty contact between them
+#: whose connectivity is searched again every few increments: the slave nodes pass onto other master facets, which
+#: is what makes new locations, which this test is about. A coarsened, shortened relative of
+#: testfiles/edelweiss-only/NEDContact, small enough to run in seconds and still cross a connectivity change.
 _DECK = """
 *material, name=LinearElastic, id=linearelastic, provider=edelweiss
 1.8e4,    0.3,   1.0
@@ -135,8 +135,8 @@ slaveSurface=slaveSurf_facets, masterSurface=masterSurf_facets, penalty=5e4, typ
 *step, type=adaptiveForExplicitSimulations, solver=theSolver
 maxInc=1, minInc=1e-12, maxNumInc=400, maxIter=25, stepLength=0.2
 >>dirichlet, name=fixLower, nSet=lower_back, field=displacement, 1=0.0, 2=0.0, 3=0.0
->>dirichlet, name=pushDown, nSet=upper_front, field=displacement, 3=-0.2
->>dirichlet, name=pinUpperXY, nSet=upper_bottomLeftBack, field=displacement, 1=0.0, 2=0.0
+>>dirichlet, name=pushDown, nSet=upper_front, field=displacement, 1=0.2, 3=-0.2
+>>dirichlet, name=pinUpperXY, nSet=upper_bottomLeftBack, field=displacement, 1=0.2, 2=0.0
 >>dirichlet, name=pinUpperRotZ, nSet=upper_bottomRightBack, field=displacement, 2=0.0
 """
 
